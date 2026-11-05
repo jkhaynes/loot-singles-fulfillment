@@ -8,7 +8,7 @@ namespace LootSingles.Application.Import;
 public static class ImportAttemptLog
 {
     /// <param name="callCount">
-    /// TCGplayer calls this attempt made (the limiter's total at the end minus at the start),
+    /// TCGplayer calls this attempt made (the call counter's total at the end minus at the start),
     /// logged as <c>{CallCount}</c>. Null for sources that make no TCGplayer calls (PDF).
     /// </param>
     public static void LogCompletion(ILogger logger, ImportAttempt attempt, int? callCount = null)

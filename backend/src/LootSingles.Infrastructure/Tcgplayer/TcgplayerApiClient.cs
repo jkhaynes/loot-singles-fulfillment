@@ -9,13 +9,13 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 /// <summary>
 /// The typed client for TCGplayer calls #2–#8 in contracts/tcgplayer-upstream.md: store key,
 /// manifest, order search, order details, order items, SKUs and products. Every request is a GET
-/// on a path relative to the versioned base address that <c>AddTcgplayer</c> sets, so the
-/// User-Agent, bearer token and rate limiter always apply. It fetches and pages only; the
-/// translator turns what it returns into candidates.
+/// on a path relative to the versioned gateway address that <c>AddTcgplayer</c> sets, so the
+/// User-Agent, the gateway key and priority, and the per-attempt timeout always apply (feature
+/// 022, contracts/gateway-calls.md). It fetches and pages only; the translator turns what it
+/// returns into candidates.
 ///
-/// HTTP outcomes become a <see cref="TcgplayerFeedException"/> (research.md §10). Failures the
-/// auth handler raises pass through unchanged. No request or response body is ever logged or put
-/// into an exception message.
+/// HTTP outcomes become a <see cref="TcgplayerFeedException"/> (research.md §10). No request or
+/// response body is ever logged or put into an exception message.
 /// </summary>
 public sealed class TcgplayerApiClient
 {

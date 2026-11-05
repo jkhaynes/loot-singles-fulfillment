@@ -3,23 +3,16 @@ using Microsoft.Extensions.Configuration;
 namespace LootSingles.Infrastructure.Tcgplayer;
 
 /// <summary>
-/// Settings for the TCGplayer API import (feature 020, contracts/configuration.md). Bound by hand
-/// and validated at startup, like <c>LockoutOptions</c>. The three secrets only ever come from
-/// user secrets or deployment configuration, never from a checked-in appsettings file.
+/// Settings for the TCGplayer API import (feature 020, contracts/configuration.md; amended by
+/// feature 022). Bound by hand and validated at startup, like <c>LockoutOptions</c>. The gateway key
+/// only ever comes from user secrets or deployment configuration, never from a checked-in
+/// appsettings file. Settings retired by feature 022 (the TCGplayer keys and access token,
+/// <c>CallsPerMinute</c> and <c>BaseUrl</c>) are never read, so a leftover one changes nothing.
 /// </summary>
 public sealed class TcgplayerOptions
 {
     public const string SectionName = "Tcgplayer";
 
-    /// <summary>
-    /// Stage and production share one set of keys under a 300-calls-per-minute agreement limit, so
-    /// each process may be configured up to half of it.
-    /// </summary>
-    public const int MaxCallsPerMinute = 150;
-
-    public string? PublicKey { get; init; }
-    public string? PrivateKey { get; init; }
-    public string? AccessToken { get; init; }
     public string? StoreKey { get; init; }
 
     /// <summary>
@@ -39,11 +32,9 @@ public sealed class TcgplayerOptions
 
     /// <summary>Order type names that can be open (FR-004); Direct orders are not.</summary>
     public IReadOnlyList<string> OrderTypes { get; init; } = ["Normal"];
-    public int CallsPerMinute { get; init; } = 120;
     public int PageSize { get; init; } = 50;
     public string CollectorNumberField { get; init; } = "Number";
     public string RarityField { get; init; } = "Rarity";
-    public string BaseUrl { get; init; } = "https://api.tcgplayer.com/";
     public string ApiVersion { get; init; } = "v1.39.0";
 
     /// <summary>
@@ -60,9 +51,6 @@ public sealed class TcgplayerOptions
 
         var options = new TcgplayerOptions
         {
-            PublicKey = section[nameof(PublicKey)],
-            PrivateKey = section[nameof(PrivateKey)],
-            AccessToken = section[nameof(AccessToken)],
             StoreKey = NullIfBlank(section[nameof(StoreKey)]),
             GatewayUrl = ReadGatewayUrl(section[nameof(GatewayUrl)]),
             GatewayKey = NullIfBlank(section[nameof(GatewayKey)]),
@@ -77,21 +65,12 @@ public sealed class TcgplayerOptions
                 defaults.OpenPickupStatuses
             ),
             OrderTypes = ReadNames(section, nameof(OrderTypes), defaults.OrderTypes),
-            CallsPerMinute = ReadInt(section, nameof(CallsPerMinute), defaults.CallsPerMinute),
             PageSize = ReadInt(section, nameof(PageSize), defaults.PageSize),
             CollectorNumberField =
                 NullIfBlank(section[nameof(CollectorNumberField)]) ?? defaults.CollectorNumberField,
             RarityField = NullIfBlank(section[nameof(RarityField)]) ?? defaults.RarityField,
-            BaseUrl = NullIfBlank(section[nameof(BaseUrl)]) ?? defaults.BaseUrl,
             ApiVersion = NullIfBlank(section[nameof(ApiVersion)]) ?? defaults.ApiVersion,
         };
-
-        if (options.CallsPerMinute < 1 || options.CallsPerMinute > MaxCallsPerMinute)
-        {
-            throw new InvalidOperationException(
-                $"Tcgplayer:CallsPerMinute must be between 1 and {MaxCallsPerMinute}."
-            );
-        }
 
         // Paging asks for PageSize at a time; below one it could never make progress.
         if (options.PageSize < 1)
@@ -141,11 +120,11 @@ public sealed class TcgplayerOptions
             return null;
         }
 
-        return
-            Uri.TryCreate(raw, UriKind.Absolute, out var url)
-            && url.Scheme == Uri.UriSchemeHttps
+        return Uri.TryCreate(raw, UriKind.Absolute, out var url) && url.Scheme == Uri.UriSchemeHttps
             ? url
-            : throw new InvalidOperationException("Tcgplayer:GatewayUrl must be an absolute https URL.");
+            : throw new InvalidOperationException(
+                "Tcgplayer:GatewayUrl must be an absolute https URL."
+            );
     }
 
     private static string? NullIfBlank(string? value) =>

@@ -88,8 +88,8 @@ internal static class ImportUiTestSupport
 
     /// <summary>
     /// Hosts the API with obviously fake TCGplayer keys (or none) and <paramref name="stub"/> as the
-    /// PRIMARY handler of the "Tcgplayer" client only, so the real auth, rate-limit, timeout and
-    /// User-Agent pipeline runs in front of it and no request can leave the process.
+    /// PRIMARY handler of the "Tcgplayer" client only, so the real gateway, timeout and User-Agent
+    /// pipeline runs in front of it and no request can leave the process.
     /// </summary>
     public static WebApplicationFactory<Program> WithTcgplayerStub(
         WebApplicationFactory<Program> factory,
@@ -98,9 +98,6 @@ internal static class ImportUiTestSupport
     ) =>
         factory.WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("Tcgplayer:PublicKey", configured ? "synthetic-public-id" : "");
-            builder.UseSetting("Tcgplayer:PrivateKey", configured ? "synthetic-private-id" : "");
-            builder.UseSetting("Tcgplayer:AccessToken", configured ? "synthetic-store-access" : "");
             builder.UseSetting(
                 "Tcgplayer:GatewayUrl",
                 configured ? SyntheticTcgplayerHandler.BaseUrl : ""
@@ -110,7 +107,6 @@ internal static class ImportUiTestSupport
                 configured ? SyntheticTcgplayerHandler.GatewayKey : ""
             );
             builder.UseSetting("Tcgplayer:StoreKey", "");
-            builder.UseSetting("Tcgplayer:BaseUrl", SyntheticTcgplayerHandler.BaseUrl);
             builder.UseSetting("Tcgplayer:PageSize", "2");
             builder.ConfigureServices(services =>
                 services

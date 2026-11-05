@@ -384,7 +384,7 @@ public sealed class TcgplayerImportControllerTests
     }
 
     [Fact]
-    public async Task A_401_after_a_token_refresh_ends_the_stream_access_refused()
+    public async Task A_401_ends_the_stream_access_refused()
     {
         await using var root = new AuthWebApplicationFactory();
         var stub = new SyntheticTcgplayerHandler();
@@ -407,11 +407,8 @@ public sealed class TcgplayerImportControllerTests
             "TCGplayer refused the store's connection. A manager needs to check the TCGplayer API setup. You can upload a packing slip meanwhile.",
             terminal.RootElement.GetProperty("attemptFailureMessage").GetString()
         );
-        // The first token, the refused call, one refresh, the refused retry; nothing after.
-        Assert.Equal(
-            ["token", "store", "token", "store"],
-            stub.Requests.Select(request => request.Route)
-        );
+        // The refused call and nothing after: the gateway owns any token refresh and retry.
+        Assert.Equal(["store"], stub.Requests.Select(request => request.Route));
         Assert.Equal(0, await CountOrdersAsync(factory));
     }
 
@@ -444,7 +441,7 @@ public sealed class TcgplayerImportControllerTests
     }
 
     [Fact]
-    public async Task Every_request_carries_the_User_Agent_never_authorizes_and_only_the_token_is_not_a_GET()
+    public async Task Every_request_carries_the_User_Agent_never_authorizes_and_is_a_GET()
     {
         await using var root = new AuthWebApplicationFactory();
         var stub = new SyntheticTcgplayerHandler();
@@ -466,10 +463,7 @@ public sealed class TcgplayerImportControllerTests
                     request.Path,
                     StringComparison.OrdinalIgnoreCase
                 );
-                Assert.Equal(
-                    request.Route == "token" ? HttpMethod.Post : HttpMethod.Get,
-                    request.Method
-                );
+                Assert.Equal(HttpMethod.Get, request.Method);
             }
         );
         Assert.Matches(

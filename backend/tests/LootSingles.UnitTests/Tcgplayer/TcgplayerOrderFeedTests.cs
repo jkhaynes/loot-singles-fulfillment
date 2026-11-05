@@ -316,11 +316,13 @@ public sealed class TcgplayerOrderFeedTests
     // ---- Call count ----
 
     [Fact]
-    public void CallCount_reports_the_rate_limiters_total()
+    public void CallCount_reports_the_call_counters_total()
     {
         var harness = new Harness();
+        harness.Counter.Increment();
+        harness.Counter.Increment();
 
-        Assert.Equal(harness.Limiter.CallCount, harness.Feed.CallCount);
+        Assert.Equal(2, harness.Feed.CallCount);
     }
 
     // ---- Harness ----
@@ -390,12 +392,9 @@ public sealed class TcgplayerOrderFeedTests
                 OrderTypes = orderTypes ?? defaults.OrderTypes,
                 GatewayUrl = configured ? new Uri(SyntheticTcgplayerHandler.BaseUrl) : null,
                 GatewayKey = configured ? SyntheticTcgplayerHandler.GatewayKey : null,
-                PublicKey = configured ? "synthetic-public-id" : null,
-                PrivateKey = configured ? "synthetic-private-id" : null,
-                AccessToken = configured ? "synthetic-store-access" : null,
             };
             _handler = StubHttpMessageHandler.RespondingPerRequest(Respond);
-            Limiter = new TcgplayerRateLimiter(120, TimeProvider.System);
+            Counter = new TcgplayerCallCounter();
             var client = new TcgplayerApiClient(
                 new HttpClient(_handler, disposeHandler: false)
                 {
@@ -404,12 +403,12 @@ public sealed class TcgplayerOrderFeedTests
                 options,
                 new TcgplayerStoreKeyCache()
             );
-            Feed = new TcgplayerOrderFeed(client, options, Limiter);
+            Feed = new TcgplayerOrderFeed(client, options, Counter);
         }
 
         public TcgplayerOrderFeed Feed { get; }
 
-        public TcgplayerRateLimiter Limiter { get; }
+        public TcgplayerCallCounter Counter { get; }
 
         public List<HttpRequestMessage> Requests => _handler.Requests;
 

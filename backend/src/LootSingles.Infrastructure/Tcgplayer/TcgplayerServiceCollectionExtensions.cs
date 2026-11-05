@@ -7,7 +7,7 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 
 /// <summary>
 /// The one TCGplayer registration, called by both the API and the E2E host (plan.md, Structure
-/// Decision) so a second copy of the pipeline can never drop the User-Agent or the rate limiter.
+/// Decision) so a second copy of the pipeline can never drop the User-Agent or the gateway headers.
 /// </summary>
 public static class TcgplayerServiceCollectionExtensions
 {
@@ -16,9 +16,11 @@ public static class TcgplayerServiceCollectionExtensions
 
     /// <summary>
     /// Binds the <c>Tcgplayer</c> options (throws now on an invalid value), registers the shared
-    /// limiter and token cache, builds the client pipeline and attaches
-    /// <see cref="TcgplayerApiClient"/> to it as a typed client. With no secrets configured it still
-    /// registers; <see cref="TcgplayerOptions.IsConfigured"/> is then false.
+    /// call counter, builds the client pipeline to Loot's TCGplayer gateway (feature 022,
+    /// contracts/gateway-calls.md) and attaches <see cref="TcgplayerApiClient"/> to it as a typed
+    /// client. Without the gateway settings it still registers and
+    /// <see cref="TcgplayerOptions.IsConfigured"/> is false; without a gateway URL the client also
+    /// has no base address.
     /// </summary>
     public static IHttpClientBuilder AddTcgplayer(
         this IServiceCollection services,
@@ -28,17 +30,12 @@ public static class TcgplayerServiceCollectionExtensions
         var options = TcgplayerOptions.FromConfiguration(configuration);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(options);
-        services.AddSingleton(sp => new TcgplayerRateLimiter(
-            options.CallsPerMinute,
-            sp.GetRequiredService<TimeProvider>()
-        ));
-        services.AddSingleton<TcgplayerTokenCache>();
+        services.AddSingleton<TcgplayerCallCounter>();
         services.AddSingleton<TcgplayerStoreKeyCache>();
-        services.AddTransient<TcgplayerAuthenticationHandler>();
-        services.AddTransient<TcgplayerRateLimitHandler>();
+        services.AddTransient<TcgplayerGatewayHandler>();
         services.AddTransient<TcgplayerAttemptTimeoutHandler>();
 
-        // Stateless over the transient typed client and the singleton options and limiter, so it
+        // Stateless over the transient typed client and the singleton options and counter, so it
         // is transient too: the same lifetime as the client it composes.
         services.AddTransient<ITcgplayerOrderFeed, TcgplayerOrderFeed>();
 
@@ -47,15 +44,16 @@ public static class TcgplayerServiceCollectionExtensions
                 HttpClientName,
                 client =>
                 {
-                    // Relative request paths such as "stores/self" resolve under the API version;
-                    // the token request builds its own absolute, unversioned URI from BaseUrl.
-                    client.BaseAddress = new Uri(
-                        new Uri(options.BaseUrl),
-                        $"{options.ApiVersion}/"
-                    );
-                    // No whole-call timeout: it would count the wait for a rate-limit slot and
-                    // fail a large import instead of slowing it down (ruling R15). Each attempt
-                    // is bounded by TcgplayerAttemptTimeoutHandler instead.
+                    // Relative request paths such as "stores/self" resolve under the API version
+                    // on the gateway. Tcgplayer:BaseUrl is never read, so a leftover TCGplayer
+                    // address cannot route around the gateway (spec FR-001). Without a gateway URL
+                    // the feed reports not configured before sending anything.
+                    if (options.GatewayUrl is { } gateway)
+                    {
+                        client.BaseAddress = new Uri(gateway, $"{options.ApiVersion}/");
+                    }
+                    // No whole-call timeout: it would bound a whole paged import rather than one
+                    // request. Each attempt is bounded by TcgplayerAttemptTimeoutHandler instead.
                     client.Timeout = Timeout.InfiniteTimeSpan;
                     client.DefaultRequestHeaders.TryAddWithoutValidation(
                         "User-Agent",
@@ -63,12 +61,10 @@ public static class TcgplayerServiceCollectionExtensions
                     );
                 }
             )
-            // The first handler added is outermost. Auth wraps the limiter, so the token fetch,
-            // the call and the 401 retry each wait for a slot (ruling R9).
-            .AddHttpMessageHandler<TcgplayerAuthenticationHandler>()
-            .AddHttpMessageHandler<TcgplayerRateLimitHandler>()
-            // Innermost: bounds each attempt (token request and 401 retry too) to 30 seconds
-            // once it has its slot, so waiting for the limiter never times a request out.
+            // The first handler added is outermost: the gateway key and priority are set, and the
+            // request counted, once per request sent.
+            .AddHttpMessageHandler<TcgplayerGatewayHandler>()
+            // Innermost: bounds each attempt, response body included, to 125 seconds (research R5).
             .AddHttpMessageHandler<TcgplayerAttemptTimeoutHandler>()
             // The API client is a transient typed client on this same pipeline; the store key it
             // resolves lives in the singleton TcgplayerStoreKeyCache.

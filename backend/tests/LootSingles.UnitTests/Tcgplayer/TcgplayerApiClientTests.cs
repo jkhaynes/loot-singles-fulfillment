@@ -12,8 +12,8 @@ namespace LootSingles.UnitTests.Tcgplayer;
 /// T027: the typed client for TCGplayer calls #2–#8 (contracts/tcgplayer-upstream.md). It only
 /// fetches and pages; translation is the translator's job. Driven by the synthetic fixtures in
 /// LootSingles.Infrastructure/Tcgplayer/Synthetic/Data, whose search pages assume a page size of 5 and whose paged
-/// items assume a page size of 2. The auth and rate-limit handlers are not in this pipeline; they
-/// have their own tests.
+/// items assume a page size of 2. The gateway and attempt-timeout handlers are not in this
+/// pipeline; TcgplayerGatewayHandlerTests and TcgplayerServiceCollectionExtensionsTests cover them.
 /// </summary>
 public sealed class TcgplayerApiClientTests
 {
@@ -857,7 +857,7 @@ public sealed class TcgplayerApiClientTests
 
     // ---- The closed list of allowed requests ----
 
-    // contracts/tcgplayer-upstream.md, calls #2–#8 (the token request, #1, is the auth handler's).
+    // contracts/tcgplayer-upstream.md, calls #2–#8 (call #1, the token request, is the gateway's).
     // Each entry is a GET path pattern and the exact query-parameter names it may carry.
     private static readonly (Regex Path, string[] Query)[] AllowedRequests =
     [

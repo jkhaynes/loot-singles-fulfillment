@@ -38,8 +38,8 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         new[] { 11, 12, 13 }.Select(OrderNumber).ToArray();
 
     /// <summary>
-    /// Runs before the fixtures for every non-token request; a non-null response is returned
-    /// instead. It may await (the concurrency test uses that to hold requests).
+    /// Runs before the fixtures for every request; a non-null response is returned instead. It may
+    /// await (the concurrency test uses that to hold requests).
     /// </summary>
     public Func<RecordedRequest, Task<HttpResponseMessage?>>? Override { get; set; }
 
@@ -56,12 +56,10 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
 
     public static string OrderNumber(int index) => $"SYN-{index:0000}-A1";
 
-    /// <summary>The route a recorded path names: token, store, manifest, search, details, items, skus, products.</summary>
+    /// <summary>The route a recorded path names: store, manifest, search, details, items, skus, products.</summary>
     public static string Classify(string path)
     {
         var segments = path.Trim('/').Split('/');
-        if (segments is ["token"])
-            return "token";
         if (segments.Contains("catalog"))
             return segments[^2];
         if (segments[^1] == "self")
@@ -88,9 +86,6 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         {
             _requests.Add(recorded);
         }
-
-        if (recorded.Route == "token")
-            return Json(TokenBody());
 
         if (Override is { } respond && await respond(recorded) is { } custom)
             return custom;
@@ -200,21 +195,12 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         );
     }
 
-    // token.json with its expiry moved to two weeks from now, so the cached token never goes
-    // stale as the calendar passes the fixture's fixed date.
-    private static string TokenBody()
-    {
-        var token = JsonNode.Parse(Fixture("token.json"))!;
-        token[".expires"] = DateTimeOffset.UtcNow.AddDays(14).ToString("r");
-        return token.ToJsonString();
-    }
-
     private static string Fixture(string name) => ReadData(name);
 
     private const string DataResourcePrefix =
         "LootSingles.Infrastructure.Tcgplayer.Synthetic.Data.";
 
-    /// <summary>The text of one embedded synthetic data file, for example <c>token.json</c>.</summary>
+    /// <summary>The text of one embedded synthetic data file, for example <c>manifest.json</c>.</summary>
     public static string ReadData(string name)
     {
         using var stream =

@@ -6,7 +6,7 @@ namespace LootSingles.Application.Import;
 /// </summary>
 public enum TcgplayerFeedFailure
 {
-    /// <summary>The TCGplayer credentials are not configured; nothing was sent.</summary>
+    /// <summary>The TCGplayer gateway address or key is not configured; nothing was sent.</summary>
     NotConfigured,
 
     /// <summary>TCGplayer could not be reached, timed out, or answered 429 or 5xx.</summary>
@@ -39,9 +39,9 @@ public sealed class TcgplayerFeedException(
 public interface ITcgplayerOrderFeed
 {
     /// <summary>
-    /// The process-wide total of TCGplayer HTTP calls made so far, token requests included, as
-    /// counted by the rate limiter. The import service logs the difference between the start and
-    /// end of an attempt as <c>{CallCount}</c>.
+    /// The process-wide total of requests sent for TCGplayer data so far (each request to the
+    /// TCGplayer gateway counts once). The import service logs the difference between the start
+    /// and end of an attempt as <c>{CallCount}</c>.
     /// </summary>
     long CallCount { get; }
 

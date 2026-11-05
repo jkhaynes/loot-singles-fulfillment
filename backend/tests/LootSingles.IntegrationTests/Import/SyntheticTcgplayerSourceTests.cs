@@ -259,9 +259,6 @@ public sealed class SyntheticTcgplayerSourceTests
     {
         builder.UseSetting("Tcgplayer:GatewayUrl", "https://tcgplayer-gateway.invalid/");
         builder.UseSetting("Tcgplayer:GatewayKey", $"{prefix}-gateway-key");
-        builder.UseSetting("Tcgplayer:PublicKey", $"{prefix}-public-key");
-        builder.UseSetting("Tcgplayer:PrivateKey", $"{prefix}-private-key");
-        builder.UseSetting("Tcgplayer:AccessToken", $"{prefix}-access-token");
     }
 
     private static WebApplicationFactory<Program> WithEnvironment(
@@ -276,7 +273,7 @@ public sealed class SyntheticTcgplayerSourceTests
             if (syntheticHostWithFakeKeys)
             {
                 UsePlaceholderKeys(builder, "fake");
-                builder.UseSetting("Tcgplayer:BaseUrl", SyntheticTcgplayerHandler.BaseUrl);
+                builder.UseSetting("Tcgplayer:GatewayUrl", SyntheticTcgplayerHandler.BaseUrl);
             }
             if (logs is not null)
                 builder.ConfigureLogging(logging => logging.AddProvider(logs));
@@ -381,12 +378,8 @@ public sealed class SyntheticTcgplayerSourceTests
         using var client = await LoginAsync(factory, "devuser", EmployeeRole.Picker);
 
         var options = factory.Services.GetRequiredService<TcgplayerOptions>();
-        Assert.Equal(SyntheticTcgplayerHandler.BaseUrl, options.BaseUrl);
         Assert.Equal(SyntheticTcgplayerHandler.BaseUrl, options.GatewayUrl?.ToString());
         Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, options.GatewayKey);
-        Assert.Equal("synthetic-public-id", options.PublicKey);
-        Assert.Equal("synthetic-private-id", options.PrivateKey);
-        Assert.Equal("synthetic-store-access", options.AccessToken);
 
         var terminal = Terminal(await ImportUiTestSupport.PostTcgplayerAsync(client));
 

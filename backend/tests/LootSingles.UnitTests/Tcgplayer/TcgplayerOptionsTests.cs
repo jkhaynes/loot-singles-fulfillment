@@ -24,11 +24,9 @@ public sealed class TcgplayerOptionsTests
         Assert.Equal(["Processing", "Ready To Ship"], options.OpenOrderStatuses);
         Assert.Equal(["Received"], options.OpenPickupStatuses);
         Assert.Equal(["Normal"], options.OrderTypes);
-        Assert.Equal(120, options.CallsPerMinute);
         Assert.Equal(50, options.PageSize);
         Assert.Equal("Number", options.CollectorNumberField);
         Assert.Equal("Rarity", options.RarityField);
-        Assert.Equal("https://api.tcgplayer.com/", options.BaseUrl);
         Assert.Equal("v1.39.0", options.ApiVersion);
         Assert.Null(options.StoreKey);
         Assert.False(options.IsConfigured);
@@ -46,11 +44,9 @@ public sealed class TcgplayerOptionsTests
         var options = TcgplayerOptions.FromConfiguration(
             Config(
                 ("StoreKey", "store-1"),
-                ("CallsPerMinute", "60"),
                 ("PageSize", "25"),
                 ("CollectorNumberField", "CardNo"),
                 ("RarityField", "Rare"),
-                ("BaseUrl", "http://localhost:5999/"),
                 ("ApiVersion", "v9.9.9"),
                 ("OpenOrderStatuses:0", "Ready To Ship"),
                 ("OpenOrderStatuses:1", "Processing"),
@@ -62,11 +58,9 @@ public sealed class TcgplayerOptionsTests
         );
 
         Assert.Equal("store-1", options.StoreKey);
-        Assert.Equal(60, options.CallsPerMinute);
         Assert.Equal(25, options.PageSize);
         Assert.Equal("CardNo", options.CollectorNumberField);
         Assert.Equal("Rare", options.RarityField);
-        Assert.Equal("http://localhost:5999/", options.BaseUrl);
         Assert.Equal("v9.9.9", options.ApiVersion);
         Assert.Equal(["Ready To Ship", "Processing"], options.OpenOrderStatuses);
         Assert.Equal(["Received", "Pulling"], options.OpenPickupStatuses);
@@ -132,32 +126,6 @@ public sealed class TcgplayerOptionsTests
     }
 
     [Theory]
-    [InlineData("1")]
-    [InlineData("120")]
-    [InlineData("150")]
-    public void CallsPerMinute_within_range_is_accepted(string value)
-    {
-        var options = TcgplayerOptions.FromConfiguration(Config(("CallsPerMinute", value)));
-
-        Assert.Equal(int.Parse(value), options.CallsPerMinute);
-    }
-
-    [Theory]
-    [InlineData("0")]
-    [InlineData("-5")]
-    [InlineData("151")]
-    [InlineData("300")]
-    [InlineData("abc")]
-    public void CallsPerMinute_outside_1_to_150_fails_startup(string value)
-    {
-        var ex = Assert.Throws<InvalidOperationException>(() =>
-            TcgplayerOptions.FromConfiguration(Config(("CallsPerMinute", value)))
-        );
-
-        Assert.Contains("CallsPerMinute", ex.Message);
-    }
-
-    [Theory]
     [InlineData("0")]
     [InlineData("-1")]
     public void PageSize_below_1_fails_startup(string value)
@@ -193,7 +161,9 @@ public sealed class TcgplayerOptionsTests
     [Fact]
     public void Absent_gateway_settings_are_null()
     {
-        var options = TcgplayerOptions.FromConfiguration(Config(("GatewayUrl", " "), ("GatewayKey", "")));
+        var options = TcgplayerOptions.FromConfiguration(
+            Config(("GatewayUrl", " "), ("GatewayKey", ""))
+        );
 
         Assert.Null(options.GatewayUrl);
         Assert.Null(options.GatewayKey);

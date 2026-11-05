@@ -1,11 +1,12 @@
 namespace LootSingles.Infrastructure.Tcgplayer;
 
 /// <summary>
-/// Bounds one TCGplayer HTTP attempt, response body included, to <see cref="AttemptTimeout"/>
-/// (ruling R15). It sits innermost, below the rate-limit handler, so the time a request spends
-/// waiting for a slot never counts against it: a large import slows down instead of failing
-/// (FR-021). The token request and the 401 retry pass through it too. The client's own
-/// <c>HttpClient.Timeout</c> is infinite for the same reason.
+/// Bounds one HTTP attempt to the TCGplayer gateway, response body included, to
+/// <see cref="AttemptTimeout"/>. The gateway always answers within 120 seconds (its queue wait,
+/// one attempt and a possible retry; feature 022, research R5), so 125 seconds never cuts off a
+/// legitimate answer and still bounds a hung connection. It sits innermost in the pipeline. The
+/// client's own <c>HttpClient.Timeout</c> is infinite, so a paged import is bounded per attempt,
+/// not as a whole.
 ///
 /// A timeout surfaces as a <see cref="TaskCanceledException"/> wrapping a
 /// <see cref="TimeoutException"/>, as <c>HttpClient.Timeout</c> does, while the caller's token is
@@ -13,7 +14,7 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 /// </summary>
 public sealed class TcgplayerAttemptTimeoutHandler(TimeProvider timeProvider) : DelegatingHandler
 {
-    public static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(125);
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
