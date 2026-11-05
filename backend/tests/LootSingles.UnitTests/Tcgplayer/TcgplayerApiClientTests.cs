@@ -721,6 +721,236 @@ public sealed class TcgplayerApiClientTests
         Assert.Equal(TcgplayerFeedFailure.AccessRefused, failure.Failure);
     }
 
+    // ---- Gateway refusals (contracts/gateway-calls.md, "Answers → feed failure") ----
+
+    public static TheoryData<string, int, TcgplayerFeedFailure, GatewayRefusal> GatewayRefusals =>
+        new()
+        {
+            {
+                "unknown_app_key",
+                401,
+                TcgplayerFeedFailure.AccessRefused,
+                GatewayRefusal.UnknownAppKey
+            },
+            {
+                "path_not_allowed",
+                403,
+                TcgplayerFeedFailure.AccessRefused,
+                GatewayRefusal.PathNotAllowed
+            },
+            {
+                "priority_not_allowed",
+                403,
+                TcgplayerFeedFailure.AccessRefused,
+                GatewayRefusal.PriorityNotAllowed
+            },
+            {
+                "tcgplayer_auth_refused",
+                503,
+                TcgplayerFeedFailure.AccessRefused,
+                GatewayRefusal.TcgplayerAuthRefused
+            },
+            { "queue_full", 503, TcgplayerFeedFailure.Unavailable, GatewayRefusal.QueueFull },
+            { "queue_timeout", 503, TcgplayerFeedFailure.Unavailable, GatewayRefusal.QueueTimeout },
+            { "shutting_down", 503, TcgplayerFeedFailure.Unavailable, GatewayRefusal.ShuttingDown },
+            {
+                "tcgplayer_unreachable",
+                502,
+                TcgplayerFeedFailure.Unavailable,
+                GatewayRefusal.TcgplayerUnreachable
+            },
+        };
+
+    [Theory]
+    [MemberData(nameof(GatewayRefusals))]
+    public async Task A_gateway_refusal_maps_by_its_code_not_its_status(
+        string code,
+        int status,
+        TcgplayerFeedFailure expected,
+        GatewayRefusal refusal
+    )
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(Route.Manifest, Problem($$"""{"code":"{{code}}"}""", status));
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(expected, failure.Failure);
+        Assert.Equal(refusal, failure.GatewayRefusal);
+        Assert.Equal($"The order manifest was answered with HTTP {status}.", failure.Message);
+    }
+
+    [Fact]
+    public async Task A_gateway_refusal_on_a_catalog_call_is_not_treated_as_not_found()
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(Route.Skus, Problem("""{"code":"queue_full"}""", 503));
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetSkusAsync([7000001], CancellationToken.None)
+        );
+
+        Assert.Equal(GatewayRefusal.QueueFull, failure.GatewayRefusal);
+    }
+
+    [Fact]
+    public async Task A_problem_404_on_a_catalog_call_still_means_not_found()
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(Route.Skus, Problem("""{"code":"path_not_allowed"}""", 404));
+        harness.Override(Route.Products, Problem("""{"code":"path_not_allowed"}""", 404));
+
+        Assert.Empty(await harness.Client.GetSkusAsync([7000001], CancellationToken.None));
+        Assert.Empty(await harness.Client.GetProductsAsync([8000001], CancellationToken.None));
+    }
+
+    public static TheoryData<string, int, TcgplayerFeedFailure> UnrecognisedProblems =>
+        new()
+        {
+            { """{"code":"synthetic_unknown_code"}""", 503, TcgplayerFeedFailure.Unavailable },
+            {
+                """{"title":"No code here","status":403}""",
+                403,
+                TcgplayerFeedFailure.AccessRefused
+            },
+            { """{"code":42}""", 401, TcgplayerFeedFailure.AccessRefused },
+            { """{"Code":"queue_full"}""", 503, TcgplayerFeedFailure.Unavailable },
+            { """{"code":["queue_full"]}""", 418, TcgplayerFeedFailure.ResponseInvalid },
+            { "not json at all", 502, TcgplayerFeedFailure.Unavailable },
+            { "[]", 500, TcgplayerFeedFailure.Unavailable },
+        };
+
+    [Theory]
+    [MemberData(nameof(UnrecognisedProblems))]
+    public async Task A_problem_without_a_known_code_falls_back_to_the_status(
+        string body,
+        int status,
+        TcgplayerFeedFailure expected
+    )
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(Route.Manifest, Problem(body, status));
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(expected, failure.Failure);
+        Assert.Null(failure.GatewayRefusal);
+    }
+
+    [Fact]
+    public async Task A_problem_body_over_4_KB_is_not_read_and_falls_back_to_the_status()
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        var body = $$"""{"code":"queue_full","detail":"{{new string('x', 5000)}}"}""";
+        harness.Override(Route.Manifest, Problem(body, 503));
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(TcgplayerFeedFailure.Unavailable, failure.Failure);
+        Assert.Null(failure.GatewayRefusal);
+    }
+
+    [Fact]
+    public async Task A_problem_body_that_is_not_valid_text_falls_back_to_the_status()
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(
+            Route.Manifest,
+            _ =>
+            {
+                var content = new ByteArrayContent([0xFF, 0xFE, 0x00, 0x7B, 0xC3]);
+                content.Headers.ContentType = new("application/problem+json");
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = content };
+            }
+        );
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(TcgplayerFeedFailure.AccessRefused, failure.Failure);
+        Assert.Null(failure.GatewayRefusal);
+    }
+
+    [Theory]
+    [InlineData("application/json")]
+    [InlineData("text/plain")]
+    public async Task The_same_code_without_a_problem_content_type_is_ignored(string contentType)
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(
+            Route.Manifest,
+            _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new StringContent(
+                    """{"code":"tcgplayer_auth_refused"}""",
+                    System.Text.Encoding.UTF8,
+                    contentType
+                ),
+            }
+        );
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(TcgplayerFeedFailure.Unavailable, failure.Failure);
+        Assert.Null(failure.GatewayRefusal);
+    }
+
+    [Theory]
+    [InlineData(401, TcgplayerFeedFailure.AccessRefused)]
+    [InlineData(403, TcgplayerFeedFailure.AccessRefused)]
+    [InlineData(429, TcgplayerFeedFailure.Unavailable)]
+    [InlineData(500, TcgplayerFeedFailure.Unavailable)]
+    [InlineData(404, TcgplayerFeedFailure.ResponseInvalid)]
+    public async Task TCGplayers_own_statuses_keep_their_mapping_with_no_refusal(
+        int status,
+        TcgplayerFeedFailure expected
+    )
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(
+            Route.Manifest,
+            Json("""{"success":false,"errors":["synthetic"]}""", (HttpStatusCode)status)
+        );
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(expected, failure.Failure);
+        Assert.Null(failure.GatewayRefusal);
+    }
+
+    [Fact]
+    public async Task A_gateway_refusal_message_carries_no_body_text_or_code()
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(
+            Route.Manifest,
+            Problem(
+                """{"code":"unknown_app_key","detail":"synthetic-detail-marker synthetic-gateway-key"}""",
+                401
+            )
+        );
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+        );
+
+        var text = failure.ToString();
+        Assert.DoesNotContain("unknown_app_key", text);
+        Assert.DoesNotContain("synthetic-detail-marker", text);
+        Assert.DoesNotContain("synthetic-gateway-key", text);
+    }
+
     [Fact]
     public async Task A_timeout_is_Unavailable()
     {
@@ -936,6 +1166,16 @@ public sealed class TcgplayerApiClientTests
         string body,
         HttpStatusCode status = HttpStatusCode.OK
     ) => _ => new HttpResponseMessage(status) { Content = new StringContent(body) };
+
+    private static Func<HttpRequestMessage, HttpResponseMessage> Problem(string body, int status) =>
+        _ => new HttpResponseMessage((HttpStatusCode)status)
+        {
+            Content = new StringContent(
+                body,
+                System.Text.Encoding.UTF8,
+                "application/problem+json"
+            ),
+        };
 
     private static string SearchBody(IEnumerable<string> numbers, int totalItems) =>
         new JsonObject
