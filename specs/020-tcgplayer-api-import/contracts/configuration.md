@@ -1,5 +1,8 @@
 # Contract: TCGplayer Configuration
 
+> **Superseded in part by feature 022.** The app now calls Loot's TCGplayer gateway. `Tcgplayer:PublicKey`, `Tcgplayer:PrivateKey`, `Tcgplayer:AccessToken` and `Tcgplayer:BaseUrl` are no longer read; `Tcgplayer:GatewayUrl` and the secret `Tcgplayer:GatewayKey` replace them. See `specs/022-tcgplayer-gateway/contracts/configuration.md`. The rest of this contract still holds.
+
+
 **Feature**: `020-tcgplayer-api-import`. Configuration section `Tcgplayer` is bound once at startup into `TcgplayerOptions`, following the `LockoutOptions` precedent of binding manually and validating by hand.
 
 | Key | Secret? | Default | Notes |

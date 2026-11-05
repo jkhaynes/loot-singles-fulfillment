@@ -219,7 +219,7 @@ Uploading TCGplayer packing-slip PDFs remains as the fallback for when the API i
 
 TCGplayer order data is authoritative. Both paths sit behind an import boundary, so neither is tied to the picker workflow.
 
-Loot's API access is governed by TCGplayer's API Terms and Conditions and a signed addendum, and breaking the terms can end access. The rules every change must follow are in [`CLAUDE.md`](CLAUDE.md#tcgplayer-api-agreement). Getting the credentials and adding them to stage and production is in [`specs/020-tcgplayer-api-import/tcgplayer-setup.md`](specs/020-tcgplayer-api-import/tcgplayer-setup.md).
+Loot's API access is governed by TCGplayer's API Terms and Conditions and a signed addendum, and breaking the terms can end access. The rules every change must follow are in [`CLAUDE.md`](CLAUDE.md#tcgplayer-api-agreement). The application does not call TCGplayer directly. It calls Loot's TCGplayer gateway, which holds the TCGplayer credentials, throttles calls and identifies them. The app needs only `Tcgplayer:GatewayUrl` and the secret `Tcgplayer:GatewayKey`. Setting them up on stage and production is in [`specs/022-tcgplayer-gateway/quickstart.md`](specs/022-tcgplayer-gateway/quickstart.md) section B.
 
 ## Card Catalog Enrichment
 
