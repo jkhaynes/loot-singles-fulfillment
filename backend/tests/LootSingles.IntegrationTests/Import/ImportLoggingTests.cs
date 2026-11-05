@@ -472,7 +472,9 @@ public class ImportLoggingTests
         AssertNoKeyInAnyLog(logs);
     }
 
-    // The log provider is added at Trace so every category counts, HttpClient's included.
+    // appsettings.json pins System.Net.Http.HttpClient.Tcgplayer to Warning, and a category rule
+    // beats the minimum level, so this lets the HttpClient categories through at Trace (the
+    // production rule is unchanged) to see what they would log if they were ever turned up.
     private static WebApplicationFactory<Program> HostWithLogs(
         WebApplicationFactory<Program> root,
         SyntheticTcgplayerHandler stub,
@@ -485,6 +487,8 @@ public class ImportLoggingTests
                     services.AddLogging(logging =>
                     {
                         logging.SetMinimumLevel(LogLevel.Trace);
+                        logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Trace);
+                        logging.AddFilter("System.Net.Http.HttpClient.Tcgplayer", LogLevel.Trace);
                         logging.AddProvider(logs);
                     })
                 )
@@ -501,7 +505,15 @@ public class ImportLoggingTests
 
     private static void AssertNoKeyInAnyLog(ImportTestSupport.CapturingLoggerProvider logs)
     {
-        Assert.NotEmpty(logs.Entries);
+        // Prove the capture can see the Tcgplayer client's own log lines before trusting it.
+        Assert.Contains(
+            logs.Entries,
+            entry =>
+                entry.Category?.StartsWith(
+                    "System.Net.Http.HttpClient.Tcgplayer",
+                    StringComparison.Ordinal
+                ) == true
+        );
         foreach (var entry in logs.Entries)
         {
             var texts = new List<string> { entry.Message, entry.Exception?.ToString() ?? "" };

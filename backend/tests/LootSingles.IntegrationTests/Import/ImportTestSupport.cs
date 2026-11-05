@@ -82,7 +82,7 @@ internal static class ImportTestSupport
         }
     }
 
-    internal sealed class CapturingLogger<T> : ILogger<T>
+    internal sealed class CapturingLogger<T>(string? category = null) : ILogger<T>
     {
         public List<LogEntry> Entries { get; } = [];
 
@@ -103,7 +103,8 @@ internal static class ImportTestSupport
                     logLevel,
                     formatter(state, exception),
                     exception,
-                    (state as IReadOnlyList<KeyValuePair<string, object>>) ?? []
+                    (state as IReadOnlyList<KeyValuePair<string, object>>) ?? [],
+                    category
                 )
             );
     }
@@ -127,7 +128,7 @@ internal static class ImportTestSupport
 
         public ILogger CreateLogger(string categoryName)
         {
-            var logger = new CapturingLogger<object>();
+            var logger = new CapturingLogger<object>(categoryName);
             lock (_gate)
             {
                 _loggers.Add(logger);
@@ -143,7 +144,8 @@ internal static class ImportTestSupport
         LogLevel Level,
         string Message,
         Exception? Exception,
-        IReadOnlyList<KeyValuePair<string, object>> State
+        IReadOnlyList<KeyValuePair<string, object>> State,
+        string? Category = null
     );
 
     public static T GetState<T>(this LogEntry entry, string key) =>
