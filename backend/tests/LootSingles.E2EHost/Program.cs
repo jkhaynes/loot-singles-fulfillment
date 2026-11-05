@@ -111,9 +111,18 @@ builder
         Override = async request =>
         {
             var incoming = services.GetRequiredService<IHttpContextAccessor>().HttpContext;
-            if (incoming?.Request.Headers[E2ETcgplayerOutage.Header].ToString() == "unavailable")
+            var outage = incoming?.Request.Headers[E2ETcgplayerOutage.Header].ToString();
+            if (outage == "unavailable")
             {
                 return new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
+            }
+
+            if (outage == "gateway-auth-refused")
+            {
+                return SyntheticTcgplayerHandler.GatewayProblem(
+                    System.Net.HttpStatusCode.ServiceUnavailable,
+                    "tcgplayer_auth_refused"
+                );
             }
 
             if (request.Route == "items")

@@ -172,3 +172,29 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
   })
   await expect(available.getByRole('link', { name: fallbackSlipOrder, exact: true })).toBeVisible()
 })
+
+// T016 (022 US2): the same per-request header, with the value that makes the E2E host's stand-in
+// gateway answer 503 tcgplayer_auth_refused. The manager message appears, not the outage one.
+test("When the gateway's TCGplayer credentials are refused, Get new orders says so and packing slips still upload", async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  await page.route('**/api/imports/tcgplayer', (route) =>
+    route.continue({
+      headers: { ...route.request().headers(), 'x-e2e-tcgplayer-outage': 'gateway-auth-refused' },
+    }),
+  )
+  await login(page, 'e2epicker')
+  await page.getByRole('link', { name: /import orders/i }).click()
+  await expect(page).toHaveURL(/\/import$/)
+
+  await page.getByRole('button', { name: 'Get new orders' }).click()
+  await expect(
+    page.getByRole('alert').filter({ hasText: "TCGplayer refused the store's connection" }),
+  ).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText("Couldn't reach TCGplayer")).toHaveCount(0)
+
+  // Packing-slip upload is still offered on the same screen.
+  await expect(page.getByLabel(/packing slip/i)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Import orders', exact: true })).toBeVisible()
+})
