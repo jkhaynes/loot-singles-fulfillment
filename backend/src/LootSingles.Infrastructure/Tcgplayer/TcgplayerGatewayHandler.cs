@@ -9,10 +9,8 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 /// TCGplayer credentials, so this handler never sets <c>Authorization</c>. Without gateway
 /// settings it does nothing; the order feed refuses earlier when not configured.
 /// </summary>
-public sealed class TcgplayerGatewayHandler(
-    TcgplayerOptions options,
-    TcgplayerCallCounter counter
-) : DelegatingHandler
+public sealed class TcgplayerGatewayHandler(TcgplayerOptions options, TcgplayerCallCounter counter)
+    : DelegatingHandler
 {
     private const string KeyHeader = "X-Gateway-Key";
     private const string PriorityHeader = "X-Gateway-Priority";

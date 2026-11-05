@@ -17,7 +17,7 @@ namespace LootSingles.UnitTests.Tcgplayer;
 /// </summary>
 public sealed class TcgplayerApiClientTests
 {
-    private const string BaseAddress = "https://api.tcgplayer.com/v1.39.0/";
+    private const string BaseAddress = "https://tcgplayer-synthetic.invalid/v1.39.0/";
     private const string FixtureStoreKey = "SYNSTORE1";
     private const string ConfiguredStoreKey = "SYNCONFIGURED";
 
@@ -1145,7 +1145,7 @@ public sealed class TcgplayerApiClientTests
             {
                 Assert.Equal(HttpMethod.Get, request.Method);
                 Assert.Null(request.Content);
-                Assert.Equal("api.tcgplayer.com", request.RequestUri!.Host);
+                Assert.Equal("tcgplayer-synthetic.invalid", request.RequestUri!.Host);
                 Assert.Equal("https", request.RequestUri.Scheme);
                 var path = request.RequestUri.AbsolutePath;
                 var match = AllowedRequests.Where(allowed => allowed.Path.IsMatch(path)).ToList();

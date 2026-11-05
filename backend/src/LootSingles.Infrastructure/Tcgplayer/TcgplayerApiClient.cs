@@ -451,6 +451,7 @@ public sealed class TcgplayerApiClient
 
     private const int MaxProblemBodyBytes = 4096;
 
+    // The cap bounds the parse, not the transfer: HttpClient has already buffered the body.
     // Only a non-success answer with Content-Type application/problem+json is looked at, at most
     // 4 KB of it, and only its top-level string member "code". Anything else (a larger body, a
     // read or parse error, a missing or unknown code) is no refusal, and the status decides.

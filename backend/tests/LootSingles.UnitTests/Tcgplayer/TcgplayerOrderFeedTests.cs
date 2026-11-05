@@ -14,7 +14,7 @@ namespace LootSingles.UnitTests.Tcgplayer;
 /// </summary>
 public sealed class TcgplayerOrderFeedTests
 {
-    private const string BaseAddress = "https://api.tcgplayer.com/v1.39.0/";
+    private const string BaseAddress = "https://tcgplayer-synthetic.invalid/v1.39.0/";
     private const string StoreKey = "SYNCONFIGURED";
 
     // ---- Not configured ----
