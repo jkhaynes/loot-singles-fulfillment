@@ -11,7 +11,16 @@ public static class ImportAttemptLog
     /// TCGplayer calls this attempt made (the call counter's total at the end minus at the start),
     /// logged as <c>{CallCount}</c>. Null for sources that make no TCGplayer calls (PDF).
     /// </param>
-    public static void LogCompletion(ILogger logger, ImportAttempt attempt, int? callCount = null)
+    /// <param name="gatewayRefusal">
+    /// The TCGplayer gateway's own reason when it refused the attempt's request (spec 022 FR-014).
+    /// Appended to the failure entries as <c>GatewayRefusal</c> only when set; never persisted.
+    /// </param>
+    public static void LogCompletion(
+        ILogger logger,
+        ImportAttempt attempt,
+        int? callCount = null,
+        GatewayRefusal? gatewayRefusal = null
+    )
     {
         var detected = attempt.ImportOrderResults.Count;
         var succeeded = attempt.ImportOrderResults.Count(result =>
@@ -33,6 +42,22 @@ public static class ImportAttemptLog
 
         if (attempt.AttemptFailureCode is not null && detected == 0)
         {
+            if (gatewayRefusal is { } refusal)
+            {
+                logger.LogWarning(
+                    "Import attempt {ImportId} ({Source}) failed before any orders could be evaluated: {AttemptFailureType}. Detected {OrdersDetected}, succeeded {OrdersSucceeded}, failed {OrdersFailed}. CallCount={CallCount}. GatewayRefusal={GatewayRefusal}",
+                    attempt.Id,
+                    attempt.Source,
+                    attempt.AttemptFailureCode,
+                    detected,
+                    succeeded,
+                    failed,
+                    callCount,
+                    refusal
+                );
+                return;
+            }
+
             logger.LogWarning(
                 "Import attempt {ImportId} ({Source}) failed before any orders could be evaluated: {AttemptFailureType}. Detected {OrdersDetected}, succeeded {OrdersSucceeded}, failed {OrdersFailed}. CallCount={CallCount}.",
                 attempt.Id,
@@ -100,6 +125,12 @@ public static class ImportAttemptLog
         {
             template.Append(" AttemptFailureType={AttemptFailureType}.");
             args.Add(attemptFailureType);
+        }
+
+        if (gatewayRefusal is { } gatewayReason)
+        {
+            template.Append(" GatewayRefusal={GatewayRefusal}");
+            args.Add(gatewayReason);
         }
 
         var breakdown = attempt
