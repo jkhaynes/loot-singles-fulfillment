@@ -114,6 +114,43 @@ public sealed class SyntheticTcgplayerSourceTests
         );
     }
 
+    // 022 T010 (FR-002, FR-003, SC-002, SC-006): characterisation of the gateway routing. A full
+    // import through the stand-in gateway sends only identified, interactive GETs, never asks for a
+    // token, and imports the same eight orders as before.
+    [Fact]
+    public async Task A_full_import_carries_the_gateway_identity_on_every_request_and_imports_the_same_orders()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        await using var factory = Development(root);
+        using var client = await LoginAsync(factory, "devuser", EmployeeRole.Picker);
+
+        var terminal = Terminal(await ImportUiTestSupport.PostTcgplayerAsync(client));
+
+        Assert.Equal("completed", terminal.GetProperty("status").GetString());
+        Assert.Equal(8, terminal.GetProperty("succeededCount").GetInt32());
+        using (var scope = factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
+            var orders = await context.Orders.ToListAsync();
+            Assert.Equal(ImportedNumbers.Order(), orders.Select(o => o.TcgplayerOrderId).Order());
+        }
+
+        var synthetic = Assert.IsType<SyntheticTcgplayerHandler>(PrimaryHandler(factory));
+        var requests = synthetic.Requests;
+        Assert.NotEmpty(requests);
+        Assert.All(
+            requests,
+            r =>
+            {
+                Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, r.GatewayKey);
+                Assert.Equal("interactive", r.GatewayPriority);
+                Assert.Equal(HttpMethod.Get, r.Method);
+                Assert.False(r.Path.EndsWith("/token", StringComparison.Ordinal));
+                Assert.NotEqual("token", r.Route);
+            }
+        );
+    }
+
     [Fact]
     public async Task Orders_are_stored_as_the_translator_produces_them()
     {
