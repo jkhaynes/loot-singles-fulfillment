@@ -10,8 +10,10 @@ namespace LootSingles.Infrastructure.Tcgplayer.Synthetic;
 /// filters the way the live search does, each covering only part of the orders (research.md §3):
 /// <c>orderStatusIds</c> and <c>orderTypeIds</c> narrow only shipped orders and
 /// <c>pickupStatusIds</c> only in-store pickup orders, so a search missing a filter leaks the
-/// orders only that filter excludes. Every request is recorded (method, path, query, User-Agent)
-/// so tests can check the agreement guards.
+/// orders only that filter excludes. It also plays the gateway for the app key (research.md R9):
+/// a request without <see cref="GatewayKey"/> is refused as <c>unknown_app_key</c>. Every request
+/// is recorded (method, path, query, User-Agent, gateway key and priority) so tests can check the
+/// agreement guards.
 /// </summary>
 public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
 {
@@ -80,12 +82,17 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
             request.Method,
             request.RequestUri!.AbsolutePath,
             request.RequestUri.Query,
-            request.Headers.UserAgent.ToString()
+            request.Headers.UserAgent.ToString(),
+            HeaderValue(request, "X-Gateway-Key"),
+            HeaderValue(request, "X-Gateway-Priority")
         );
         lock (_gate)
         {
             _requests.Add(recorded);
         }
+
+        if (recorded.GatewayKey != GatewayKey)
+            return GatewayProblem(HttpStatusCode.Unauthorized, "unknown_app_key");
 
         if (Override is { } respond && await respond(recorded) is { } custom)
             return custom;
@@ -214,6 +221,29 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         return reader.ReadToEnd();
     }
 
+    private static string? HeaderValue(HttpRequestMessage request, string name) =>
+        request.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
+
+    /// <summary>
+    /// A refusal the way the gateway sends one: <c>application/problem+json</c> with a generic
+    /// title and detail and the machine-readable <paramref name="code"/> (contracts/gateway-calls.md).
+    /// </summary>
+    public static HttpResponseMessage GatewayProblem(HttpStatusCode status, string code) =>
+        new(status)
+        {
+            Content = new StringContent(
+                new JsonObject
+                {
+                    ["title"] = "Synthetic gateway refusal",
+                    ["status"] = (int)status,
+                    ["detail"] = "The synthetic gateway refused this request.",
+                    ["code"] = code,
+                }.ToJsonString(),
+                System.Text.Encoding.UTF8,
+                "application/problem+json"
+            ),
+        };
+
     public static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK)
         {
@@ -224,7 +254,9 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         HttpMethod Method,
         string Path,
         string Query,
-        string UserAgent
+        string UserAgent,
+        string? GatewayKey,
+        string? GatewayPriority
     )
     {
         public string Route => Classify(Path);

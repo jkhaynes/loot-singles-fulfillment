@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using LootSingles.Infrastructure.Tcgplayer.Synthetic;
 
@@ -54,12 +55,86 @@ public sealed class SyntheticTcgplayerHandlerTests
         );
     }
 
+    [Fact]
+    public async Task Each_recorded_request_exposes_its_gateway_key_and_priority()
+    {
+        var handler = new SyntheticTcgplayerHandler();
+        using var client = Client(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "stores/self");
+        request.Headers.Add("X-Gateway-Key", SyntheticTcgplayerHandler.GatewayKey);
+        request.Headers.Add("X-Gateway-Priority", "interactive");
+        (await client.SendAsync(request)).Dispose();
+        (await client.GetAsync("stores/self")).Dispose();
+
+        Assert.Equal(
+            [(SyntheticTcgplayerHandler.GatewayKey, "interactive"), (null, null)],
+            handler.Requests.Select(r => (r.GatewayKey, r.GatewayPriority))
+        );
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("some-other-key")]
+    public async Task A_request_without_the_stand_in_key_is_refused_with_unknown_app_key(
+        string? key
+    )
+    {
+        var handler = new SyntheticTcgplayerHandler
+        {
+            Override = _ =>
+                Task.FromResult<HttpResponseMessage?>(SyntheticTcgplayerHandler.Json("{}")),
+        };
+        using var client = Client(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "stores/self");
+        if (key is not null)
+            request.Headers.Add("X-Gateway-Key", key);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("unknown_app_key", body.RootElement.GetProperty("code").GetString());
+        Assert.Equal(401, body.RootElement.GetProperty("status").GetInt32());
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task GatewayProblem_builds_a_problem_json_answer_for_a_status_and_code()
+    {
+        using var response = SyntheticTcgplayerHandler.GatewayProblem(
+            HttpStatusCode.TooManyRequests,
+            "queue_full"
+        );
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("queue_full", body.RootElement.GetProperty("code").GetString());
+        Assert.Equal(429, body.RootElement.GetProperty("status").GetInt32());
+        Assert.False(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("title").GetString()));
+        Assert.False(string.IsNullOrWhiteSpace(body.RootElement.GetProperty("detail").GetString()));
+    }
+
+    [Fact]
+    public async Task A_token_request_is_not_served_as_a_token()
+    {
+        using var client = Client(new SyntheticTcgplayerHandler());
+        using var request = new HttpRequestMessage(HttpMethod.Post, "token");
+        request.Headers.Add("X-Gateway-Key", SyntheticTcgplayerHandler.GatewayKey);
+
+        using var response = await client.SendAsync(request);
+
+        Assert.DoesNotContain("access_token", await response.Content.ReadAsStringAsync());
+    }
+
+    private static HttpClient Client(SyntheticTcgplayerHandler handler) =>
+        new(handler) { BaseAddress = new Uri(SyntheticTcgplayerHandler.BaseUrl) };
+
     private static async Task<List<string>> SearchAsync(string filters)
     {
-        using var client = new HttpClient(new SyntheticTcgplayerHandler())
-        {
-            BaseAddress = new Uri(SyntheticTcgplayerHandler.BaseUrl),
-        };
+        using var client = Client(new SyntheticTcgplayerHandler());
+        client.DefaultRequestHeaders.Add("X-Gateway-Key", SyntheticTcgplayerHandler.GatewayKey);
         using var response = await client.GetAsync(
             $"stores/SYNSTORE1/orders?{filters}&offset=0&limit=50"
         );
