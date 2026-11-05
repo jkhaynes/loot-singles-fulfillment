@@ -436,4 +436,46 @@ public sealed class SyntheticTcgplayerSourceTests
             client2.BaseAddress!.GetLeftPart(UriPartial.Authority) + "/"
         );
     }
+
+    // 022 T019 (FR-011, FR-012): in Development the gateway address and key are forced to the
+    // synthetic ones, whatever other sources say. Fake, non-routable stand-ins for a real gateway
+    // address and key are configured; nothing may reach them.
+    [Fact]
+    public async Task Development_overrides_a_gateway_url_and_key_from_other_sources_and_stamps_every_request()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var otherHost = "https://tcgplayer-gateway.example.test/";
+        var otherValue = "other-source-fake-value";
+        await using var factory = root.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.UseSetting("Tcgplayer:GatewayUrl", otherHost);
+            builder.UseSetting("Tcgplayer:GatewayKey", otherValue);
+        });
+        using var client = await LoginAsync(factory, "devuser", EmployeeRole.Picker);
+
+        var http = factory
+            .Services.GetRequiredService<IHttpClientFactory>()
+            .CreateClient(TcgplayerServiceCollectionExtensions.HttpClientName);
+        Assert.Equal(
+            new Uri(SyntheticTcgplayerHandler.BaseUrl).Authority,
+            http.BaseAddress!.Authority
+        );
+        Assert.NotEqual(new Uri(otherHost).Authority, http.BaseAddress.Authority);
+
+        var terminal = Terminal(await ImportUiTestSupport.PostTcgplayerAsync(client));
+
+        Assert.Equal("completed", terminal.GetProperty("status").GetString());
+        Assert.Equal(8, terminal.GetProperty("succeededCount").GetInt32());
+        var synthetic = Assert.IsType<SyntheticTcgplayerHandler>(PrimaryHandler(factory));
+        Assert.NotEmpty(synthetic.Requests);
+        Assert.All(
+            synthetic.Requests,
+            r =>
+            {
+                Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, r.GatewayKey);
+                Assert.Equal("interactive", r.GatewayPriority);
+            }
+        );
+    }
 }
