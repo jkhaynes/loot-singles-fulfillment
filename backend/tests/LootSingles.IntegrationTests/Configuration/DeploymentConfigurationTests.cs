@@ -205,6 +205,10 @@ public sealed class DeploymentConfigurationTests
     [InlineData("client" + "_secret", "\"grant_type=x&{0}=abc123def456ghi789jkl\"")]
     [InlineData("Tcgplayer__Private" + "Key", "{0}=abc123def456ghi789jkl")]
     [InlineData("Private" + "Key", "{0}: abc123def456ghi789jkl")]
+    [InlineData("Gateway" + "Key", "\"{0}\": \"abc123def456ghi789jkl\"")]
+    [InlineData("Gateway" + "Key", "{0} = \"abc123def456ghi789jkl\";")]
+    [InlineData("Tcgplayer__Gateway" + "Key", "{0}=abc123def456ghi789jkl")]
+    [InlineData("Gateway" + "Key", "{0}: abc123def456ghi789jkl")]
     public void Credential_scan_catches_a_tcgplayer_secret_value_assignment(
         string name,
         string template
@@ -221,6 +225,8 @@ public sealed class DeploymentConfigurationTests
     [InlineData("client" + "_secret", "grant_type=client_credentials&{0}={{PrivateKey}}")]
     [InlineData("Private" + "Key", "$env:Tcgplayer__{0} = $secret")]
     [InlineData("X-Tcg-" + "Access-Token", "send {0}: <token>")]
+    [InlineData("Gateway" + "Key", "{0} = section[nameof(GatewayKey)],")]
+    [InlineData("Gateway" + "Key", "$env:Tcgplayer__{0} = $secret")]
     public void Credential_scan_ignores_prose_and_interpolated_references(
         string name,
         string template
@@ -269,6 +275,72 @@ public sealed class DeploymentConfigurationTests
             LootSingles.Infrastructure.Tcgplayer.TcgplayerUserAgent.For(version),
             StringComparison.Ordinal
         );
+    }
+
+    // 022 T018 / FR-006. TCGplayer's own keys are retired from this app: no checked-in configuration
+    // sets them, and nothing can point the app at TCGplayer around the gateway. Only the gateway's
+    // address (not secret) is checked in. Setting names are built in pieces so this file does not
+    // trip the credential scan it tests.
+    [Fact]
+    public void No_checked_in_configuration_sets_a_retired_or_secret_tcgplayer_setting()
+    {
+        string[] names =
+        [
+            "Public" + "Key",
+            "Private" + "Key",
+            "Access" + "Token",
+            "Base" + "Url",
+            "CallsPer" + "Minute",
+            "Gateway" + "Key",
+        ];
+        var root = FindRepositoryRoot();
+        var offenders = Directory
+            .EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(path => !IsIgnored(path, root))
+            .Where(path => !path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            // Spec history (e.g. the 020 one-time store-authorization script) is not app configuration.
+            .Where(path =>
+                !Path.GetRelativePath(root, path)
+                    .Replace('\\', '/')
+                    .StartsWith("specs/", StringComparison.Ordinal)
+            )
+            .Where(path =>
+            {
+                var text = File.ReadAllText(path);
+                return names.Any(name =>
+                    text.Contains("Tcgplayer:" + name, StringComparison.Ordinal)
+                    || text.Contains("Tcgplayer__" + name, StringComparison.Ordinal)
+                    || System.Text.RegularExpressions.Regex.IsMatch(
+                        text,
+                        @"""Tcgplayer""\s*:\s*\{[^}]*""" + name + @"""\s*:"
+                    )
+                );
+            })
+            .Select(path => Path.GetRelativePath(root, path))
+            .ToArray();
+
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void Appsettings_sets_the_gateway_address_to_an_https_url()
+    {
+        var path = Path.Combine(
+            FindRepositoryRoot(),
+            "backend",
+            "src",
+            "LootSingles.Api",
+            "appsettings.json"
+        );
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+
+        var url = document
+            .RootElement.GetProperty("Tcgplayer")
+            .GetProperty("GatewayUrl")
+            .GetString();
+
+        Assert.True(Uri.TryCreate(url, UriKind.Absolute, out var uri));
+        Assert.Equal(Uri.UriSchemeHttps, uri!.Scheme);
     }
 
     private static System.Text.RegularExpressions.Regex ReadCredentialScan()

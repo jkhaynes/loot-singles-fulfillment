@@ -67,8 +67,8 @@ public sealed class SyntheticTcgplayerHandlerTests
         (await client.GetAsync("stores/self")).Dispose();
 
         Assert.Equal(
-            [(SyntheticTcgplayerHandler.GatewayKey, "interactive"), (null, null)],
-            handler.Requests.Select(r => (r.GatewayKey, r.GatewayPriority))
+            [("interactive", SyntheticTcgplayerHandler.GatewayKey), (null, null)],
+            handler.Requests.Select(r => (r.GatewayPriority, r.GatewayKey))
         );
     }
 

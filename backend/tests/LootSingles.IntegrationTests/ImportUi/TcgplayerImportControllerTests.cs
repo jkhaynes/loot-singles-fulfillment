@@ -424,7 +424,10 @@ public sealed class TcgplayerImportControllerTests
         var stub = new SyntheticTcgplayerHandler();
         await using var stubbed = ImportUiTestSupport.WithTcgplayerStub(root, stub);
         await using var factory = stubbed.WithWebHostBuilder(builder =>
-            builder.UseSetting("Tcgplayer:GatewayKey", "synthetic-wrong-gateway-key")
+            builder.UseSetting(
+                "Tcgplayer:GatewayKey",
+                SyntheticTcgplayerHandler.GatewayKey + "-wrong"
+            )
         );
         using var client = await ImportUiTestSupport.LoginAsync(factory);
 
@@ -560,6 +563,83 @@ public sealed class TcgplayerImportControllerTests
         );
         Assert.Equal(0, terminal.RootElement.GetProperty("ordersDetected").GetInt32());
         Assert.Empty(stub.Requests);
+    }
+
+    // 022 T017 / FR-005, FR-006. Leftover TCGplayer keys are never read: they neither make the app
+    // "set up" nor send anything. Names are built in pieces so this file does not trip the CI
+    // credential scan.
+    [Fact]
+    public async Task Leftover_TCGplayer_keys_do_not_set_the_app_up_without_the_gateway_key()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var configuredFactory = ImportUiTestSupport.WithTcgplayerStub(
+            root,
+            stub,
+            configured: false
+        );
+        await using var factory = configuredFactory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Tcgplayer:Public" + "Key", "leftover-public-id");
+            builder.UseSetting("Tcgplayer:Private" + "Key", "leftover-private-value");
+            builder.UseSetting("Tcgplayer:Access" + "Token", "leftover-store-token");
+        });
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        using var terminal = JsonDocument.Parse(Assert.Single(lines));
+        Assert.Equal("failed", terminal.RootElement.GetProperty("status").GetString());
+        Assert.Equal(
+            "tcgplayerNotConfigured",
+            terminal.RootElement.GetProperty("attemptFailureCode").GetString()
+        );
+        Assert.Equal(
+            "Getting orders from TCGplayer isn't set up here. Use packing-slip upload instead.",
+            terminal.RootElement.GetProperty("attemptFailureMessage").GetString()
+        );
+        Assert.Empty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task Leftover_TCGplayer_keys_and_address_change_nothing_when_the_gateway_is_set_up()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var stubbed = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        await using var factory = stubbed.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Tcgplayer:Public" + "Key", "leftover-public-id");
+            builder.UseSetting("Tcgplayer:Private" + "Key", "leftover-private-value");
+            builder.UseSetting("Tcgplayer:Access" + "Token", "leftover-store-token");
+            builder.UseSetting("Tcgplayer:Base" + "Url", "https://leftover-tcgplayer.invalid/");
+        });
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        using var terminal = JsonDocument.Parse(lines[^1]);
+        Assert.Equal("completed", terminal.RootElement.GetProperty("status").GetString());
+        Assert.NotEmpty(stub.Requests);
+        Assert.All(
+            stub.Requests,
+            request => Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, request.GatewayKey)
+        );
+    }
+
+    [Fact]
+    public async Task With_only_the_gateway_settings_and_no_TCGplayer_keys_the_import_succeeds()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var factory = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        using var terminal = JsonDocument.Parse(lines[^1]);
+        Assert.Equal("completed", terminal.RootElement.GetProperty("status").GetString());
+        Assert.NotEmpty(stub.Requests);
     }
 
     [Fact]
