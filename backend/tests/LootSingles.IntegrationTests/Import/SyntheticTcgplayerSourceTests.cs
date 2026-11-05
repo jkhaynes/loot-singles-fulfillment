@@ -257,6 +257,8 @@ public sealed class SyntheticTcgplayerSourceTests
     // quoted literal, which the CI credential scan (pr-quality-gate.yml) rightly rejects.
     private static void UsePlaceholderKeys(IWebHostBuilder builder, string prefix)
     {
+        builder.UseSetting("Tcgplayer:GatewayUrl", "https://tcgplayer-gateway.invalid/");
+        builder.UseSetting("Tcgplayer:GatewayKey", $"{prefix}-gateway-key");
         builder.UseSetting("Tcgplayer:PublicKey", $"{prefix}-public-key");
         builder.UseSetting("Tcgplayer:PrivateKey", $"{prefix}-private-key");
         builder.UseSetting("Tcgplayer:AccessToken", $"{prefix}-access-token");
@@ -380,6 +382,8 @@ public sealed class SyntheticTcgplayerSourceTests
 
         var options = factory.Services.GetRequiredService<TcgplayerOptions>();
         Assert.Equal(SyntheticTcgplayerHandler.BaseUrl, options.BaseUrl);
+        Assert.Equal(SyntheticTcgplayerHandler.BaseUrl, options.GatewayUrl?.ToString());
+        Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, options.GatewayKey);
         Assert.Equal("synthetic-public-id", options.PublicKey);
         Assert.Equal("synthetic-private-id", options.PrivateKey);
         Assert.Equal("synthetic-store-access", options.AccessToken);

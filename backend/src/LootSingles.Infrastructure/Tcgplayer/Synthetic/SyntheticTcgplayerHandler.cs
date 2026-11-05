@@ -15,6 +15,9 @@ namespace LootSingles.Infrastructure.Tcgplayer.Synthetic;
 /// </summary>
 public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
 {
+    /// <summary>The obviously fake gateway key every synthetic setup uses.</summary>
+    public const string GatewayKey = "synthetic-gateway-key";
+
     public const string BaseUrl = "https://tcgplayer-synthetic.invalid/";
 
     private readonly Lock _gate = new();

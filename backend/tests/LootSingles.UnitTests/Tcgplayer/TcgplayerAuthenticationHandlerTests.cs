@@ -304,6 +304,8 @@ public sealed class TcgplayerAuthenticationHandlerTests
         new(
             new TcgplayerOptions
             {
+                GatewayUrl = new Uri(SyntheticTcgplayerHandler.BaseUrl),
+                GatewayKey = SyntheticTcgplayerHandler.GatewayKey,
                 PublicKey = PublicId,
                 PrivateKey = PrivateId,
                 AccessToken = StoreAccess,

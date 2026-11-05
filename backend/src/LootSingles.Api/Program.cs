@@ -109,6 +109,8 @@ if (syntheticTcgplayer)
             ["Tcgplayer:PublicKey"] = "synthetic-public-id",
             ["Tcgplayer:PrivateKey"] = "synthetic-private-id",
             ["Tcgplayer:AccessToken"] = "synthetic-store-access",
+            ["Tcgplayer:GatewayUrl"] = SyntheticTcgplayerHandler.BaseUrl,
+            ["Tcgplayer:GatewayKey"] = SyntheticTcgplayerHandler.GatewayKey,
             ["Tcgplayer:StoreKey"] = "",
             ["Tcgplayer:BaseUrl"] = SyntheticTcgplayerHandler.BaseUrl,
             ["Tcgplayer:PageSize"] = "2",

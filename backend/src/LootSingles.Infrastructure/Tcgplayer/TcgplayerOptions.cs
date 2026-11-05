@@ -22,6 +22,15 @@ public sealed class TcgplayerOptions
     public string? AccessToken { get; init; }
     public string? StoreKey { get; init; }
 
+    /// <summary>
+    /// Address of Loot's TCGplayer gateway (feature 022, contracts/configuration.md). Absolute and
+    /// https, or null when not set.
+    /// </summary>
+    public Uri? GatewayUrl { get; init; }
+
+    /// <summary>The key that identifies this app to the gateway. A secret; never logged.</summary>
+    public string? GatewayKey { get; init; }
+
     /// <summary>Order status names that make a shipped order open (FR-004).</summary>
     public IReadOnlyList<string> OpenOrderStatuses { get; init; } = ["Processing", "Ready To Ship"];
 
@@ -38,13 +47,10 @@ public sealed class TcgplayerOptions
     public string ApiVersion { get; init; } = "v1.39.0";
 
     /// <summary>
-    /// True only when all three secrets are present. When false the app still starts and PDF import
-    /// keeps working; "Get new orders" reports not configured without calling TCGplayer.
+    /// True only when the gateway address and key are both present. When false the app still starts
+    /// and PDF import keeps working; "Get new orders" reports not configured without calling out.
     /// </summary>
-    public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(PublicKey)
-        && !string.IsNullOrWhiteSpace(PrivateKey)
-        && !string.IsNullOrWhiteSpace(AccessToken);
+    public bool IsConfigured => GatewayUrl is not null && !string.IsNullOrWhiteSpace(GatewayKey);
 
     /// <summary>Binds the <c>Tcgplayer</c> section and throws if a value is invalid.</summary>
     public static TcgplayerOptions FromConfiguration(IConfiguration configuration)
@@ -58,6 +64,8 @@ public sealed class TcgplayerOptions
             PrivateKey = section[nameof(PrivateKey)],
             AccessToken = section[nameof(AccessToken)],
             StoreKey = NullIfBlank(section[nameof(StoreKey)]),
+            GatewayUrl = ReadGatewayUrl(section[nameof(GatewayUrl)]),
+            GatewayKey = NullIfBlank(section[nameof(GatewayKey)]),
             OpenOrderStatuses = ReadNames(
                 section,
                 nameof(OpenOrderStatuses),
@@ -124,6 +132,20 @@ public sealed class TcgplayerOptions
         return names.Count > 0
             ? names
             : throw new InvalidOperationException($"Tcgplayer:{key} must name at least one value.");
+    }
+
+    private static Uri? ReadGatewayUrl(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        return
+            Uri.TryCreate(raw, UriKind.Absolute, out var url)
+            && url.Scheme == Uri.UriSchemeHttps
+            ? url
+            : throw new InvalidOperationException("Tcgplayer:GatewayUrl must be an absolute https URL.");
     }
 
     private static string? NullIfBlank(string? value) =>

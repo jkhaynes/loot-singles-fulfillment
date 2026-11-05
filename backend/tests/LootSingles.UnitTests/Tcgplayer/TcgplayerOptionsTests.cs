@@ -177,36 +177,81 @@ public sealed class TcgplayerOptionsTests
         Assert.Equal(1, options.PageSize);
     }
 
+    private const string GatewayAddress = "https://tcgplayer-synthetic.invalid/";
+
     [Fact]
-    public void IsConfigured_is_true_when_all_three_secrets_are_present()
+    public void GatewayUrl_and_GatewayKey_bind_from_the_section()
     {
         var options = TcgplayerOptions.FromConfiguration(
-            Config(
-                ("PublicKey", Fake("public")),
-                ("PrivateKey", Fake("private")),
-                ("AccessToken", Fake("token"))
-            )
+            Config(("GatewayUrl", GatewayAddress), ("GatewayKey", Fake("gateway")))
+        );
+
+        Assert.Equal(GatewayAddress, options.GatewayUrl?.ToString());
+        Assert.Equal("fake-gateway", options.GatewayKey);
+    }
+
+    [Fact]
+    public void Absent_gateway_settings_are_null()
+    {
+        var options = TcgplayerOptions.FromConfiguration(Config(("GatewayUrl", " "), ("GatewayKey", "")));
+
+        Assert.Null(options.GatewayUrl);
+        Assert.Null(options.GatewayKey);
+    }
+
+    [Fact]
+    public void IsConfigured_is_true_when_the_gateway_url_and_key_are_both_present()
+    {
+        var options = TcgplayerOptions.FromConfiguration(
+            Config(("GatewayUrl", GatewayAddress), ("GatewayKey", Fake("gateway")))
         );
 
         Assert.True(options.IsConfigured);
     }
 
     [Theory]
-    [InlineData("PublicKey")]
-    [InlineData("PrivateKey")]
-    [InlineData("AccessToken")]
-    public void IsConfigured_is_false_when_any_secret_is_missing_or_blank(string blank)
+    [InlineData("GatewayUrl")]
+    [InlineData("GatewayKey")]
+    public void IsConfigured_is_false_when_either_gateway_setting_is_missing_or_blank(string blank)
     {
         foreach (var value in new string?[] { null, "", "   " })
         {
-            var secrets = new[] { "PublicKey", "Private" + "Key", "AccessToken" }
-                .Select(k => (Key: k, Value: k == blank ? value : Fake(k.ToLowerInvariant())))
-                .ToArray();
-
-            var options = TcgplayerOptions.FromConfiguration(Config(secrets));
+            var options = TcgplayerOptions.FromConfiguration(
+                Config(
+                    ("GatewayUrl", blank == "GatewayUrl" ? value : GatewayAddress),
+                    ("GatewayKey", blank == "GatewayKey" ? value : Fake("gateway"))
+                )
+            );
 
             Assert.False(options.IsConfigured);
         }
+    }
+
+    [Theory]
+    [InlineData("/relative/path")]
+    [InlineData("not a url")]
+    [InlineData("http://tcgplayer-synthetic.invalid/")]
+    public void A_GatewayUrl_that_is_not_an_absolute_https_url_fails_startup(string value)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            TcgplayerOptions.FromConfiguration(Config(("GatewayUrl", value)))
+        );
+
+        Assert.Contains("Tcgplayer:GatewayUrl", ex.Message);
+    }
+
+    [Fact]
+    public void The_old_credentials_alone_do_not_make_it_configured_and_do_not_throw()
+    {
+        var options = TcgplayerOptions.FromConfiguration(
+            Config(
+                ("PublicKey", Fake("public")),
+                ("Private" + "Key", Fake("private")),
+                ("AccessToken", Fake("token"))
+            )
+        );
+
+        Assert.False(options.IsConfigured);
     }
 
     [Fact]

@@ -388,6 +388,8 @@ public sealed class TcgplayerOrderFeedTests
                 OpenOrderStatuses = openStatuses ?? defaults.OpenOrderStatuses,
                 OpenPickupStatuses = openPickupStatuses ?? defaults.OpenPickupStatuses,
                 OrderTypes = orderTypes ?? defaults.OrderTypes,
+                GatewayUrl = configured ? new Uri(SyntheticTcgplayerHandler.BaseUrl) : null,
+                GatewayKey = configured ? SyntheticTcgplayerHandler.GatewayKey : null,
                 PublicKey = configured ? "synthetic-public-id" : null,
                 PrivateKey = configured ? "synthetic-private-id" : null,
                 AccessToken = configured ? "synthetic-store-access" : null,

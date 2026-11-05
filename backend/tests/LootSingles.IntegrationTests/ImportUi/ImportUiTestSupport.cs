@@ -101,6 +101,14 @@ internal static class ImportUiTestSupport
             builder.UseSetting("Tcgplayer:PublicKey", configured ? "synthetic-public-id" : "");
             builder.UseSetting("Tcgplayer:PrivateKey", configured ? "synthetic-private-id" : "");
             builder.UseSetting("Tcgplayer:AccessToken", configured ? "synthetic-store-access" : "");
+            builder.UseSetting(
+                "Tcgplayer:GatewayUrl",
+                configured ? SyntheticTcgplayerHandler.BaseUrl : ""
+            );
+            builder.UseSetting(
+                "Tcgplayer:GatewayKey",
+                configured ? SyntheticTcgplayerHandler.GatewayKey : ""
+            );
             builder.UseSetting("Tcgplayer:StoreKey", "");
             builder.UseSetting("Tcgplayer:BaseUrl", SyntheticTcgplayerHandler.BaseUrl);
             builder.UseSetting("Tcgplayer:PageSize", "2");

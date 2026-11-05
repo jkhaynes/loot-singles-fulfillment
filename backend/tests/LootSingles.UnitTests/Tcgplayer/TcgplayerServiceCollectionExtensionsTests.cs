@@ -1,6 +1,7 @@
 using System.Net;
 using LootSingles.Application.Import;
 using LootSingles.Infrastructure.Tcgplayer;
+using LootSingles.Infrastructure.Tcgplayer.Synthetic;
 using LootSingles.UnitTests.CardCatalog;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,8 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
 
     private static readonly (string, string?)[] Secrets =
     [
+        ("Tcgplayer:GatewayUrl", SyntheticTcgplayerHandler.BaseUrl),
+        ("Tcgplayer:GatewayKey", SyntheticTcgplayerHandler.GatewayKey),
         ("Tcgplayer:PublicKey", "synthetic-public-id"),
         ("Tcgplayer:Private" + "Key", "synthetic-private-id"),
         ("Tcgplayer:AccessToken", "synthetic-store-access"),
