@@ -20,7 +20,7 @@ Section A is what the automated suites prove. Section B is the owner's rollout o
 
 ## B. Stage rollout (owner, by hand)
 
-Do these before merging to `main`, because the merge deploys to stage. The order keeps "Get new orders" working the whole time except between steps 5 and 6.
+Do these before merging to `main`, because the merge deploys to stage. The order keeps "Get new orders" working throughout, provided steps 1–3 are done before the merge.
 
 1. **Make the key and its hash** in PowerShell, using the block from the gateway's `docs/deploy.md`, "Compute an app-key hash". Keep the key out of chat, files and tickets.
 2. **Register stage with the gateway (Railway, tcgplayer-gateway service variables)**: take the next free app number `{n}` and add

@@ -11,7 +11,6 @@ GET {Tcgplayer:GatewayUrl}{Tcgplayer:ApiVersion}/{020 call path}?{020 call query
 X-Gateway-Key: {Tcgplayer:GatewayKey}
 X-Gateway-Priority: interactive
 User-Agent: LootSinglesFulfillment/{version} (Loot Investments LLC)
-Accept: application/json
 ```
 
 - Only `GET`. No `Authorization`, no `X-Tcg-Access-Token`, no `POST /token`.

@@ -2,7 +2,6 @@
 
 > **Superseded in part by feature 022.** The calls listed here are unchanged, but they now go to Loot's TCGplayer gateway, not to TCGplayer. The gateway holds the credentials, gets the bearer token, enforces the 300 calls per minute and sets the User-Agent. This app sends only `X-Gateway-Key` and `X-Gateway-Priority`, so the authentication, rate-limit and User-Agent rules below no longer apply to it. See `specs/022-tcgplayer-gateway/contracts/gateway-calls.md`.
 
-
 **Feature**: `020-tcgplayer-api-import`. This is the complete, closed list of TCGplayer requests the application makes. Any request not listed here is a defect. Source: TCGplayer's published documentation, v1.39.0 (research.md); never live responses.
 
 ## Rules for every request (Legacy Qualified Addendum; `CLAUDE.md`)

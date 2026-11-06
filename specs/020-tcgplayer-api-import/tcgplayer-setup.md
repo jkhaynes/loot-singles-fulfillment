@@ -2,7 +2,6 @@
 
 > **Superseded in part by feature 022.** The credential parts of this guide (Part 3, the keys, the access token and the bearer token) no longer apply to the app. TCGplayer's keys and store token now live in Loot's TCGplayer gateway, and the app holds only its gateway key. Add that key by following `specs/022-tcgplayer-gateway/quickstart.md` section B. Part 1 (authorizing the store) is a one-time step for the gateway's keys and is unchanged.
 
-
 **Feature**: `020-tcgplayer-api-import` | **Written**: 2026-10-08
 
 This guide connects Loot's TCGplayer API keys to Loot's store so the app can read open orders. It covers what you do **once**, and what to do if the connection ever stops working. Nothing here repeats on a schedule; once set up, the app manages its own short-lived tokens.
