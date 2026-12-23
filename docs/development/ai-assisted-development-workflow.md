@@ -8,46 +8,14 @@ AI accelerates development but is not an autonomous source of product requiremen
 
 ## Tracks
 
-Pick the track by the size of the change:
+The steps live in one place, the shared workflow (`~/source/repos/home/docs/workflow.md` on the developer's machine), and what is particular to this repository is in [`CLAUDE.md`](../../CLAUDE.md), under Workflow. In short:
 
-- **Feature** (new behavior, several files, worth remembering why): Spec Kit designs it, then Superpowers implements it. The full flow is below.
-- **Small change** (bug fix, tweak, or refactor with no new user-visible behavior): no spec. Use Superpowers directly: `systematic-debugging` for bugs, `test-driven-development` for everything else. Anything that adds user-visible behavior is a feature and needs a spec.
-- **Spike / experiment**: Superpowers `brainstorming` on a throwaway branch, no spec. If it survives, promote it to a feature.
+- **Feature** (new behavior, several files, worth remembering why): the full flow below.
+- **Small change** (bug fix, tweak, or refactor with no new user-visible behavior): no spec. `diagnosing-bugs` for bugs, `tdd` for everything else, then a code review. Anything that adds user-visible behavior is a feature and needs a spec.
 
 Strict TDD (Red → Green → Refactor, constitution Principle IV) applies to every track.
 
-## Command Cheat Sheet (feature track)
-
-Design, with Spec Kit:
-
-```
-/speckit-specify <feature description>
-/speckit-clarify
-/speckit-plan
-```
-
-→ human architecture and changeability review (required — see constitution "Architecture and Changeability Review") →
-
-```
-/speckit-checklist   (optional quality gate, when useful)
-/speckit-tasks
-/speckit-analyze
-```
-
-→ human approval of `tasks.md` (the tracker; no GitHub issue needed) →
-
-Implementation, with Superpowers, on the feature branch in the main checkout (no git worktrees):
-
-```
-subagent-driven-development        one fresh subagent per task in tasks.md: test first, then
-                                   a spec-compliance review and a code-quality review
-requesting-code-review             before merge; fix Critical and Important findings test-first
-finishing-a-development-branch     (or /ship) → pull request → CI → human review → merge
-```
-
-Do not run `/speckit-implement`, `/branch-review`, `/review-remediation` or `/speckit-converge`, and do not run Superpowers `brainstorming` or `writing-plans` on a Spec Kit feature: `tasks.md` is the plan.
-
-The Spec Kit `git` extension branches and commits along the way automatically (branch created before `/speckit-specify`; each planning command offers a confirmed commit after it runs). Config: `.specify/extensions.yml` and `.specify/extensions/git/git-config.yml`.
+Features up to 022 were designed with Spec Kit and built with Superpowers. Both are retired. Their `plan.md` and `tasks.md` files stay as they are.
 
 ## Roles
 
@@ -59,17 +27,17 @@ The Loot Card Shop owner. Validates business workflows and requirements, and is 
 
 Owns technical decisions, code review, architecture, and approval of specifications and plans before implementation begins.
 
-### Spec Kit
+### Matt Pocock's skills
 
-Owns feature design: constitution, feature specification, clarification, technical planning, task breakdown, and artifact analysis.
+Settle the idea with the developer, write the spec and its tickets, build each ticket test-first and review the code.
 
-### Superpowers
+### Review panel
 
-Owns implementation: carrying out the approved `tasks.md` test-first with one subagent per task, per-task spec-compliance and code-quality review, code review before merge, and finishing the branch. It also runs the small-change and spike tracks.
+Reviews the whole branch before the pull request: security, code, smells, UX and UI reviewers in parallel, at most 3 fix rounds, then an approver that escalates risky changes to a person.
 
 ### Claude Code
 
-Acts as the AI implementation agent, operating under the constraints in [`CLAUDE.md`](../../CLAUDE.md), Spec Kit, and Superpowers.
+Acts as the AI implementation agent, operating under the constraints in [`CLAUDE.md`](../../CLAUDE.md) and the approved spec.
 
 ## Source of Truth Hierarchy
 
@@ -79,31 +47,29 @@ See the hierarchy defined in [`CLAUDE.md`](../../CLAUDE.md). When artifacts conf
 
 ```text
 1.  Product Owner feedback or approved PRD requirement
-2.  Spec Kit feature specification      (/speckit-specify)
-3.  Spec Kit clarification              (/speckit-clarify)
-4.  Spec Kit technical plan             (/speckit-plan)
-5.  Human architecture and changeability review   (required — see constitution "Architecture and Changeability Review")
-6.  Spec Kit checklist                  (/speckit-checklist) — optional quality gate, when useful
-7.  Spec Kit task breakdown             (/speckit-tasks)
-8.  Spec Kit artifact analysis          (/speckit-analyze)
-9.  Human review / approval        (tasks.md is the tracker — no GitHub issue required)
-10. Superpowers implementation          (subagent-driven-development) — one subagent per task, strict TDD per constitution Principle IV, spec-compliance then code-quality review per task
-11. Automated build/tests pass
-12. Code review                         (requesting-code-review) — fix Critical and Important findings test-first; a round with none is the stopping point
-13. Finish the branch                   (finishing-a-development-branch or /ship) — pull request, CI, human review, merge
+2.  Settle the idea                     (/grill-with-docs)
+3.  Clickable prototype, if it has UI   (/prototype), approved by a person
+4.  Feature specification               (/to-spec)
+5.  Human architecture and changeability review   (required; see constitution "Architecture and Changeability Review")
+6.  Tickets                             (/to-tickets)
+7.  Human review / approval of the tickets (no GitHub issue required)
+8.  Build, one ticket at a time         (/implement), strict TDD per constitution Principle IV, then a code review
+9.  Automated build/tests pass
+10. Review panel                        (/review-panel)
+11. Pull request, CI, human review, merge
 ```
 
-Spec Kit artifacts (specification, plan, tasks) are the implementation contract for a feature. Superpowers executes against that contract; it does not originate or silently amend it. If implementation or review surfaces a contradiction, missing rule, or architectural conflict, work returns to Spec Kit: a flawed plan to `/speckit-plan`, an unresolved or contradictory requirement to `/speckit-clarify`. It is never resolved ad hoc during implementation — see the source-of-truth hierarchy in [`CLAUDE.md`](../../CLAUDE.md).
+The approved spec and tickets are the implementation contract for a feature. If the build or a review surfaces a contradiction, a missing rule or an architectural conflict, work stops and the spec is settled with the owner first. It is never resolved ad hoc during implementation. See the source-of-truth hierarchy in [`CLAUDE.md`](../../CLAUDE.md).
 
 ## Code Review
 
 | Step | Evaluates | When |
 |---|---|---|
-| Human architecture/changeability review | The *proposed design* | After `/speckit-plan`, before task breakdown |
-| Per-task reviews (subagent-driven-development) | Each task against the spec, then its code quality | As each task lands |
-| requesting-code-review | The whole branch against the approved spec, plan and constitution | Before merge, once local build/tests pass |
+| Human architecture/changeability review | The *proposed design* | After the spec, before the tickets |
+| Code review | Each ticket against the spec and the project's standards | As the build finishes |
+| Review panel | The whole branch against the approved spec and constitution | Before the pull request, once local build/tests pass |
 
-Critical and Important findings are fixed before merge; behavioral fixes are test-first (the regression test that shows the defect comes before the fix). Minor findings are the Developer's call. Review rounds have diminishing returns, and remediation can introduce its own defects, so a round with no Critical or Important findings is the stopping point.
+Critical and Important findings are fixed before merge; behavioral fixes are test-first (the regression test that shows the defect comes before the fix). Minor findings are the Developer's call. A round with no Critical or Important findings is the stopping point.
 
 ## Feature Branches
 

@@ -8,7 +8,7 @@
 
 ## Purpose
 
-This is the durable visual-design-language decision for Loot Singles Fulfillment's frontend, so each new feature's technical plan does not need to rediscover or re-litigate it. It governs *how things look and feel*; it does not itself introduce product functionality — functional requirements still trace to the PRD and approved Spec Kit feature specifications per `CLAUDE.md`'s source-of-truth hierarchy.
+This is the durable visual-design-language decision for Loot Singles Fulfillment's frontend, so each new feature's technical plan does not need to rediscover or re-litigate it. It governs *how things look and feel*; it does not itself introduce product functionality — functional requirements still trace to the PRD and approved feature specifications per `CLAUDE.md`'s source-of-truth hierarchy.
 
 ## Principles
 
