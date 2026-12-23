@@ -108,7 +108,7 @@ public sealed class TcgplayerImportControllerTests
     }
 
     [Fact]
-    public async Task Orders_the_three_filter_search_excludes_are_never_fetched_reported_or_imported()
+    public async Task Orders_that_are_not_open_are_never_reported_imported_or_fetched_for_items()
     {
         var logs = new ImportTestSupport.CapturingLoggerProvider();
         await using var root = new AuthWebApplicationFactory();
@@ -125,6 +125,8 @@ public sealed class TcgplayerImportControllerTests
         );
         using var client = await ImportUiTestSupport.LoginAsync(factory);
         var leaked = SyntheticTcgplayerHandler.LeakedOrderNumbers;
+        var pickup = SyntheticTcgplayerHandler.InStorePickupOrderNumber;
+        string[] notOpen = [.. leaked, pickup];
 
         var first = await ImportUiTestSupport.PostTcgplayerAsync(client);
         var second = await ImportUiTestSupport.PostTcgplayerAsync(client);
@@ -144,13 +146,19 @@ public sealed class TcgplayerImportControllerTests
             stub.Requests,
             request => leaked.Any(number => request.Path.Contains(number))
         );
+        // The search does return the in-store pickup order, so its details are read, but no items.
+        Assert.Contains(stub.Requests, request => request.Path.Contains(pickup));
+        Assert.DoesNotContain(
+            stub.Requests,
+            request => request.Route == "items" && request.Path.Contains(pickup)
+        );
         // No snapshot counts or lists them, on the first press or as "already imported" on the
         // second.
         foreach (var line in first.Concat(second))
         {
             using var snapshot = JsonDocument.Parse(line);
             Assert.Equal(10, snapshot.RootElement.GetProperty("ordersDetected").GetInt32());
-            Assert.All(leaked, number => Assert.DoesNotContain(number, line));
+            Assert.All(notOpen, number => Assert.DoesNotContain(number, line));
         }
         using (var terminal = JsonDocument.Parse(second[^1]))
         {
@@ -158,16 +166,16 @@ public sealed class TcgplayerImportControllerTests
         }
         Assert.All(
             logs.Entries,
-            entry => Assert.All(leaked, number => Assert.DoesNotContain(number, entry.Message))
+            entry => Assert.All(notOpen, number => Assert.DoesNotContain(number, entry.Message))
         );
         var stored = await OrderNumbersAsync(factory);
         Assert.Equal(8, stored.Count);
-        Assert.Empty(stored.Intersect(leaked));
+        Assert.Empty(stored.Intersect(notOpen));
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
         Assert.False(
             await context.ImportOrderResults.AnyAsync(result =>
-                leaked.Contains(result.SourceOrderIdentifier)
+                notOpen.Contains(result.SourceOrderIdentifier)
             )
         );
     }
@@ -223,10 +231,11 @@ public sealed class TcgplayerImportControllerTests
                 Assert.Equal("Already imported", result.GetProperty("failureMessage").GetString());
             }
         );
-        // An order already imported has nothing fetched: the press is manifest and search only.
+        // Listing reads each searched order's details for its delivery type (FR-004); beyond that,
+        // an order already imported has nothing fetched.
         Assert.DoesNotContain(
             stub.Requests.Skip(requestsBefore),
-            request => request.Route is "details" or "items" or "skus" or "products"
+            request => request.Route is "items" or "skus" or "products"
         );
         Assert.Equal(8, await CountOrdersAsync(factory));
     }
@@ -259,7 +268,7 @@ public sealed class TcgplayerImportControllerTests
         Assert.Equal("duplicateOrder", result.GetProperty("failureCode").GetString());
         Assert.DoesNotContain(
             stub.Requests,
-            request => request.Route is "details" or "items" or "skus" or "products"
+            request => request.Route is "items" or "skus" or "products"
         );
         Assert.Equal(ordersBefore, await CountOrdersAsync(factory));
     }

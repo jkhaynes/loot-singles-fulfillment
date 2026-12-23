@@ -105,12 +105,12 @@ Response DTOs declare **only** the fields read (research.md §5–§7). There is
 | Token | `access_token`, `.expires` |
 | Store self | `sellerKey` |
 | Manifest | `orderStatusTypes[]`, `orderPickupStatusTypes[]`, `orderTypes[]`, each `{id, name}` |
-| Order details | `orderNumber`, `productCount` |
+| Order details | `orderNumber`, `orderDeliveryTypeId`, `productCount` |
 | Order item | `skuId`, `categoryName`, `productName`, `groupName`, `condition`, `printing`, `isFoil`, `language`, `rarity`, `quantity`, `productImageUrl` |
 | SKU | `skuId`, `productId` |
 | Product | `productId`, `imageUrl`, `extendedData[] {name, value}` |
 
-**Open orders** (FR-004, research.md §3): `TcgplayerOpenOrderIds` holds the ids the manifest resolved for the configured open order statuses, open pickup statuses and order types. The search sends all three as its filters, and its result is the list of open orders; no order's details are re-checked.
+**Open orders** (FR-004, research.md §3): `TcgplayerOpenOrderIds` holds the ids the manifest resolved for the configured open order statuses, open pickup statuses and order types, and for the `InStorePickup` delivery type. The search sends the first three as its filters; the feed then drops searched orders whose details carry the in-store pickup delivery type. No order's status is re-checked.
 
 `TcgplayerOptions` (configuration section `Tcgplayer`) is defined in [contracts/configuration.md](contracts/configuration.md).
 

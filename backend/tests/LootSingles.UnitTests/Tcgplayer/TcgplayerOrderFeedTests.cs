@@ -39,23 +39,74 @@ public sealed class TcgplayerOrderFeedTests
     // ---- Listing ----
 
     [Fact]
-    public async Task Open_order_numbers_come_from_the_manifest_and_a_paged_search_only()
+    public async Task Open_order_numbers_come_from_the_manifest_a_paged_search_and_the_details()
     {
         var harness = new Harness();
 
         var numbers = await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
 
-        // The search with all three filters is the whole filter (FR-004): its results are listed
-        // as they are, in search order, and no order's details or items are read.
+        // The search sends all three filters (FR-004); each result's details are then read only for
+        // its delivery type. Search order is kept, and no items are read.
         Assert.Equal(Enumerable.Range(1, 10).Select(OrderNumber), numbers);
         Assert.Equal(
-            ["manifest", "search", "search"],
+            ["manifest", "search", "search", "details", "details"],
             harness.Requests.Select(request => Classify(request.RequestUri!.AbsolutePath))
         );
         Assert.StartsWith(
             "?orderStatusIds=2&pickupStatusIds=1&orderTypeIds=1&",
             harness.Requests[1].RequestUri!.Query
         );
+    }
+
+    [Fact]
+    public async Task An_in_store_pickup_order_the_search_returns_is_not_listed()
+    {
+        var harness = new Harness();
+        harness.Override(
+            "details",
+            request => Json(DetailsWithDeliveryType(request, OrderNumber(4), InStorePickup))
+        );
+
+        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
+
+        Assert.Equal(new[] { 1, 2, 3, 5, 6, 7, 8, 9, 10 }.Select(OrderNumber), numbers);
+    }
+
+    [Fact]
+    public async Task An_order_whose_delivery_type_is_unknown_is_listed_then_rejected_alone()
+    {
+        var harness = new Harness();
+        harness.Override(
+            "details",
+            request => Json(DetailsWithDeliveryType(request, OrderNumber(2), null))
+        );
+
+        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
+        var orders = await harness.Feed.GetOrdersAsync(
+            [OrderNumber(1), OrderNumber(2)],
+            CancellationToken.None
+        );
+
+        // Neither skipped silently nor imported on a guess.
+        Assert.Contains(OrderNumber(2), numbers);
+        Assert.Null(orders[0].RejectedBySource);
+        var (type, message) = orders[1].RejectedBySource!.Value;
+        Assert.Equal(FailureType.TcgplayerResponseInvalid, type);
+        Assert.Equal(
+            $"{OrderNumber(2)}: TCGplayer returned no delivery type for this order, so it can't be told apart from an in-store pickup",
+            message
+        );
+    }
+
+    [Fact]
+    public async Task A_listed_order_with_no_details_stays_listed_so_fetching_it_rejects_it()
+    {
+        var harness = new Harness();
+        harness.Override("details", request => Json(DetailsWithout(request, OrderNumber(2))));
+
+        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
+
+        Assert.Contains(OrderNumber(2), numbers);
     }
 
     [Fact]
@@ -351,6 +402,25 @@ public sealed class TcgplayerOrderFeedTests
 
     private static string[] NumbersIn(HttpRequestMessage request) =>
         request.RequestUri!.AbsolutePath.Split('/')[^1].Split(',');
+
+    // The fixture manifest's id for the InStorePickup delivery type.
+    private const int InStorePickup = 4;
+
+    private static string DetailsWithDeliveryType(
+        HttpRequestMessage request,
+        string number,
+        int? deliveryType
+    )
+    {
+        var details = JsonNode.Parse(Harness.DetailsFor(NumbersIn(request)))!;
+        foreach (var row in details["results"]!.AsArray())
+        {
+            if ((string)row!["orderNumber"]! == number)
+                row["orderDeliveryTypeId"] = deliveryType;
+        }
+
+        return details.ToJsonString();
+    }
 
     private static string DetailsWithout(HttpRequestMessage request, string omitted) =>
         Harness.DetailsFor(NumbersIn(request).Where(number => number != omitted).ToArray());

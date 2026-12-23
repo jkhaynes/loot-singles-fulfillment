@@ -31,16 +31,14 @@ Every fact about the TCGplayer API below comes from TCGplayer's **published docu
 
 ## 3. Which orders are "open" (FR-004)
 
-**Decision** (amended 2026-10-10 and 2026-12-23, spec Clarifications): an order is open when its order type is one of `Tcgplayer:OrderTypes` (default `["Normal"]`) **and** either
-- its delivery type is not in-store pickup and its order status is one of `Tcgplayer:OpenOrderStatuses` (default `["Ready To Ship"]`), or
-- its delivery type is in-store pickup and its pickup status is one of `Tcgplayer:OpenPickupStatuses` (default `["Received"]`).
+**Decision** (amended 2026-10-10 and 2026-12-23, spec Clarifications): an order is open when its order type is one of `Tcgplayer:OrderTypes` (default `["Normal"]`), its delivery type is not in-store pickup, **and** its order status is one of `Tcgplayer:OpenOrderStatuses` (default `["Ready To Ship"]`).
 
-This is the seller portal's open-orders view without shipped orders still in Processing, which the Product Owner excluded on 2026-12-23. All three lists are **names**. Each import resolves them to ids with `GET /stores/{storeKey}/orders/manifest` (`orderStatusTypes`, `orderPickupStatusTypes`, `orderTypes`). A configured name missing from the manifest stops the import with a typed `TcgplayerResponseInvalid` failure that names it. It never falls back to searching every order.
+This matches the portal list the shop prints from: order status Ready To Ship, Fulfillment "Normal" (the other option there is in-store pickup). `Tcgplayer:OpenPickupStatuses` (default `["Received"]`) no longer makes an order open; it only keeps the search from returning every past pickup order. All three lists are **names**. Each import resolves them to ids with `GET /stores/{storeKey}/orders/manifest` (`orderStatusTypes`, `orderPickupStatusTypes`, `orderTypes`). A configured name missing from the manifest stops the import with a typed `TcgplayerResponseInvalid` failure that names it. It never falls back to searching every order.
 
-**The search filters are partial** (live finding, 2026-10-10, counts only): `orderStatusIds` narrows only shipped orders and returns every in-store pickup order; `pickupStatusIds` narrows only pickup orders and returns every shipped order; `orderTypeIds` behaves the same partial way. Sending only `orderStatusIds` imported about 1,568 orders that were not open into the dev database. Sent together, the filters return exactly the open orders (confirmed live: 19 Ready To Ship plus 3 Received). So:
+**The search filters are partial** (live finding, 2026-10-10, counts only): `orderStatusIds` narrows only shipped orders and returns every in-store pickup order; `pickupStatusIds` narrows only pickup orders and returns every shipped order; `orderTypeIds` behaves the same partial way. Sending only `orderStatusIds` imported about 1,568 orders that were not open into the dev database. Sent together, the filters return the orders open at the time (confirmed live: 19 Ready To Ship plus 3 Received). So:
 
-1. The search sends `orderStatusIds`, `pickupStatusIds` and `orderTypeIds` together (the documented names, comma-separated ids), and its result **is** the list of open orders.
-2. The import trusts that search (Product Owner decision 2026-10-10, spec Clarifications): it does not read each order's details to re-check its status. Order details are read only for new orders, for the `productCount` cross-check (§5).
+1. The search sends `orderStatusIds`, `pickupStatusIds` and `orderTypeIds` together (the documented names, comma-separated ids), and its result is the open orders plus Received in-store pickup orders.
+2. The import then reads the searched orders' details and skips those whose `orderDeliveryTypeId` is the manifest's `InStorePickup` (Product Owner decision 2026-12-23, amending 2026-10-10). It does not re-check any order's status. A missing delivery type rejects that order alone; a manifest without `InStorePickup` fails the import. This costs one details call per page of searched orders on every press. New orders' details are read again for the `productCount` cross-check (§5).
 3. None of the three lists may be empty: an empty list fails startup (configuration contract), and the client refuses to search with an empty filter, since an empty filter could mean "every order".
 4. Tests pin the exact search query with all three filters. The integration and E2E stub's search honours its filters the way the live search does (a search missing a filter returns the orders only that filter excludes), so a search that dropped a filter would import the fixtures' not-open orders and fail the tests.
 
@@ -49,7 +47,7 @@ This is the seller portal's open-orders view without shipped orders still in Pro
 - Names are what a person sees in the seller portal. The ids appear only at runtime, and we can't look at them.
 - The manifest call costs one request per import.
 
-**Alternatives rejected**: configuring numeric ids (nobody here can read them without seeing live data); re-checking each searched order's own details after the search (ruled out 2026-10-10: the three filters together are exact, the original leak came from sending one filter only, and the re-check cost a details call per page of open orders on every press).
+**Alternatives rejected**: configuring numeric ids (nobody here can read them without seeing live data); re-checking each searched order's **status** after the search (ruled out 2026-10-10: the three filters together are exact, the original leak came from sending one filter only, and the re-check cost a details call per page of open orders on every press); emptying the pickup-status filter to drop pickups (it would return every past pickup order instead). The published search documentation should be checked for a delivery-type filter, which could replace the details check.
 
 ## 4. Paging and completeness (FR-005)
 

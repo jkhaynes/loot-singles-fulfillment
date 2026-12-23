@@ -13,6 +13,10 @@ public sealed record TcgplayerOrderDetails
     [JsonPropertyName("orderNumber")]
     public string? OrderNumber { get; init; }
 
+    /// <summary>Recognises an in-store pickup order, which is not imported (FR-004).</summary>
+    [JsonPropertyName("orderDeliveryTypeId")]
+    public int? OrderDeliveryTypeId { get; init; }
+
     /// <summary>Total units in the order: the sum of line quantities (live-confirmed 2026-10-09).</summary>
     [JsonPropertyName("productCount")]
     public int? ProductCount { get; init; }
@@ -136,6 +140,9 @@ public sealed record TcgplayerOrderManifest
 
     [JsonPropertyName("orderPickupStatusTypes")]
     public IReadOnlyList<TcgplayerManifestType>? OrderPickupStatusTypes { get; init; }
+
+    [JsonPropertyName("orderDeliveryTypes")]
+    public IReadOnlyList<TcgplayerManifestType>? OrderDeliveryTypes { get; init; }
 
     [JsonPropertyName("orderTypes")]
     public IReadOnlyList<TcgplayerManifestType>? OrderTypes { get; init; }

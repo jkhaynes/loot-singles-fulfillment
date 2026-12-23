@@ -35,6 +35,13 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         new[] { 11, 12, 13 }.Select(OrderNumber).ToArray();
 
     /// <summary>
+    /// A Received in-store pickup order. The search returns it even with all three filters, as the
+    /// live search does, and the import must skip it by its delivery type (FR-004). It has details
+    /// but no items.
+    /// </summary>
+    public static string InStorePickupOrderNumber { get; } = OrderNumber(14);
+
+    /// <summary>
     /// Runs before the fixtures for every non-token request; a non-null response is returned
     /// instead. It may await (the concurrency test uses that to hold requests).
     /// </summary>
@@ -136,6 +143,7 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         }
 
         store.AddRange(LeakedOrderNumbers.Skip(OpenOrderNumbers.Count));
+        store.Add(InStorePickupOrderNumber);
 
         var statuses = request.QueryIds("orderStatusIds");
         var pickupStatuses = request.QueryIds("pickupStatusIds");

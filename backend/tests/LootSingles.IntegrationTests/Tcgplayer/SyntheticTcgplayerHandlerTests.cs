@@ -17,12 +17,15 @@ public sealed class SyntheticTcgplayerHandlerTests
     private const string Types = "orderTypeIds=1";
 
     [Fact]
-    public async Task A_search_with_all_three_filters_returns_exactly_the_open_orders()
+    public async Task A_search_with_all_three_filters_returns_the_open_orders_and_the_received_pickup_order()
     {
         var numbers = await SearchAsync($"{Statuses}&{PickupStatuses}&{Types}");
 
         Assert.Equal(
-            Enumerable.Range(1, 10).Select(SyntheticTcgplayerHandler.OrderNumber),
+            Enumerable
+                .Range(1, 10)
+                .Select(SyntheticTcgplayerHandler.OrderNumber)
+                .Append(SyntheticTcgplayerHandler.InStorePickupOrderNumber),
             numbers
         );
     }

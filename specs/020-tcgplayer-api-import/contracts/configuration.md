@@ -9,7 +9,7 @@
 | `Tcgplayer:AccessToken` | **Yes** | none | The store's **existing** access token, sent as `X-Tcg-Access-Token`. |
 | `Tcgplayer:StoreKey` | No | none | Optional. When unset, resolved once with `GET /stores/self`. |
 | `Tcgplayer:OpenOrderStatuses` | No | `["Ready To Ship"]` | Order status **names** that make a shipped (not in-store pickup) order open (FR-004). Resolved to ids through the manifest's `orderStatusTypes`. Change them without a code change: `Tcgplayer__OpenOrderStatuses__0`, `__1`, … |
-| `Tcgplayer:OpenPickupStatuses` | No | `["Received"]` | Pickup status **names** that make an in-store pickup order open (FR-004). Resolved through the manifest's `orderPickupStatusTypes`. `Tcgplayer__OpenPickupStatuses__0`, … |
+| `Tcgplayer:OpenPickupStatuses` | No | `["Received"]` | Pickup status **names** sent as the search's pickup filter. In-store pickup orders are never imported (FR-004); this only keeps the search from returning every past one, so leave it at the default. Resolved through the manifest's `orderPickupStatusTypes`. `Tcgplayer__OpenPickupStatuses__0`, … |
 | `Tcgplayer:OrderTypes` | No | `["Normal"]` | Order type **names** that can be open (FR-004); Direct orders are not. Resolved through the manifest's `orderTypes`. `Tcgplayer__OrderTypes__0`, … |
 | `Tcgplayer:CallsPerMinute` | No | `120` | Per process. Startup **fails** if the value is below 1 or above **150**, so two processes overlapping during a release can never exceed the agreement's 300, whatever is configured. |
 | `Tcgplayer:PageSize` | No | `50` | Search and item paging. |
@@ -24,7 +24,7 @@ The three name lists:
 - fall back to their defaults when the key is absent, and fail startup when the key is present but every entry is blank, so none of them can ever be empty;
 - fail startup when the key is set as a single value instead of a list (for example `Tcgplayer__OpenOrderStatuses=Ready To Ship` without `__0`), with a message naming the key and showing the list form `Tcgplayer__OpenOrderStatuses__0`. A single value is never silently ignored.
 
-They are sent together as the order search's `orderStatusIds`, `pickupStatusIds` and `orderTypeIds` filters, and the search's result is the list of open orders (FR-004; contracts/tcgplayer-upstream.md).
+They are sent together as the order search's `orderStatusIds`, `pickupStatusIds` and `orderTypeIds` filters, and in-store pickup orders are then skipped by their delivery type (FR-004; contracts/tcgplayer-upstream.md).
 
 ## Configured vs not configured
 

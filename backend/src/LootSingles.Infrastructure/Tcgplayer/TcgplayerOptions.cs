@@ -25,7 +25,10 @@ public sealed class TcgplayerOptions
     /// <summary>Order status names that make a shipped order open (FR-004).</summary>
     public IReadOnlyList<string> OpenOrderStatuses { get; init; } = ["Ready To Ship"];
 
-    /// <summary>Pickup status names that make an in-store pickup order open (FR-004).</summary>
+    /// <summary>
+    /// Pickup status names the search filters by. In-store pickup orders are never imported
+    /// (FR-004); this only keeps the search from returning every past one.
+    /// </summary>
     public IReadOnlyList<string> OpenPickupStatuses { get; init; } = ["Received"];
 
     /// <summary>Order type names that can be open (FR-004); Direct orders are not.</summary>

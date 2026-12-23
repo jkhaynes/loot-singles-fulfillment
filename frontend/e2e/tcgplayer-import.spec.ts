@@ -9,11 +9,12 @@ import path from 'node:path'
 // Like the live search, whose filters are each partial, the stub's search would also return three
 // orders that are not open (SYN-0011 Delivered, SYN-0012 Picked Up, SYN-0013 Direct) if the
 // import left out the filter that excludes each one; with all three filters sent they never
-// appear, and the totals stay at eight.
+// appear, and the totals stay at eight. The search does return SYN-0014, an in-store pickup order,
+// which the import skips by its delivery type.
 const syntheticOrders = [1, 2, 3, 4, 5, 8, 9, 10].map(
   (index) => `SYN-${String(index).padStart(4, '0')}-A1`,
 )
-const leakedOrders = [11, 12, 13].map((index) => `SYN-${String(index).padStart(4, '0')}-A1`)
+const notOpenOrders = [11, 12, 13, 14].map((index) => `SYN-${String(index).padStart(4, '0')}-A1`)
 
 // A single-order packing slip no other spec imports, so it can never collide as a duplicate.
 const fallbackSlip = path.resolve(
@@ -53,7 +54,7 @@ test('Get new orders imports every open TCGplayer order once and lists them as R
     ).toContainText('Imported successfully')
   }
   await expect(page.locator('[data-outcome="rejected"]')).toHaveCount(0)
-  for (const order of leakedOrders) {
+  for (const order of notOpenOrders) {
     await expect(page.getByText(order)).toHaveCount(0)
   }
   await expect(page.getByRole('button', { name: 'Get new orders' })).toBeEnabled()
