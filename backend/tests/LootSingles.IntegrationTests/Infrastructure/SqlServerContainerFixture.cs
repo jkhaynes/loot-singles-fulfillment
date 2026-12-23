@@ -71,6 +71,27 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
     internal async Task<bool> DatabaseExistsAsync(
         string databaseName,
         CancellationToken cancellationToken = default
+    ) =>
+        await CountAsync(
+            "SELECT COUNT(*) FROM sys.databases WHERE name = @databaseName",
+            databaseName,
+            cancellationToken
+        ) == 1;
+
+    internal Task<int> CountSessionsAsync(
+        string databaseName,
+        CancellationToken cancellationToken = default
+    ) =>
+        CountAsync(
+            "SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE database_id = DB_ID(@databaseName)",
+            databaseName,
+            cancellationToken
+        );
+
+    private static async Task<int> CountAsync(
+        string commandText,
+        string databaseName,
+        CancellationToken cancellationToken
     )
     {
         var builder = new SqlConnectionStringBuilder(Container.GetConnectionString())
@@ -80,9 +101,9 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
         await using var connection = new SqlConnection(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM sys.databases WHERE name = @databaseName";
+        command.CommandText = commandText;
         command.Parameters.AddWithValue("@databaseName", databaseName);
-        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) == 1;
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
     }
 
     private static async Task EnsureStartedAsync()

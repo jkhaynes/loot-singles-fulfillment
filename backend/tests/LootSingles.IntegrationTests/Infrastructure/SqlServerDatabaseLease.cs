@@ -52,8 +52,11 @@ public sealed class SqlServerDatabaseLease : IAsyncDisposable
             // PickingRepository, and OrderStatusComputation evaluated inside an UPDATE ... SET —
             // depend on lock and snapshot behavior, so proving them under the other setting proves
             // little about production.
+            //
+            // No WITH ROLLBACK IMMEDIATE: nothing else can be connected to a database created on the
+            // line above, and that clause alone costs about three seconds.
             await lease.ExecuteMasterCommandAsync(
-                $"ALTER DATABASE [{databaseName}] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE",
+                $"ALTER DATABASE [{databaseName}] SET READ_COMMITTED_SNAPSHOT ON",
                 cancellationToken
             );
             if (afterDatabaseCreated is not null)
@@ -98,21 +101,33 @@ public sealed class SqlServerDatabaseLease : IAsyncDisposable
             return;
         }
 
+        await CloseConnectionsAsync();
+
+        // Forcing other sessions off costs about three seconds even when there are none, so do it only
+        // when a test really left one open.
+        await ExecuteMasterCommandAsync(
+            $"IF DB_ID(N'{DatabaseName}') IS NOT NULL BEGIN "
+                + $"IF EXISTS (SELECT 1 FROM sys.dm_exec_sessions WHERE database_id = DB_ID(N'{DatabaseName}')) "
+                + $"ALTER DATABASE [{DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
+                + $"DROP DATABASE [{DatabaseName}]; END",
+            CancellationToken.None
+        );
+    }
+
+    internal async Task CloseConnectionsAsync()
+    {
         while (_contexts.TryTake(out var context))
         {
             await context.DisposeAsync();
         }
 
-        var databaseConnection = new SqlConnection(_databaseConnectionString);
+        await using var databaseConnection = new SqlConnection(_databaseConnectionString);
         SqlConnection.ClearPool(databaseConnection);
-        await databaseConnection.DisposeAsync();
 
-        await ExecuteMasterCommandAsync(
-            $"IF DB_ID(N'{DatabaseName}') IS NOT NULL BEGIN "
-                + $"ALTER DATABASE [{DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
-                + $"DROP DATABASE [{DatabaseName}]; END",
-            CancellationToken.None
-        );
+        // EF Core adds its own Application Name to the connection string, which gives its connections
+        // a pool of their own. Ask EF for the connection it really uses, or that pool stays open.
+        await using var untracked = CreateUntrackedDbContext();
+        SqlConnection.ClearPool((SqlConnection)untracked.Database.GetDbConnection());
     }
 
     private LootSinglesDbContext CreateUntrackedDbContext()
