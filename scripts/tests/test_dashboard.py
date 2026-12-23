@@ -53,10 +53,12 @@ class ParsersTest(unittest.TestCase):
         self.assertEqual(d.mockup_design_version("**Design system:** 4\n"), 4)
         self.assertIsNone(d.mockup_design_version("Canvas: https://x\nApproved: 2026-10-01\n"))
 
-    def test_ledger_activity_is_last_meaningful_line(self):
-        text = "# SDD ledger - plan: specs/007/plan.md\nTask 9: complete (abc123)\n- Task 10: fix round 1 dispatched\n\n"
-        self.assertEqual(d.ledger_activity(text), "Task 10: fix round 1 dispatched")
-        self.assertEqual(d.ledger_activity("# only a heading\n"), "")
+    def test_ticket_resolved_reads_the_status_line(self):
+        self.assertTrue(d.ticket_resolved("# 01: One\n\n**Status:** resolved\n\n- [x] a\n"))
+        self.assertTrue(d.ticket_resolved("Status: Resolved\r\n"))
+        self.assertFalse(d.ticket_resolved("# 01: One\n\n**Status:** ready-for-agent\n\n- [x] a\n"))
+        self.assertFalse(d.ticket_resolved("# 01: One\nThe order is resolved\n"))
+        self.assertFalse(d.ticket_resolved(None))
 
     def test_parse_agent_frontmatter(self):
         text = '---\nname: reviewer-ux\nmodel: sonnet\nreview-paths: ["src/**", "[e.g. x]"]\n---\nbody'
@@ -154,11 +156,20 @@ class FeatureTest(unittest.TestCase):
         self.assertEqual(f["stage"], "Review")
         self.assertFalse(f["needsYou"])
 
-    def test_build_uses_tasks_and_ledger(self):
-        f = self.feature({"spec.md": "# X\n", "tasks.md": "- [x] a\n- [ ] b\n"}, ledger="Task 2: fix round 1")
+    def test_build_counts_resolved_tickets(self):
+        f = self.feature({"spec.md": "# X\n",
+                          "issues/01-one.md": "**Status:** resolved\n- [x] a\n- [x] b\n",
+                          "issues/02-two.md": "**Status:** ready-for-agent\n- [ ] a\n",
+                          "issues/03-three.md": "**Status:** ready-for-human\n- [ ] a\n"})
+        self.assertEqual(f["stage"], "Build")
+        self.assertEqual(f["tasks"], {"done": 1, "total": 3})
+        self.assertEqual(f["activity"], "1 of 3 tickets resolved")
+
+    def test_older_features_count_boxes_in_tasks_md(self):
+        f = self.feature({"spec.md": "# X\n", "tasks.md": "- [x] a\n- [ ] b\n"})
         self.assertEqual(f["stage"], "Build")
         self.assertEqual(f["tasks"], {"done": 1, "total": 2})
-        self.assertEqual(f["activity"], "Task 2: fix round 1")
+        self.assertEqual(f["activity"], "1 of 2 tasks done")
 
     def test_review_round_in_progress(self):
         f = self.feature({
@@ -231,7 +242,7 @@ class RepoTest(unittest.TestCase):
         git(r, "config", "user.email", "t@example.com")
         git(r, "config", "user.name", "t")
         git(r, "config", "core.autocrlf", "false")
-        write(os.path.join(r, ".gitignore"), ".worktrees/\n.superpowers/\n")
+        write(os.path.join(r, ".gitignore"), ".worktrees/\n")
         write(os.path.join(r, ".claude/agents/reviewer-code.md"), "---\nname: reviewer-code\nmodel: sonnet\n---\n")
         write(os.path.join(r, ".claude/agents/reviewer-security.md"), "---\nname: reviewer-security\nmodel: opus\n---\n")
         write(os.path.join(r, ".claude/agents/fixer.md"), "---\nname: fixer\n---\n")
@@ -248,12 +259,12 @@ class RepoTest(unittest.TestCase):
         git(r, "commit", "-q", "-m", "002")
         git(r, "checkout", "-q", "master")
 
-        # A worktree in build, with uncommitted tasks progress and a ledger.
+        # A worktree in build, with uncommitted ticket progress.
         wt = self.wt = os.path.join(r, ".worktrees", "003-in-tree")
         git(r, "worktree", "add", "-q", wt, "-b", "003-in-tree", "master")
         write(os.path.join(wt, "specs/003-in-tree/spec.md"), "# Feature Specification: In tree\n")
-        write(os.path.join(wt, "specs/003-in-tree/tasks.md"), "- [x] a\n- [x] b\n- [ ] c\n")
-        write(os.path.join(wt, ".superpowers/sdd/plan/progress.md"), "# ledger\nTask 3: in progress\n")
+        for n, status in (("01-a", "resolved"), ("02-b", "resolved"), ("03-c", "ready-for-agent")):
+            write(os.path.join(wt, f"specs/003-in-tree/issues/{n}.md"), f"**Status:** {status}\n")
 
         # A worktree just created, with no spec folder yet.
         git(r, "worktree", "add", "-q", os.path.join(r, ".worktrees", "004-new"), "-b", "004-new", "master")
@@ -313,14 +324,14 @@ class RepoTest(unittest.TestCase):
         t = by_id["003-in-tree"]
         self.assertEqual(t["stage"], "Build")
         self.assertEqual(t["tasks"], {"done": 2, "total": 3})
-        self.assertEqual(t["activity"], "Task 3: in progress")
+        self.assertEqual(t["activity"], "2 of 3 tickets resolved")
         self.assertTrue(t["worktree"].replace("\\", "/").endswith(".worktrees/003-in-tree"))
 
         self.assertEqual(by_id["004-new"]["stage"], "Design")
 
     def test_read_file_only_inside_feature(self):
         state = d.collect_state(self.repo, ci={})
-        self.assertEqual(d.read_feature_file(self.repo, state, "003-in-tree", "tasks.md"), "- [x] a\n- [x] b\n- [ ] c\n")
+        self.assertEqual(d.read_feature_file(self.repo, state, "003-in-tree", "issues/01-a.md"), "**Status:** resolved\n")
         self.assertEqual(d.read_feature_file(self.repo, state, "002-branch-only", "reviews/round-1/review-code.md"),
                          "VERDICT: CHANGES\n")
         self.assertIsNone(d.read_feature_file(self.repo, state, "003-in-tree", "../../.gitignore"))
@@ -363,9 +374,9 @@ class RepoTest(unittest.TestCase):
         self.assertEqual(bad.returncode, 0, bad.stderr)
 
     def test_file_prints_only_a_listed_file(self):
-        r = self.cli("--file", "003-in-tree", "tasks.md")
+        r = self.cli("--file", "003-in-tree", "issues/01-a.md")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout, "- [x] a\n- [x] b\n- [ ] c\n")
+        self.assertEqual(r.stdout, "**Status:** resolved\n")
         self.assertNotEqual(self.cli("--file", "003-in-tree", "../../.gitignore").returncode, 0)
 
     def test_fetch_ci_without_gh(self):

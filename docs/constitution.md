@@ -1,42 +1,40 @@
 <!--
-Sync Impact Report
+Amendment record
 Version change: 4.0.0 → 5.0.0
-MAJOR — the development process is redefined to follow the owner's project template
-(jkhaynes/project-template). Spec Kit still owns design and Superpowers still owns
-implementation. What changes: features are built in their own git worktree instead of the main
-checkout (reversing 4.0.0), UI features need an owner-approved prototype before specification, a
-review panel with a written decision follows code review, and merging no longer waits for a
-separate human code review when the approver says APPROVE and CI is green.
+MAJOR: the development process is redefined. Matt Pocock's skills replace Spec Kit (planning) and
+Superpowers (implementation). From the owner's project template (jkhaynes/project-template) come one
+git worktree per feature (reversing 4.0.0), an owner-approved prototype for UI features, and a review
+panel with a written decision. Merging no longer waits for a separate human code review when the
+approver says APPROVE and CI is green.
 
 Modified principles:
-  II. No Invented Requirements — PRD pointer corrected from v0.6 to the current v0.7.
-  III. Small, Reviewable Changes — one worktree and branch per feature; "reviewed pull request"
-    now means the review panel's decision, with the owner deciding on ESCALATE.
+  I. Product Owner Authority: hierarchy names the spec and its tickets.
+  II. No Invented Requirements: PRD pointer corrected from v0.6 to the current v0.7.
+  III. Small, Reviewable Changes: one worktree and branch per feature; the review panel's decision.
+  IV. Test-Driven Development: the `tdd` skill is how it is carried out. The TDD rules are unchanged.
+Modified sections: Planning and Implementation Ownership (renamed), Development Workflow.
+Added sections: Terms.
 
-Modified sections:
-  Spec Kit and Superpowers Ownership — worktree, review panel.
-  Development Workflow — lifecycle rewritten; prototype, review panel, scripts/check, ADRs and
-    docs/state.md added.
+Unchanged: every engineering, security and privacy rule, the human architecture and changeability
+review, human approval of the task breakdown, and stop-and-return for flawed designs or
+contradictory requirements.
 
-Added sections: None. Removed sections: None.
+This file moved from .specify/memory/constitution.md when Spec Kit was removed. Earlier amendments
+and their rationale are in git history.
 
-Unchanged: every engineering, security and privacy rule, TDD (IV), the human architecture and
-changeability review of the plan, human approval of tasks.md, and stop-and-return for flawed
-plans or contradictory requirements.
-
-Rationale: the owner asked for this project to use the same AI workflow as the template
-(2026-12-23). The template's docs/worktrees.md covers following along in an editor, which was
-the reason 4.0.0 gave for avoiding worktrees.
-
-Templates: `.specify/templates/*` need no change. CLAUDE.md, REVIEW.md, AGENTS.md, docs/ and
-.claude/ were updated in the same change.
-
-Earlier amendments and their rationale are in this file's git history.
-
-Follow-up TODOs: run /design-system before the next feature with new or changed UI.
+Rationale: owner's decisions, 2026-12-23. docs/worktrees.md covers following along in an editor, the
+reason 4.0.0 gave for avoiding worktrees.
 -->
 
 # Loot Singles Fulfillment Constitution
+
+## Terms
+
+- **Specification**: the feature's `specs/NNN-feature-name/spec.md`.
+- **Technical plan**, or plan: the Implementation Decisions and Testing Decisions in that specification.
+- **Task breakdown**, or tasks: the feature's tickets, `specs/NNN-feature-name/issues/`.
+
+Features 001–021 have separate `plan.md` and `tasks.md` files instead.
 
 ## Core Principles
 
@@ -46,7 +44,7 @@ Confirmed Product Owner decisions are authoritative for product behavior, busine
 
 For product behavior and scope, the source-of-truth hierarchy, highest first, is:
 
-Product Owner decisions → approved PRD → approved Spec Kit feature specification → approved Spec Kit technical plan → approved task breakdown → implementation.
+Product Owner decisions → approved PRD → approved feature specification → approved technical plan → approved task breakdown → implementation.
 
 The Product Owner does not implicitly override engineering, security, privacy, testing, reliability, or architectural principles established by this constitution. If a Product Owner decision conflicts with one of those principles, the conflict MUST be surfaced for explicit resolution rather than silently weakening the engineering standard or silently changing the product requirement.
 
@@ -54,7 +52,7 @@ When artifacts at different levels conflict, work MUST stop for clarification ra
 
 ### II. No Invented Requirements
 
-Product functionality MUST NOT be added because it seems useful, standard, or convenient. Every requirement MUST trace to a confirmed Product Owner decision, the approved PRD (`docs/prd/Loot_Singles_Fulfillment_PRD_v0.7.md`), or an approved Spec Kit feature specification.
+Product functionality MUST NOT be added because it seems useful, standard, or convenient. Every requirement MUST trace to a confirmed Product Owner decision, the approved PRD (`docs/prd/Loot_Singles_Fulfillment_PRD_v0.7.md`), or an approved feature specification.
 
 Open questions documented in the PRD remain open; they MUST NOT be silently converted into implementation assumptions.
 
@@ -86,7 +84,7 @@ For new or modified application behavior, the following Red → Green → Refact
 
 The planned stack is xUnit for backend testing, Vitest and React Testing Library for frontend testing, and Playwright for critical end-to-end flows.
 
-**Task generation:** Spec Kit task breakdowns MUST include applicable automated test tasks. Where a behavior requires a test, the test task MUST appear before its corresponding implementation task. Tests MUST trace to user stories, acceptance criteria, functional requirements, business rules, and important error and edge cases.
+**Task generation:** The specification MUST name the seams (public interfaces) where the feature is tested. Every ticket MUST state acceptance criteria that can be tested, and its tests are written before the code they cover. Tests MUST trace to user stories, acceptance criteria, functional requirements, business rules, and important error and edge cases.
 
 **Implementation:** New feature behavior MUST NOT be implemented first with tests added afterward merely to satisfy coverage. Previously passing tests MUST remain green throughout implementation. During the Red phase, only the newly introduced test or tests demonstrating the behavior currently being implemented are expected to fail, and they MUST fail for the expected reason.
 
@@ -96,7 +94,7 @@ The planned stack is xUnit for backend testing, Vitest and React Testing Library
 
 **Verification:** A feature is not complete merely because production code exists. Completion requires that required automated tests exist, required tests pass, existing tests pass, implementation satisfies the approved specification, and applicable acceptance criteria have verification evidence.
 
-This constitution is the authoritative TDD policy for this project. Superpowers' test-driven-development discipline is how it is carried out during implementation; where the two differ, this principle governs.
+This constitution is the authoritative TDD policy for this project. The `tdd` skill is how it is carried out during implementation; where the two differ, this principle governs. In particular, refactoring is part of the cycle here.
 
 ### V. Safe Failure Over Silent Corruption
 
@@ -292,25 +290,20 @@ I/O, change tracking, or entity materialization.
 When multiple EF Core approaches are valid, prefer the simplest approach that produces correct
 SQL, minimizes unnecessary tracking and materialization, and remains clear to future maintainers.
 
-## Spec Kit and Superpowers Ownership
+## Planning and Implementation Ownership
 
-Spec Kit owns feature **design**:
+Matt Pocock's skills (the `mattpocock-skills` plugin) carry both:
 
-- Constitution
-- Feature specification
-- Clarification
-- Technical planning
-- Checklists where useful
-- Task breakdown
-- Artifact analysis
+- **Planning**: `/grill-with-docs` settles the decisions with the owner, `/to-spec` writes the
+  specification and `/to-tickets` breaks it down.
+- **Implementation**: `/implement-spec` or `/implement` carries out the approved tickets test-first in
+  the feature's worktree, ending with `code-review`.
 
-Superpowers owns feature **implementation**: carrying out the approved `tasks.md` test-first in the
-feature's worktree, per-task spec-compliance and code-quality review, and code review. The review
-panel (`/review-panel`, defined in `REVIEW.md`) then checks the whole branch before the pull request.
-`/speckit-implement` and `/speckit-converge` are not used.
+The review panel (`/review-panel`, defined in `REVIEW.md`) then checks the whole branch before the
+pull request.
 
-Superpowers' own planning (brainstorming, writing-plans) MUST NOT be layered on top of a Spec Kit
-feature. The approved `tasks.md` is the plan; a second plan would compete with it.
+The approved specification and tickets are the plan. A second, competing plan MUST NOT be made during
+implementation.
 
 If implementation or review surfaces:
 
@@ -321,10 +314,9 @@ If implementation or review surfaces:
 - A requirement that cannot reasonably be implemented as specified
 - A conflict with this constitution
 
-work MUST stop and return to the appropriate Spec Kit clarification or planning phase: a flawed
-technical plan returns to `/speckit-plan`, and an unresolved or contradictory requirement returns
-to `/speckit-clarify`. Ordinary implementation-level defects found in review are fixed on the
-branch, test-first.
+work MUST stop and return to planning: the question is settled with the owner, and the specification and
+affected tickets are updated before the code continues. Ordinary implementation-level defects found in
+review are fixed on the branch, test-first.
 
 The specification and plan MUST NOT be silently redesigned during implementation.
 
@@ -332,7 +324,7 @@ Higher-level requirement artifacts MUST NOT be normalized to match whatever code
 
 ### Architecture and Changeability Review
 
-During technical planning, Spec Kit MUST evaluate the proposed design against the maintainability, extensibility, simplicity, dependency, testing, and domain-integrity principles in this constitution.
+During technical planning, the proposed design MUST be evaluated against the maintainability, extensibility, simplicity, dependency, testing, and domain-integrity principles in this constitution.
 
 For each significant component or architectural boundary relevant to the feature, the plan MUST consider:
 
@@ -359,9 +351,9 @@ Changes take one of three tracks, by size:
 
 - **Feature** (new behavior, several files, worth remembering why): the full lifecycle below.
 - **Small change** (bug fix, tweak or refactor with no new user-visible behavior): no spec.
-  Superpowers directly: systematic-debugging for bugs, test-driven-development otherwise. Anything
-  that adds user-visible behavior is a feature.
-- **Spike**: Superpowers brainstorming on a throwaway branch, no spec. If it survives, it is
+  `diagnosing-bugs` for bugs, `tdd` otherwise, then `code-review`. Anything that adds user-visible
+  behavior is a feature.
+- **Spike**: a prototype on a throwaway branch, no spec. If it survives, it is
   promoted to a feature.
 
 Principle IV (TDD) applies to every track.
@@ -370,18 +362,14 @@ The feature lifecycle is:
 
 Requirement  
 → feature worktree and branch (`docs/worktrees.md`)  
+→ interview until every decision is settled (`/grill-with-docs`)  
 → clickable prototype approved by the owner, for new or changed UI (`docs/design.md`)  
-→ Spec Kit specification  
-→ clarification  
-→ technical plan  
+→ specification, with its technical plan (`/to-spec`)  
 → human architecture and changeability review  
-→ checklist when useful  
-→ task breakdown  
-→ analyze  
-→ human approval  
-→ Superpowers subagent-driven-development: one subagent per task, strict Red → Green → Refactor
-  TDD per Principle IV, then spec-compliance and code-quality review of each task  
-→ code review (requesting-code-review)  
+→ task breakdown approved by the owner (`/to-tickets`)  
+→ implementation (`/implement-spec` or `/implement`): one fresh context per ticket, strict
+  Red → Green → Refactor TDD per Principle IV  
+→ code review (`code-review`), against the standards and against the specification  
 → review panel (`/review-panel`): parallel reviewers, at most 3 rounds, then the approver's decision  
 → pull request  
 → CI  
@@ -403,8 +391,8 @@ the end of each working session.
 Commit messages follow Conventional Commits, with the feature number as the scope for feature work,
 for example `fix(021): ...`.
 
-The Spec Kit task breakdown (`tasks.md`) is the tracker for in-progress feature work; tasks are
-checked off as they land. No GitHub issue is required per feature.
+The tickets are the tracker for in-progress feature work; each is marked `resolved` as it lands
+(`docs/agents/issue-tracker.md`). No GitHub issue is required per feature.
 
 Before task generation is approved, the technical plan SHOULD be reviewed specifically for:
 

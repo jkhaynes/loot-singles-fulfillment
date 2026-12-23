@@ -116,6 +116,6 @@ logs/
 CLAUDE.local.md
 .worktrees/
 .claude/worktrees/
-.superpowers/
+.review-panel/
 *.tmp.*
 __pycache__/

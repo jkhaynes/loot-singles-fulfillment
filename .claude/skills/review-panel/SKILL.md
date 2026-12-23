@@ -1,6 +1,6 @@
 ---
 name: review-panel
-description: Run the review panel on the current feature branch. Use after requesting-code-review, before opening the PR, or when the user types /review-panel. Spawns every .claude/agents/reviewer-*.md agent in parallel, loops fixes for at most 3 rounds, then runs the approver, which writes decision.md.
+description: Run the review panel on the current feature branch. Use after /implement-spec (or the last /implement) and its code-review, before opening the PR, or when the user types /review-panel. Spawns every .claude/agents/reviewer-*.md agent in parallel, loops fixes for at most 3 rounds, then runs the approver, which writes decision.md.
 ---
 
 # Review panel
@@ -18,7 +18,7 @@ reviewers (all reviewer-*.md, in parallel) -> WAIT FOR ALL
 
 1. **Worktree and branch.** Run `git rev-parse --show-toplevel` and `git branch --show-current`. The branch must not be `main` or `master`. If it is, stop: features are built in their own worktree (`docs/worktrees.md`).
 2. **Base branch.** `git symbolic-ref --short refs/remotes/origin/HEAD` gives `origin/<base>`. If that fails, use `master` if it exists, else `main`.
-3. **Feature folder.** `specs/<branch>/` if it exists. Otherwise the `feature_directory` in `.specify/feature.json`. If neither exists, stop and tell the user which feature folder you expected.
+3. **Feature folder.** `specs/<branch>/` if it exists. If it doesn't, stop and tell the user which feature folder you expected.
 4. **The panel.** Every file matching `.claude/agents/reviewer-*.md`. Each one's `name:` frontmatter is its `subagent_type`, and `<lens>` is the part of the file name after `reviewer-` (`reviewer-security.md` -> `security`). Adding a file adds a reviewer; nothing else needs to change.
 5. **Round.** N = one more than the highest `reviews/round-<k>/` in the feature folder (1 if there are none). If N is 4 or more, stop: the 3-round limit in REVIEW.md is used up. Tell the user to look at the last round and the decision.
 6. **Ports.** With `n` the feature number (`008` -> 8), the reviewer at position `i` in the panel (alphabetical, from 0) gets port `5100 + 10n + i`. Only reviewers that run the app use it. That leaves room for 10 reviewers per feature; past that, ports overlap the next feature's, so give the extra reviewers `5100 + 10n + 9` in turn, one at a time.

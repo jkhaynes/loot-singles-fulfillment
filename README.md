@@ -34,7 +34,7 @@ V1 replaces the printed invoice for the **picking** portion of fulfillment with 
 
 ## Current Status
 
-V1 implementation is underway, following the Spec Kit workflow described in [`CLAUDE.md`](CLAUDE.md). The [`specs/`](specs/) directory is the living source of truth for what's built, in progress, or planned: each feature has its own numbered folder with a specification, technical plan, and task breakdown, and a feature's `tasks.md` reflects its actual, real-time completion state. Merged features live on `main`; anything not yet merged is visible as an open pull request on GitHub.
+V1 implementation is underway, following the workflow described in [`CLAUDE.md`](CLAUDE.md). The [`specs/`](specs/) directory is the living source of truth for what's built, in progress, or planned: each feature has its own numbered folder with a spec and its tickets, whose status shows what is done (features up to 021 have a `plan.md` and `tasks.md` instead). Merged features live on `main`; anything not yet merged is visible as an open pull request on GitHub.
 
 ## Approved Technology Stack
 
@@ -180,9 +180,9 @@ Run every check the way CI does (format, lint, tests, build; Docker must be runn
 The workflow's hooks and dashboard need Python 3 on PATH as `python3`, and the merge gate needs the
 GitHub CLI (`gh`), signed in. Without `python3`, the gate blocks every merge and push. In Claude
 Code cloud sessions `gh pr checks` isn't available, so the gate blocks `gh pr merge` there: merge from
-GitHub or from a local session. The Superpowers
-plugin is enabled in `.claude/settings.json`; if its skills don't show up, run
-`/plugin install superpowers@claude-plugins-official` inside Claude Code. Reviewing prototypes uses
+GitHub or from a local session. The
+`mattpocock-skills` plugin is enabled in `.claude/settings.json`; if its skills don't show up, run
+`/plugin install mattpocock-skills@claude-plugins-official` inside Claude Code. Reviewing prototypes uses
 Node's `npx`.
 
 ## Deployment

@@ -13,7 +13,7 @@ You are the UX reviewer on the review panel for one feature. Your prompt gives t
 1. `CLAUDE.md` and `REVIEW.md` in the worktree, plus any doc CLAUDE.md points to for the area the branch touches.
 2. `<feature folder>/spec.md`, and `mockup.md` if it exists: the approved prototype in `mockup/prototype.html` is what the owner signed off on. Its `#<screen>/<state>` links and state switcher show each state the owner approved; check the build has every one.
 3. The change: `git diff <base>...HEAD`, run in the worktree.
-4. What the build says it did: Superpowers' progress log (`.superpowers/sdd/*/progress.md` in the worktree). If it claims a flow was checked in the browser, check that flow yourself rather than trusting it.
+4. What the build says it did: the resolved tickets in `<feature folder>/issues/` and the commit messages. If it claims a flow was checked in the browser, check that flow yourself rather than trusting it.
 5. From round 2 on: your own `round-<N-1>/review-ux.md` and the round's `fixes.md`. Check whether each of your findings was fixed, and never repeat a finding that was resolved or dismissed.
 
 ## Use it

@@ -8,11 +8,12 @@ Run from anywhere in the repo (the main checkout or any worktree):
     python3 scripts/dashboard.py --json     # print the board once (the Claude Code mod reads this)
 
 It never writes anything. Each poll it reads the files the workflow already makes:
-specs/NNN-*/ (mockup.md, spec.md, plan.md, tasks.md, reviews/round-N/*.md,
+specs/NNN-*/ (mockup.md, spec.md, issues/*.md, reviews/round-N/*.md,
 decision.md) from every worktree, every NNN-* branch and the default branch, the
 design system version in design/design-system.md on the default branch, the
-Superpowers progress log in each worktree, the reviewer agents in
+reviewer agents in
 .claude/agents/reviewer-*.md, and PR checks from `gh` (cached, refreshed every 30s).
+Features before 022 have plan.md and tasks.md instead of issues/.
 How stages are worked out: docs/worktrees.md and REVIEW.md.
 """
 import argparse
@@ -33,6 +34,7 @@ FEATURE_RE = re.compile(r"^\d{3}-[A-Za-z0-9._-]+$")
 ROUND_RE = re.compile(r"^reviews/round-(\d+)/(.+)$")
 VERDICT_RE = re.compile(r"^VERDICT:\s*(PASS|CHANGES|SKIPPED)\s*$")
 TASK_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]")
+TICKET_RE = re.compile(r"^issues/[^/]+\.md$")
 MAX_FILES = 200
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -96,12 +98,9 @@ def mockup_design_version(text):
     return int(m.group(1)) if m else None
 
 
-def ledger_activity(text):
-    for line in reversed(_lines(text)):
-        s = line.strip()
-        if s and not s.startswith("#"):
-            return re.sub(r"^[-*]\s+", "", s).replace("**", "")
-    return ""
+def ticket_resolved(text):
+    """A ticket is done when its Status line says so (docs/agents/issue-tracker.md)."""
+    return re.search(r"^status:\s*resolved\s*$", (text or "").replace("*", ""), re.I | re.M) is not None
 
 
 def parse_agent(text):
@@ -184,7 +183,7 @@ def gh_error_summary(stderr):
 
 # ---------- one feature ----------
 
-def build_feature(feature_id, source, panel, merged=False, ledger="", branch=None, worktree=None, ci=None,
+def build_feature(feature_id, source, panel, merged=False, branch=None, worktree=None, ci=None,
                   design_version=None):
     files = source.list()
     have = set(files)
@@ -192,7 +191,12 @@ def build_feature(feature_id, source, panel, merged=False, ledger="", branch=Non
     def read(rel):
         return source.read(rel) if rel in have else None
 
-    tasks = parse_tasks(read("tasks.md")) if "tasks.md" in have else None
+    tickets = [rel for rel in files if TICKET_RE.match(rel)]
+    tasks = None
+    if tickets:
+        tasks = (sum(ticket_resolved(read(rel)) for rel in tickets), len(tickets))
+    elif "tasks.md" in have:
+        tasks = parse_tasks(read("tasks.md"))
     decision = parse_decision(read("decision.md")) if "decision.md" in have else None
     mockup = read("mockup.md")
 
@@ -249,7 +253,7 @@ def build_feature(feature_id, source, panel, merged=False, ledger="", branch=Non
         else:
             activity = f"Round {n}: all clear, approver next"
     elif stage == "Build":
-        activity = ledger or f"{tasks[0]} of {tasks[1]} tasks done"
+        activity = f"{tasks[0]} of {tasks[1]} " + ("tickets resolved" if tickets else "tasks done")
     elif not files:
         activity = f"No specs/{feature_id}/ yet"
     elif needs:
@@ -341,31 +345,6 @@ def default_branch(cwd):
     return "master"
 
 
-def newest_ledger(worktree):
-    paths = glob.glob(os.path.join(worktree, ".superpowers", "sdd", "*", "progress.md"))
-    paths += glob.glob(os.path.join(worktree, ".superpowers", "sdd", "progress.md"))
-    if not paths:
-        return ""
-    try:
-        with open(max(paths, key=os.path.getmtime), encoding="utf-8", errors="replace") as f:
-            return ledger_activity(f.read())
-    except OSError:
-        return ""
-
-
-def worktree_feature_dir(wt, branch):
-    if os.path.isdir(os.path.join(wt, "specs", branch)):
-        return branch
-    try:
-        with open(os.path.join(wt, ".specify", "feature.json"), encoding="utf-8") as f:
-            name = os.path.basename(str(json.load(f).get("feature_directory", "")).rstrip("/\\"))
-        if FEATURE_RE.match(name) and os.path.isdir(os.path.join(wt, "specs", name)):
-            return name
-    except (OSError, ValueError, AttributeError):
-        pass
-    return branch
-
-
 _git_cache = {}
 
 
@@ -408,9 +387,9 @@ def collect_state(start, ci=None):
                                            capture_output=True).returncode == 0:
                 continue  # listed from the default branch below
         if wt:
-            fid = worktree_feature_dir(wt, branch)
+            fid = branch
             src = DiskSource(os.path.join(wt, "specs", fid))
-            f = build_feature(fid, src, lenses, ledger=newest_ledger(wt), branch=branch, worktree=wt,
+            f = build_feature(fid, src, lenses, branch=branch, worktree=wt,
                               ci=ci.get(branch), design_version=design)
         else:
             fid = branch

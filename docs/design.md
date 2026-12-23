@@ -1,6 +1,6 @@
 # Design: the design system and prototypes
 
-How the app's look is decided once, and how each feature with UI gets a clickable prototype the owner approves before `/speckit-specify`.
+How the app's look is decided once, and how each feature with UI gets a clickable prototype the owner approves before `/to-spec`.
 
 ## The design system
 

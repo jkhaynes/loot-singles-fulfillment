@@ -5,7 +5,7 @@
 .idea/
 .worktrees/
 .claude/worktrees/
-.superpowers/
+.review-panel/
 **/bin/
 **/obj/
 **/node_modules/

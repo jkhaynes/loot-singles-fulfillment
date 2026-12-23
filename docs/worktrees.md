@@ -20,18 +20,18 @@ git pull
 git worktree add .worktrees/022-example-feature -b 022-example-feature main
 ```
 
-Then do **everything** for that feature inside its folder: the prototype, every `/speckit-*` step, and the build. Open Claude there:
+Then do **everything** for that feature inside its folder: the interview, the prototype, the spec, the tickets and the build. Open Claude there:
 
-- **Claude desktop app:** when Claude creates the worktree, it starts a new session in that folder for you (CLAUDE.md, design step 0), and the session appears in your sidebar. To open one yourself, start a new session and pick `.worktrees/022-example-feature` as its folder.
+- **Claude desktop app:** when Claude creates the worktree, it starts a new session in that folder for you (CLAUDE.md, planning step 0), and the session appears in your sidebar. To open one yourself, start a new session and pick `.worktrees/022-example-feature` as its folder.
 - **Terminal:** `cd .worktrees/022-example-feature`, then `claude`.
 
 Create the worktree with `git worktree add` yourself (or ask Claude to run that exact command). Claude's own worktree option picks its own folder and branch names, and then they don't match the spec number.
 
-**Picking the number.** Use the next number not taken in `specs/` on `main` **and** not taken by any branch in `git worktree list`. Spec Kit only sees the folder it runs in, so two worktrees started from the same `main` would both pick the same number. Tell `/speckit-specify` the number: "Use feature number 022, short name example-feature."
+**Picking the number.** Use the next number not taken in `specs/` on `main` **and** not taken by any branch in `git worktree list`. A worktree's own `specs/` doesn't show features still being built in other worktrees, so check both. The spec and tickets go in `specs/<branch name>/`.
 
 **Setting up the new folder.** A worktree starts with only committed files:
 
-- Install dependencies in it: `dotnet tool restore` and `npm ci --prefix frontend`. Superpowers' using-git-worktrees step does this and runs `scripts/check` once to prove the baseline is green. That needs Docker running.
+- Install dependencies in it: `dotnet tool restore` and `npm ci --prefix frontend`. Claude does this before the build and runs `scripts/check` once to prove the baseline is green. That needs Docker running.
 - Nothing to copy for the database or API keys: they live in .NET user secrets, which every worktree on the machine shares. That also means every worktree's dev server uses the same Azure development database, so a feature with a migration shouldn't be run against it while another feature is in progress. Use the tests or the end-to-end host instead.
 - The development ports (7166, 5098, 5173) and the end-to-end ports (5199, 5174) are fixed, so only one worktree at a time can run each stack. Finish or stop one before starting the other's.
 
@@ -43,7 +43,7 @@ Run the dashboard from the main checkout and leave it open:
 python3 scripts/dashboard.py --open
 ```
 
-It finds every worktree and `NNN-*` branch by itself and shows each feature's stage, task progress, current Superpowers task, reviewer verdicts, decision and CI, refreshed every 2 seconds. Click a feature to read its spec, reviews and decision. It only reads files, so it can't get in the way of a build. How it works out each stage: `scripts/dashboard.py`, `build_feature`.
+It finds every worktree and `NNN-*` branch by itself and shows each feature's stage, ticket progress, reviewer verdicts, decision and CI, refreshed every 2 seconds. Click a feature to read its spec, reviews and decision. It only reads files, so it can't get in the way of a build. How it works out each stage: `scripts/dashboard.py`, `build_feature`.
 
 To see the same board inside Claude Code instead of a browser, load the `review-board` mod from `jkhaynes/ai-agent-skills` (`mods/review-board`) and run `/board`. It runs `python3 scripts/dashboard.py --json` only while its pane is open, at most every 15 seconds (the browser page's 2 seconds doesn't apply), and also lists the subagents that session is running. `--json`, `--ci-json` and `--file <feature> <path>` each print once and exit.
 
@@ -73,7 +73,7 @@ Everything in that window is that feature: Explorer, search, terminal, and Sourc
 "files.watcherExclude": { "**/.worktrees/**/node_modules/**": true }
 ```
 
-**Committed changes.** Source Control only shows what isn't committed yet, and Superpowers commits after each task. To see everything the feature has changed so far, use the Source Control Graph (click a commit to see its files) or run this in the worktree's terminal:
+**Committed changes.** Source Control only shows what isn't committed yet, and the build commits after each ticket. To see everything the feature has changed so far, use the Source Control Graph (click a commit to see its files) or run this in the worktree's terminal:
 
 ```powershell
 git diff --stat main...HEAD
@@ -116,4 +116,4 @@ If `remove` refuses because the folder has uncommitted changes, look at them bef
 - **Don't build features in the main checkout.** Keep it on `main` so merges and the merge gate's local-merge rule always see a clean default branch.
 - **Each worktree is a full copy of the build.** `node_modules`, `bin/` and `obj/` exist per worktree, which costs disk space. Remove worktrees once their PR merges.
 - **Windows:** if a remove fails with "permission denied", close the VS Code window, dev server or terminal that has the folder open, then try again. If checkouts fail on long paths, run `git config --global core.longpaths true` once.
-- **Per-worktree state is a feature:** Spec Kit's `.specify/feature.json` and Superpowers' `.superpowers/` progress log live in each worktree, so parallel features never share them.
+- **More worktrees appear during a build.** `/implement-spec` gives each ticket its own, under `.claude/worktrees/` on a `ticket/...` branch, and removes it when done. Leave them alone while a build runs.

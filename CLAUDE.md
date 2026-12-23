@@ -12,10 +12,9 @@ Source-of-truth hierarchy, highest first:
 
 1. Confirmed Product Owner decisions
 2. Approved PRD
-3. Approved Spec Kit feature specification
-4. Approved Spec Kit technical plan
-5. Approved task breakdown
-6. Implementation
+3. Approved feature spec (`specs/NNN-*/spec.md`), including its implementation decisions
+4. Approved tickets (`specs/NNN-*/issues/`)
+5. Implementation
 
 If artifacts at different levels conflict, **stop and clarify** rather than silently resolving the conflict by favoring the lower-level (more implementation-adjacent) artifact.
 
@@ -25,7 +24,7 @@ Do not add product functionality because it seems useful, standard, or convenien
 
 - A confirmed Product Owner decision
 - The approved PRD
-- An approved Spec Kit feature specification
+- An approved feature spec
 
 Open questions in the PRD (Sections 41–42) are open. Do not silently convert them into implementation assumptions.
 
@@ -46,7 +45,6 @@ More, including single-suite commands: `docs/testing.md`.
 - Name throwaway files in the repo `<name>.tmp.<ext>` (gitignored by `*.tmp.*`).
 - Temp folders, downloads and logs go in the session scratchpad, not the repo.
 - Delete files with a plain `rm` on the exact file. Never `rm -rf`.
-- Leave `.superpowers/sdd/tasks/` in place.
 
 ## Where Things Live
 
@@ -59,10 +57,11 @@ More, including single-suite commands: `docs/testing.md`.
 | How to test, and run the app for review | `docs/testing.md` |
 | The app's look | `docs/decisions/visual-design-language.md`; `design/` once `/design-system` has run |
 | Prototypes and reviewing in Lavish | `docs/design.md` |
-| Non-negotiable engineering rules | `.specify/memory/constitution.md` |
+| Non-negotiable engineering rules | `docs/constitution.md` |
 | What reviewers check, severity, loop limits | `REVIEW.md` |
 | Roles and project-specific validation gates | `docs/development/ai-assisted-development-workflow.md` |
-| Feature specs, plans, tasks | `specs/NNN-feature-name/` |
+| Feature specs and tickets, and how they're laid out | `specs/NNN-feature-name/`, `docs/agents/issue-tracker.md` |
+| The project's language | `GLOSSARY.md` (once the first `/grill-with-docs` has created it) |
 | Working in and watching worktrees | `docs/worktrees.md` |
 | The whole AI workflow as one diagram | `docs/ai-workflow.html` (open in a browser) |
 
@@ -70,37 +69,41 @@ Read these when the task needs them, not up front.
 
 ## Workflow
 
-This project uses **Spec Kit for design** and **Superpowers for implementation**. Strict Test-Driven Development (Red → Green → Refactor) applies to all new or modified application behavior on every track (constitution Principle IV).
+This project plans and builds with **[Matt Pocock's skills](https://github.com/mattpocock/skills)** (the `mattpocock-skills` plugin), then checks every feature with its own **review panel**. Strict Test-Driven Development (Red → Green → Refactor) applies to all new or modified application behavior on every track (constitution Principle IV).
+
+**The owner types some of these.** `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/implement`, `/implement-spec`, `/triage`, `/wayfinder` and `/retro` can't be started by Claude. When one is next, say so and stop. Claude can start `tdd`, `diagnosing-bugs`, `code-review`, `/prototype` and `/review-panel` itself.
+
+**Two names clash.** `/prototype` here means this repo's own skill (`.claude/skills/prototype`), for UI the owner approves; use `mattpocock-skills:prototype` only to answer a logic or state question. When a step or one of the skills says `code-review`, use `mattpocock-skills:code-review`.
 
 **1. Pick the track by size of change**
 
-- **Feature** (new behavior, touches several files, worth remembering why): the full Spec Kit track below.
-- **Small change** (bug fix, tweak, refactor with no new user-visible behavior): skip Spec Kit. Use Superpowers directly: systematic-debugging for bugs, test-driven-development for everything else. Anything that adds user-visible behavior is a feature and needs a spec.
-- **Spike / experiment**: Superpowers brainstorming, throwaway branch, no spec. If it survives, promote it to a feature.
+- **Feature** (new behavior, touches several files, worth remembering why): the full track below.
+- **Small change** (bug fix, tweak, refactor with no new user-visible behavior): no spec. `diagnosing-bugs` for bugs, `tdd` for everything else, then `code-review` before the PR. Anything that adds user-visible behavior is a feature and needs a spec.
+- **Spike / experiment**: `mattpocock-skills:prototype` on a throwaway branch, no spec. If it survives, promote it to a feature.
+- **Too big or foggy for one session**: `/wayfinder` first, then the feature track from `/to-spec`.
 
-**2. Feature track: design (Spec Kit owns this)**
+**2. Feature track: planning**
 
 0. Worktree first: from the main checkout on `main`, `git worktree add .worktrees/NNN-feature-name -b NNN-feature-name main` (NNN = next number unused in `specs/` and in `git worktree list`; use `git worktree add`, not Claude's own worktree tool, so names match). Then start a new Claude session with that folder as its working directory (in the Claude desktop app, start it yourself; elsewhere, tell the owner to run `claude` there) and continue the feature in that session. Every later step runs in that folder. Guide: `docs/worktrees.md`.
-1. `/prototype`: any feature with new or changed UI gets a clickable prototype (`specs/NNN-*/mockup/prototype.html`) styled only with the design system in `design/`, tried by `reviewer-ux`, then reviewed by the owner in Lavish. Planning waits for the owner's explicit approval, recorded in `specs/NNN-*/mockup.md` (`Approved: YYYY-MM-DD`, `Design system: vN`, the screens and states approved). No `design/` yet? `/design-system` first. Guide: `docs/design.md`.
-2. `/speckit-specify`: what and why, no tech choices. Give it the worktree's `specs/NNN-feature-name` as the feature directory, and `mockup.md` if there is one: every screen and state it lists gets an acceptance scenario.
-3. `/speckit-clarify`: resolve ambiguity before planning
-4. `/speckit-plan`: technical approach
-5. Human architecture and changeability review of the plan (constitution, "Architecture and Changeability Review")
-6. `/speckit-tasks`: ordered task list, tests before the code they cover
-7. `/speckit-analyze`: consistency check across spec, plan and tasks, then the owner approves `tasks.md`
+1. `/grill-with-docs`: the owner is interviewed until every decision is settled. Terms go in `GLOSSARY.md` and hard-to-reverse decisions in `docs/adr/` as they come up.
+2. `/prototype`: any feature with new or changed UI gets a clickable prototype (`specs/NNN-*/mockup/prototype.html`) styled only with the design system in `design/`, tried by `reviewer-ux`, then reviewed by the owner in Lavish. The spec waits for the owner's explicit approval, recorded in `specs/NNN-*/mockup.md` (`Approved: YYYY-MM-DD`, `Design system: vN`, the screens and states approved). No `design/` yet? `/design-system` first. Guide: `docs/design.md`.
+3. `/to-spec`: writes `spec.md` from the conversation and `mockup.md`, after the owner agrees where it will be tested (the seams).
+4. Human review of the spec, including its implementation decisions (constitution, "Architecture and Changeability Review").
+5. `/to-tickets`: splits the spec into thin end-to-end tickets with their blockers, in `issues/`. The owner approves the breakdown before it is written.
 
-During these steps Spec Kit is the source of truth. Do not run Superpowers brainstorming or writing-plans on top of a Spec Kit feature; that creates a second, competing plan. `tasks.md` is the plan Superpowers carries out.
+Keep steps 1 to 5 in one session, without clearing it, so each builds on the same conversation. `docs/agents/issue-tracker.md` says where the files go and what they must contain.
 
-**3. Feature track: implementation (Superpowers owns this)**
+**3. Feature track: implementation**
 
-Do NOT use `/speckit-implement` or `/speckit-converge`. Instead, for `specs/NNN-*/tasks.md`:
+1. Install dependencies in the worktree and check that `scripts/check` passes before changing anything.
+2. `/implement-spec`: builds the whole spec, one fresh subagent per ticket, test-first with `tdd` at the seams the spec agreed, unblocked tickets in parallel, all merged into the feature branch. It ends with `code-review` and a fix pass. Or `/implement` one ticket at a time, in a fresh session each, to stay closer to the work.
+3. `/review-panel`: every `.claude/agents/reviewer-*.md` in parallel, fixes for at most 3 rounds, then the approver writes `decision.md` (`REVIEW.md`, Review panel). On ESCALATE, stop and ask the owner. Findings left unfixed go in the PR's "Review findings not fixed".
+4. Open a PR with the repo's template (the `pr` skill helps with the summary and evidence), wait for `gh pr checks --watch` to be green, then merge. **A merge to `main` deploys to stage.** The merge-gate hook (`.claude/hooks/merge-gate.py`) blocks merging on red, pushing to `main`, and local merges of a branch whose PR checks aren't green.
+5. `/retro`, when the build taught you something: it suggests changes to the docs, checks and rules.
 
-1. using-git-worktrees: confirms you're in the feature's worktree from design step 0, installs dependencies and checks the baseline is green.
-2. subagent-driven-development: one fresh subagent per task from `tasks.md`, test-first (red, green, refactor), then a spec-compliance review and a code-quality review. When a task passes its review, check it off in `tasks.md` (`- [x]`) in that task's commit; Superpowers doesn't, and the dashboard and the approver count those boxes.
-3. requesting-code-review, then `/review-panel`: every `.claude/agents/reviewer-*.md` in parallel, fixes for at most 3 rounds, then the approver writes `decision.md` (`REVIEW.md`, Review panel). On ESCALATE, stop and ask the owner. Findings left unfixed go in the PR's "Review findings not fixed".
-4. Open a PR, wait for `gh pr checks --watch` to be green, then merge. **A merge to `main` deploys to stage.** The merge-gate hook (`.claude/hooks/merge-gate.py`) blocks merging on red, pushing to `main`, and local merges of a branch whose PR checks aren't green.
+The seams agreed in the spec count as the owner's confirmation for `tdd`: subagents don't ask again. Refactoring stays part of the TDD cycle here, even though the `tdd` skill leaves it to review (constitution Principle IV).
 
-If implementation or review shows the spec or plan is wrong, **stop and surface it**: a flawed plan returns to `/speckit-plan`, and an unresolved or contradictory requirement returns to `/speckit-clarify`. Update `spec.md` or `plan.md` first, then continue. Never silently redesign the feature or normalize the spec to match the code.
+If implementation or review shows the spec is wrong, **stop and surface it**. Settle the question with the owner, update `spec.md` and any affected tickets, then continue. Never silently redesign the feature or normalize the spec to match the code.
 
 **4. Before ending a session**
 
@@ -112,7 +115,7 @@ If implementation or review shows the spec or plan is wrong, **stop and surface 
 
 ## Important Boundary
 
-Do not originate or replace a product specification or technical plan by improvising when approved Spec Kit artifacts already exist for that feature. If implementation discovers a contradictory requirement, a missing business rule, an unclear workflow, an architectural conflict, or a requirement that cannot reasonably be implemented as specified, **stop and surface the problem** rather than silently redesigning the feature or normalizing the specification to match whatever was implemented. Return to Spec Kit clarification/planning to resolve it.
+Do not originate or replace a product specification or technical design by improvising when an approved spec already exists for that feature. If implementation discovers a contradictory requirement, a missing business rule, an unclear workflow, an architectural conflict, or a requirement that cannot reasonably be implemented as specified, **stop and surface the problem** rather than silently redesigning the feature or normalizing the specification to match whatever was implemented. Return to planning with the owner to resolve it.
 
 ## Product-Specific Safety Rules
 
@@ -160,9 +163,23 @@ A feature is not complete merely because code runs, or because production code e
 - The build matches the approved prototype for new or changed UI
 - New or materially changed application behavior has been evaluated for whether it warrants production logging (per the constitution's Observability standard); important events and failures are logged via `ILogger<T>` with safe, non-PII structured fields where warranted — logging is not added reflexively for behavior that doesn't need it
 - Documentation is updated where required
-- Every task in the feature's `tasks.md` is checked off, and each passed subagent-driven-development's spec-compliance and code-quality reviews
-- requesting-code-review and `/review-panel` have been run on the branch, `decision.md` says `APPROVE` (or the owner settled the ESCALATE), and every Critical or Important finding is fixed or answered in the PR
+- Every ticket in the feature's `issues/` is `resolved`, with its acceptance criteria ticked, except `ready-for-human` ones for after the merge
+- `code-review` and `/review-panel` have been run on the branch, `decision.md` says `APPROVE` (or the owner settled the ESCALATE), and every Critical or Important finding is fixed or answered in the PR
 - `docs/state.md` is updated
+
+## Agent skills
+
+### Issue tracker
+
+Specs and tickets are committed files under `specs/NNN-feature-name/`, not GitHub issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles, written on each ticket's `**Status:**` line. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.
 
 ## Learned Rules
 

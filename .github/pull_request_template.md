@@ -19,7 +19,7 @@
 - [ ] No unapproved scope expansion
 
 ## Risk
-<!-- Low, Medium or High, plus one line on why. Merging deploys to stage: name any migration, new setting, or Azure or cost impact. -->
+<!-- Low, Medium or High, plus one line on why. Say whether it is a one-way or two-way door, and what it could break. Merging deploys to stage: name any migration, new setting, or Azure or cost impact. -->
 
 ## How to revert
 <!-- e.g. Revert this PR; no data migration. -->

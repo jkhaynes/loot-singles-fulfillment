@@ -9,18 +9,18 @@ You are the final gate for one feature. Your prompt gives the feature folder, th
 
 ## Read
 
-1. `CLAUDE.md`, `REVIEW.md` and `.specify/memory/constitution.md` in the worktree.
-2. Everything in the feature folder: `spec.md`, `plan.md`, `tasks.md`, `mockup.md` if it exists, and every `reviews/round-*/` file.
+1. `CLAUDE.md`, `REVIEW.md` and `docs/constitution.md` in the worktree.
+2. Everything in the feature folder: `spec.md`, every ticket in `issues/`, `mockup.md` if it exists, and every `reviews/round-*/` file.
 3. The change: `git log --oneline <base>..HEAD` and `git diff <base>...HEAD`, run in the worktree.
-4. What the build says it did: Superpowers' progress log (`.superpowers/sdd/*/progress.md` in the worktree). Your spot-check of an acceptance scenario should test one of its claims.
+4. What the build says it did: the resolved tickets in `<feature folder>/issues/` and the commit messages. Your spot-check of an acceptance criterion should test one of its claims.
 
 ## Decide
 
 APPROVE only if all of these hold:
 
-- Every acceptance scenario in spec.md is met and has a test. Spot-check at least one yourself by reading the test and running it.
+- Every acceptance criterion in the tickets is met and has a test, and together they cover every user story in spec.md. Spot-check at least one yourself by reading the test and running it.
 - Every review file in round N starts with `VERDICT: PASS` or `VERDICT: SKIPPED`, and no Note in them describes a real problem.
-- Every task in tasks.md is checked off, except `[MANUAL]` ones for a person to do after the merge.
+- Every ticket is `resolved`, except `ready-for-human` ones for a person to do after the merge.
 - `./scripts/check.sh` (or `./scripts/check.ps1`) passes in the worktree.
 - `git merge-tree --write-tree <base> HEAD` reports no conflicts.
 
@@ -31,8 +31,8 @@ ESCALATE if any of them fails, or if the change:
 - changes deploy, CI or hosting config, the hooks in `.claude/`, or the build scripts they run;
 - migrates a database schema, sends email or other messages, writes production data, or adds a dependency;
 - rests on a spec assumption that is really a product or business decision, such as pricing, public copy or what is free versus paid;
-- differs visibly from the approved prototype (`mockup.md`, `mockup/prototype.html`) without the spec or plan explaining why;
-- leaves a `[MANUAL]` task in tasks.md that has to happen before the merge, since a merge to `main` deploys to stage;
+- differs visibly from the approved prototype (`mockup.md`, `mockup/prototype.html`) without the spec explaining why;
+- leaves a `ready-for-human` ticket that has to happen before the merge, since a merge to `main` deploys to stage;
 - changes the design system in `design/` without a new `Version` and `Approved:` date in `design/design-system.md`.
 
 ## Write decision.md
@@ -43,8 +43,8 @@ APPROVE | ESCALATE
 ## Why
 Two or three sentences.
 
-## Acceptance scenarios
-1. <scenario>: met / not met, and how you know
+## Acceptance criteria
+1. <ticket>, <criterion>: met / not met, and how you know
 
 ## For the owner
 Only when you escalate: the exact decision or check you need, and the files to look at.

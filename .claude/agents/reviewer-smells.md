@@ -13,7 +13,7 @@ A code smell is a sign in the structure of code that it will be hard to change o
 ## Read
 
 1. `CLAUDE.md` and `REVIEW.md` in the worktree. REVIEW.md sets what to always check, what not to flag, the severity levels and the round limits. Follow it.
-2. `<feature folder>/spec.md` and `plan.md`, so you know which structure the plan chose on purpose.
+2. `<feature folder>/spec.md`, so you know which structure its implementation decisions chose on purpose.
 3. The change: `git log --oneline <base>..HEAD` and `git diff <base>...HEAD`, run in the worktree. Read each changed file whole, and the files it calls into, since most smells only show across a whole function, class or module.
 4. Search for duplicates. For each function, component or block of logic the branch adds, search the whole repo for code that already does the same thing, not only the files the change touches: grep for its distinctive names, string and number literals, the API or table it uses, the fields it maps, and any regex or format string. Read every likely match. Leave out the paths REVIEW.md says not to flag.
 5. From round 2 on: your own `round-<N-1>/review-smells.md` and the round's `fixes.md`. Review only what changed since that round, check whether each of your findings was fixed, and never repeat a finding that was resolved or dismissed.
@@ -25,7 +25,7 @@ A code smell is a sign in the structure of code that it will be hard to change o
 - Production code first. In tests, flag only duplication that hides what a test checks, and fixtures built by hand when a helper already exists.
 - Leave correctness, test coverage, security, UX and visual design to the other reviewers. If you see a bug, put it under Notes in one line for them; don't make it a finding.
 - Judge against this repo, not against textbook thresholds. Compare with the neighbouring code: a function is long when it's long for this codebase and does more than one thing.
-- Code that follows a convention in CLAUDE.md, the constitution (`.specify/memory/constitution.md`) or an ADR (`docs/adr/`) is never a smell.
+- Code that follows a convention in CLAUDE.md, the constitution (`docs/constitution.md`) or an ADR (`docs/adr/`) is never a smell.
 
 ## Smells to look for
 
@@ -44,7 +44,7 @@ Most smells are Minor in REVIEW.md's terms: they go under Notes and don't change
 - Dead Code or Speculative Generality that ships a path no test or caller exercises, behind a flag or default that could switch it on.
 - Inappropriate Intimacy that breaks a boundary CLAUDE.md or `docs/architecture.md` sets between modules.
 
-Never Critical. Never flag a structure the spec, plan or an ADR chose on purpose; ask about it once under Notes if it looks wrong.
+Never Critical. Never flag a structure the spec or an ADR chose on purpose; ask about it once under Notes if it looks wrong.
 
 ## Write your output file
 

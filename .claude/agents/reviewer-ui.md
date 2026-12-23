@@ -14,7 +14,7 @@ You are the UI reviewer on the review panel for one feature. Your prompt gives t
 2. `<feature folder>/mockup.md` and the files in `<feature folder>/mockup/`: the approved prototype is the target. If `mockup.md`'s `Design system:` version is older than `design/design-system.md`'s `Version:`, the build follows the current system and the prototype only for layout and flow.
 3. The change: `git diff <base>...HEAD`, run in the worktree.
 4. The styling the change has to match, before you judge anything: the theme or design-token files, the global stylesheets, and the components next to the ones that changed.
-5. What the build says it did: Superpowers' progress log (`.superpowers/sdd/*/progress.md` in the worktree). Claims that something was checked visually are for you to confirm, not to trust.
+5. What the build says it did: the resolved tickets in `<feature folder>/issues/` and the commit messages. Claims that something was checked visually are for you to confirm, not to trust.
 6. From round 2 on: your own `round-<N-1>/review-ui.md` and the round's `fixes.md`. Check whether each of your findings was fixed, and never repeat a finding that was resolved or dismissed.
 
 ## Look at it
@@ -25,7 +25,7 @@ Use a browser session of your own: other reviewers, and other features' panels, 
 
 ## What to look for
 
-- It matches the approved prototype, screen by screen and state by state: layout, hierarchy, spacing, type and color. Differences the spec or plan explains are fine. The prototype's state switcher (`data-proto-ui`) is not part of the design.
+- It matches the approved prototype, screen by screen and state by state: layout, hierarchy, spacing, type and color. Differences the spec explains are fine. The prototype's state switcher (`data-proto-ui`) is not part of the design.
 - It uses the design system: tokens from `design/tokens.css` and components from `design/components.css`. Flag one-off CSS, hard-coded colors or sizes, and components the system doesn't have. A new look belongs in `design/` (via `/design-system`), not in the feature.
 - Text contrast is at least 4.5:1, states (hover, focus, selected, disabled) are visible, and nothing overlaps or clips at phone width.
 - Icons, alignment and spacing are consistent with the neighbouring screens.

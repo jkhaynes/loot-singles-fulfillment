@@ -27,7 +27,8 @@ Integration and end-to-end tests start their own SQL Server containers, so Docke
 
 ## Rules
 
-- Each acceptance scenario in a feature's spec.md maps to at least one test.
+- Each acceptance criterion in a feature's tickets maps to at least one test.
+- Tests go at the seams agreed in the feature's spec.md.
 - Tests describe behavior, not implementation (name them after the scenario).
 - No mocking what you own at the integration level; fake only external services.
 - External APIs are never called from tests. TCGplayer fixtures are synthetic, built from its published schema (CLAUDE.md, TCGplayer API Agreement).
@@ -48,8 +49,8 @@ dotnet run --project backend/tests/LootSingles.E2EHost --artifacts-path backend/
 
 ```bash
 cd frontend
-npx vite build --outDir ../.superpowers/panel/<lens> --emptyOutDir
-VITE_API_TARGET=http://127.0.0.1:5199 npx vite preview --outDir ../.superpowers/panel/<lens> --port <port> --strictPort
+npx vite build --outDir ../.review-panel/<lens> --emptyOutDir
+VITE_API_TARGET=http://127.0.0.1:5199 npx vite preview --outDir ../.review-panel/<lens> --port <port> --strictPort
 ```
 
 Open it at `http://localhost:<port>`. The seeded sign-ins are in `backend/tests/LootSingles.E2EHost/Program.cs`; use the manager and a picker. The database is shared by the round's reviewers, so an order one of them claims is claimed for the others too.

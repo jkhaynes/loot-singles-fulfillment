@@ -10,7 +10,7 @@ No feature in progress. The last one merged was `specs/021-local-mock-orders`.
 
 ## Recently Done
 
-- Adopted the project template's AI workflow: worktrees, prototypes, review panel, merge gate, dashboard (constitution 5.0.0).
+- New AI workflow (constitution 5.0.0): worktrees, prototypes, review panel, merge gate and dashboard from the project template, with Matt Pocock's skills for planning and building instead of Spec Kit and Superpowers.
 - 021: local mock orders and order deletion
 - 020: TCGplayer API import
 - 019: automated deployment to stage and production
@@ -18,7 +18,7 @@ No feature in progress. The last one merged was `specs/021-local-mock-orders`.
 ## Next Up
 
 1. Run `/design-system` before the first feature with new or changed UI (`docs/design.md`).
-2. The next feature is number 022, in its own worktree (`docs/worktrees.md`).
+2. The next feature is number 022, in its own worktree (`docs/worktrees.md`). It starts with `/grill-with-docs`, which also creates `GLOSSARY.md`.
 
 ## Blockers / Open Questions
 
@@ -30,4 +30,4 @@ No feature in progress. The last one merged was `specs/021-local-mock-orders`.
 
 ## Notes for Next Session
 
-- Specs 001–021 were built under earlier workflows, so they have no `reviews/`, `decision.md` or `mockup.md`, and some tasks mention `/branch-review` or `/speckit-converge`. Leave them as history.
+- Specs 001–021 were built with Spec Kit, so they have `plan.md` and `tasks.md` instead of `issues/`, and mention commands and `.specify/` paths that no longer exist. Leave them as history.

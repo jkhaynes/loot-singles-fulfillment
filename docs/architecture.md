@@ -1,6 +1,6 @@
 # Loot Singles Fulfillment Architecture
 
-<!-- The current shape of the system across all features. Per-feature technical detail lives in specs/NNN-*/plan.md. The "why" behind choices lives in docs/adr/. Update this when components or their connections change. -->
+<!-- The current shape of the system across all features. Per-feature decisions live in specs/NNN-*/spec.md (plan.md before 022). The "why" behind choices lives in docs/adr/. Update this when components or their connections change. -->
 
 **Last updated:** 2026-12-23
 

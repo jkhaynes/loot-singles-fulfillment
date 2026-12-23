@@ -11,12 +11,9 @@ labels: []
 
 ## Related PRD Section
 
-## Spec Kit Status
+## Spec
 
-- [ ] Specification (`/speckit.specify`)
-- [ ] Clarification (`/speckit.clarify`)
-- [ ] Technical plan (`/speckit.plan`)
-- [ ] Task breakdown (`/speckit.tasks`)
+<!-- specs/NNN-feature-name/, once it exists -->
 
 ## Acceptance Criteria
 

@@ -148,7 +148,7 @@ function gate(f) {
 function card(f) {
   // A card is a <button>, which may only hold phrasing content, so its blocks are display:block spans.
   const tasks = f.tasks && f.tasks.total ? el("span", { class: "blk" },
-    el("span", { class: "barhead" }, el("span", { text: "tasks.md" }), el("span", { text: f.tasks.done + " / " + f.tasks.total })),
+    el("span", { class: "barhead" }, el("span", { text: f.files.some(p => p.startsWith("issues/")) ? "tickets" : "tasks.md" }), el("span", { text: f.tasks.done + " / " + f.tasks.total })),
     el("span", { class: "bar" }, el("span", { class: "blk", style: "width:" + Math.round(100 * f.tasks.done / f.tasks.total) + "%" }))) : null;
   const chips = Object.keys(f.verdicts).length ? el("span", { class: "chiprow" }, Object.entries(f.verdicts).map(([l, v]) => chip(l, v))) : null;
   const foot = el("span", { class: "foot" },

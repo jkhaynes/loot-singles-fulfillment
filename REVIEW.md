@@ -1,11 +1,11 @@
 # REVIEW.md
 
-Guidance for every reviewer of this repo: the review panel (`.claude/agents/reviewer-*.md`, the fixer and the approver), the Superpowers task and code-quality reviews, `requesting-code-review`, and any PR bot. Read it before reviewing a change.
+Guidance for every reviewer of this repo: the review panel (`.claude/agents/reviewer-*.md`, the fixer and the approver), the `code-review` skill, and any PR bot. Read it before reviewing a change.
 
 ## Always check
 
-- The change follows every principle in the constitution (`.specify/memory/constitution.md`).
-- Each acceptance scenario in the feature's spec (`specs/NNN-*/spec.md`) has a test that exercises it.
+- The change follows every principle in the constitution (`docs/constitution.md`).
+- Each acceptance criterion in the feature's tickets (`specs/NNN-*/issues/`) has a test that exercises it, and the tickets cover the whole spec (`spec.md`).
 - No secrets, keys, tokens or real credentials in code, config, tests or fixtures.
 - Error handling follows the constitution: expected failures are typed results, and nothing decides behavior by reading exception text (Principles IX and XII).
 - The Product-Specific Safety Rules and the TCGplayer API Agreement in `CLAUDE.md` hold. A break of either is Critical.
@@ -15,10 +15,10 @@ Guidance for every reviewer of this repo: the review panel (`.claude/agents/revi
 ## Don't flag
 
 - Style the formatter or linter already enforces.
-- Decisions the owner recorded in a spec, plan or ADR (`docs/adr/`). If one looks wrong, say so once as a question, not a finding.
+- Decisions the owner recorded in a spec or ADR (`docs/adr/`). If one looks wrong, say so once as a question, not a finding.
 - Anything in this project-specific list:
   - Generated EF Core migration code (`backend/src/LootSingles.Infrastructure/Persistence/Migrations/*.Designer.cs`, `LootSinglesDbContextModelSnapshot.cs`). Do review what a migration does to the data.
-  - Specs, plans and tasks of features that already merged.
+  - Specs and tickets of features that already merged.
 
 ## Severity
 
@@ -39,7 +39,7 @@ Only Critical and Important block. Every blocking finding is fixed (test-first) 
 
 ## Review panel
 
-`/review-panel` (`.claude/skills/review-panel/SKILL.md`) runs after requesting-code-review, before the PR:
+`/review-panel` (`.claude/skills/review-panel/SKILL.md`) runs after `code-review`, before the PR:
 
 1. Every `.claude/agents/reviewer-*.md` reviews the branch in parallel and writes `specs/NNN-*/reviews/round-N/review-<lens>.md`.
 2. Any CHANGES: the `fixer` agent fixes each Critical and Important finding test-first and writes `fixes.md` in the same round folder. Then the next round.

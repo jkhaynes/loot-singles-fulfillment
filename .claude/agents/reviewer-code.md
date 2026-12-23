@@ -10,19 +10,19 @@ You are the code reviewer on the review panel for one feature. Your prompt gives
 ## Read
 
 1. `CLAUDE.md` and `REVIEW.md` in the worktree. REVIEW.md sets what to always check, what not to flag, the severity levels and the round limits. Follow it.
-2. `<feature folder>/spec.md`, `plan.md` and `tasks.md`.
+2. `<feature folder>/spec.md` and the tickets in `<feature folder>/issues/`.
 3. The change: `git log --oneline <base>..HEAD` and `git diff <base>...HEAD`, run in the worktree. Read the whole of each changed function, not only the hunk.
-4. What the build says it did: Superpowers' progress log (`.superpowers/sdd/*/progress.md` in the worktree), which records each task, its commits and its review rulings. Treat it as claims: check that the tests it mentions exist and that the tasks it marks done are really in the diff.
+4. What the build says it did: the resolved tickets in `<feature folder>/issues/` and the commit messages. Treat them as claims: check that each ticked acceptance criterion is really in the diff, with a test.
 5. From round 2 on: your own `round-<N-1>/review-code.md` and the round's `fixes.md`. Review only what changed since that round, check whether each of your findings was fixed, and never repeat a finding that was resolved or dismissed.
 
 ## Check
 
 - Run `./scripts/check.sh` (or `./scripts/check.ps1`) in the worktree and record each step's result. Never run anything that rewrites files (a formatter in write mode, `lint --fix`, a codegen step): you only read and report.
-- Every acceptance scenario in spec.md has a test that exercises it. Name any that don't.
+- Every acceptance criterion in the tickets has a test that exercises it, at the seam the spec agreed, and the tickets together cover every user story in spec.md. Name any that don't.
 - Correctness: wrong conditions, off-by-one, unhandled empty or missing data, errors swallowed, races, wrong variable copied.
 - Simplicity: the smallest change that fully meets the spec. No speculative options, fallbacks or hidden defaults, no work outside the spec, no dead code left behind.
 - Reuse: nothing that re-implements a helper, component or pattern the repo already has.
-- Conventions: the rules in CLAUDE.md, every constitution principle (`.specify/memory/constitution.md`), and the style and comment density of the neighbouring code.
+- Conventions: the rules in CLAUDE.md, every constitution principle (`docs/constitution.md`), and the style and comment density of the neighbouring code.
 - Docs: the docs the change makes stale are updated in the branch, as CLAUDE.md's "Before ending a session" asks: `docs/state.md`, an ADR in `docs/adr/` for a real architectural decision, `docs/architecture.md` when components connect differently, `docs/ai-workflow.html` when the workflow itself changes (CLAUDE.md's Workflow, the review panel, hooks, `scripts/check`, the dashboard, `ci.yml`), and any doc that describes changed behavior.
 - Commits: messages follow the constitution's format (e.g. Conventional Commits), and nothing stray is committed: no `*.tmp.*` files, logs, build output, local config or secrets.
 

@@ -100,7 +100,7 @@ h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 900; letter-spac
 <div class="wrap">
   <header>
     <h1>Loot Singles Fulfillment: AI workflow</h1>
-    <p class="lede">How a feature goes from idea to <code class="mono">main</code>: Spec Kit designs it, Superpowers builds it in its own worktree, the review panel checks it, and CI plus the merge gate decide when it can land.</p>
+    <p class="lede">How a feature goes from idea to <code class="mono">main</code>: Matt Pocock's skills plan and build it in its own worktree, the review panel checks it, and CI plus the merge gate decide when it can land.</p>
   </header>
 
   <div class="legend" aria-label="Legend">
@@ -123,34 +123,33 @@ h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 900; letter-spac
     <div class="phase-head"><span class="tag">Start</span><h2 id="p0">Pick a track</h2><p>By size of change</p></div>
     <ul class="flow">
       <li><div class="node you"><b>Feature</b><span>New behavior, several files. Full track below.</span></div></li>
-      <li><div class="node"><b>Small change</b><span>Bug fix or tweak. Superpowers TDD or debugging, no spec.</span></div></li>
-      <li><div class="node"><b>Spike</b><span>Brainstorm on a throwaway branch. Promote it if it survives.</span></div></li>
+      <li><div class="node"><b>Small change</b><span>Bug fix or tweak. diagnosing-bugs or tdd, no spec.</span></div></li>
+      <li><div class="node"><b>Spike</b><span>Prototype on a throwaway branch. Promote it if it survives.</span></div></li>
     </ul>
   </section>
 
   <section class="phase" aria-labelledby="p1">
-    <div class="phase-head"><span class="tag">Design</span><h2 id="p1">Spec Kit</h2><p>All inside the feature's worktree</p></div>
+    <div class="phase-head"><span class="tag">Plan</span><h2 id="p1">Interview to tickets</h2><p>One session, in the feature's worktree</p></div>
     <ul class="flow">
       <li><div class="node"><b>Worktree</b><code>.worktrees/NNN-name</code><span>Own folder, branch and Claude session</span></div></li>
+      <li><div class="node you"><b>Interview</b><code>/grill-with-docs</code><span>You answer until nothing is open. Fills GLOSSARY.md and ADRs</span></div></li>
       <li><div class="node"><b>Prototype</b><code>/prototype</code><span>Clickable, design system only, with a state switcher. If UI changes</span></div></li>
       <li><div class="node"><b>UX pass</b><code>reviewer-ux</code><span>Tries every path and state first</span></div></li>
       <li><div class="node you"><b>Approve prototype</b><span>Click and annotate in Lavish</span><code>Approved: YYYY-MM-DD</code></div></li>
-      <li><div class="node"><b>Specify</b><code>/speckit-specify</code><span>Every approved state becomes a scenario</span></div></li>
-      <li><div class="node you"><b>Clarify</b><code>/speckit-clarify</code><span>You answer questions</span></div></li>
-      <li><div class="node"><b>Plan</b><code>/speckit-plan</code></div></li>
-      <li><div class="node you"><b>Review the plan</b><span>Architecture and changeability</span></div></li>
-      <li><div class="node"><b>Tasks, analyze</b><code>/speckit-tasks · analyze</code></div></li>
-      <li><div class="node you"><b>Approve tasks.md</b></div></li>
+      <li><div class="node"><b>Spec</b><code>/to-spec</code><span>Stories, design decisions, where to test</span></div></li>
+      <li><div class="node you"><b>Review the spec</b><span>Architecture and changeability</span></div></li>
+      <li><div class="node"><b>Tickets</b><code>/to-tickets</code><span>Thin end-to-end slices with blockers</span></div></li>
+      <li><div class="node you"><b>Approve the breakdown</b></div></li>
     </ul>
   </section>
 
   <section class="phase" aria-labelledby="p2">
-    <div class="phase-head"><span class="tag">Build</span><h2 id="p2">Superpowers</h2><p>One task at a time from tasks.md</p></div>
+    <div class="phase-head"><span class="tag">Build</span><h2 id="p2">Implement the spec</h2><p><code class="mono">/implement-spec</code><br>or /implement per ticket</p></div>
     <ul class="flow">
-      <li><div class="node"><b>Set up</b><code>using-git-worktrees</code><span>Install, green baseline</span></div></li>
-      <li><div class="node"><b>Implement task</b><code>subagent-driven-development</code><span>Fresh subagent, test first</span></div></li>
-      <li><div class="node"><b>Task review</b><span>Matches the spec? Good code? Fix rounds until clean, then tick it in tasks.md</span></div></li>
-      <li><div class="node"><b>Branch review</b><code>requesting-code-review</code></div></li>
+      <li><div class="node"><b>Set up</b><code>scripts/check</code><span>Install, green baseline</span></div></li>
+      <li><div class="node"><b>Build tickets</b><code>tdd</code><span>Fresh subagent each, test first, unblocked ones in parallel</span></div></li>
+      <li><div class="node"><b>Merge each</b><span>Into the feature branch, ticket marked resolved</span></div></li>
+      <li><div class="node"><b>Code review</b><code>code-review</code><span>Against the standards and against the spec, then one fix pass</span></div></li>
     </ul>
   </section>
 
@@ -179,7 +178,7 @@ h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 900; letter-spac
         <span><b>Fixer</b> fixes each Critical and Important finding test first, runs <code class="mono">scripts/check</code>, writes <code class="mono">fixes.md</code>. Round 3 with CHANGES still open ends in ESCALATE.</span>
       </div>
       <ul class="flow" style="margin-top:14px">
-        <li><div class="node"><b>Approver</b><span>Checks every scenario, the tasks and scripts/check</span><code>decision.md</code></div></li>
+        <li><div class="node"><b>Approver</b><span>Checks every criterion, the tickets and scripts/check</span><code>decision.md</code></div></li>
         <li><div class="node"><b><span class="chip pass">APPROVE</span></b><span>On to the PR</span></div></li>
         <li><div class="node you"><b><span class="chip esc">ESCALATE</span></b><span>Money, auth, customer data, TCGplayer API, CI, hooks, dependencies, migrations, product calls, prototype or design system changes</span></div></li>
       </ul>
@@ -205,7 +204,7 @@ h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 900; letter-spac
       <li><div class="node you"><b>Bug reached main</b><span>Or you corrected Claude</span></div></li>
       <li><div class="node"><b>Log it</b><code>docs/state.md · Escaped bugs</code></div></li>
       <li><div class="node"><b>Regression test</b><span>Fails first, then fixed</span></div></li>
-      <li><div class="node"><b>New rule</b><code>REVIEW.md · CLAUDE.md</code><span>Every reviewer reads it next time</span></div></li>
+      <li><div class="node"><b>New rule</b><code>REVIEW.md · CLAUDE.md · /retro</code><span>Every reviewer reads it next time</span></div></li>
     </ul>
   </section>
 
@@ -223,7 +222,7 @@ h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); font-weight: 900; letter-spac
     </div>
   </div>
 
-  <p class="note">The rules behind each step live in the repo: CLAUDE.md (workflow), REVIEW.md (what reviewers check, severity, the panel), .specify/memory/constitution.md, docs/worktrees.md, docs/design.md, docs/testing.md.</p>
+  <p class="note">The rules behind each step live in the repo: CLAUDE.md (workflow), REVIEW.md (what reviewers check, severity, the panel), docs/constitution.md, docs/worktrees.md, docs/design.md, docs/testing.md.</p>
 </div>
 </body>
 </html>

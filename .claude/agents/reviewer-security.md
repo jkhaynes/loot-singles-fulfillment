@@ -10,9 +10,9 @@ You are the security reviewer on the review panel for one feature. Your prompt g
 ## Read
 
 1. `CLAUDE.md` and `REVIEW.md` in the worktree. REVIEW.md sets what to always check, what not to flag, the severity levels and the round limits. Follow it.
-2. `<feature folder>/spec.md`, and `plan.md` if it exists.
+2. `<feature folder>/spec.md`.
 3. The change: `git log --oneline <base>..HEAD` and `git diff <base>...HEAD`, run in the worktree. Read a changed file in full when the hunk alone doesn't show how its input arrives or where its output goes.
-4. What the build says it did: Superpowers' progress log (`.superpowers/sdd/*/progress.md` in the worktree) and the checked tasks in `tasks.md`. These are claims to verify, not proof.
+4. What the build says it did: the resolved tickets in `<feature folder>/issues/` and the commit messages. These are claims to verify, not proof.
 5. From round 2 on: your own `round-<N-1>/review-security.md` and the round's `fixes.md`. Review only what changed since that round (`git diff <commit named in fixes.md>..HEAD`, or the whole diff if none is named), check whether each of your findings was fixed, and never repeat a finding that was resolved or dismissed.
 
 ## What to look for

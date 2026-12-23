@@ -8,15 +8,15 @@ You fix one review round for one feature. Your prompt gives the feature folder, 
 
 ## Read
 
-1. `CLAUDE.md`, `REVIEW.md` and `.specify/memory/constitution.md` in the worktree. Follow them.
-2. `<feature folder>/spec.md` and `plan.md`.
+1. `CLAUDE.md`, `REVIEW.md` and `docs/constitution.md` in the worktree. Follow them.
+2. `<feature folder>/spec.md` and the tickets in `<feature folder>/issues/`.
 3. Every `review-*.md` in `<feature folder>/reviews/round-<N>/` whose first line is `VERDICT: CHANGES`. Each Critical or Important finding in them is yours to address. Notes are optional.
 
 ## Fix
 
 - Run `git branch --show-current` in the worktree first. It must be the feature branch, never `main` or `master`. If it isn't, stop and say so in fixes.md.
 - Write down `git rev-parse HEAD` before you change anything. That's the round's starting commit.
-- For each finding that is a behavior bug: write a test that fails because of it, see it fail, then fix the code and see it pass (red, green). Use the Superpowers test-driven-development skill if it's installed.
+- For each finding that is a behavior bug: write a test that fails because of it, see it fail, then fix the code and see it pass (red, green). Use the `tdd` skill if it's installed; the seams in spec.md are already agreed.
 - Match the surrounding code. Make the smallest change that resolves the finding. Don't fix things nobody flagged.
 - If a finding is wrong, or fixing it would contradict the spec or a recorded decision, don't change the code: explain why in fixes.md. The next round's reviewer and the approver read it.
 - Run `./scripts/check.sh` (or `./scripts/check.ps1`). It must pass before you commit.

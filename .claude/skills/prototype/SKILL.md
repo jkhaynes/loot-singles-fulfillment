@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Build the clickable prototype for a feature with new or changed UI, have the UX reviewer try it, then get the owner's approval in Lavish and record it in specs/NNN-*/mockup.md. Feature design step 1, before /speckit-specify. Use when the user types /prototype, asks for a mockup or prototype of a feature, or a prototype must be refreshed after the design system changed.
+description: Build the clickable prototype for a feature with new or changed UI, have the UX reviewer try it, then get the owner's approval in Lavish and record it in specs/NNN-*/mockup.md. Planning step 2, after /grill-with-docs and before /to-spec. Use when the user types /prototype, asks for a mockup or prototype of a feature, or a prototype must be refreshed after the design system changed.
 ---
 
 # Prototype
@@ -9,9 +9,9 @@ You build one throwaway, clickable HTML prototype of the feature, styled only wi
 
 ## Before you start
 
-1. **Worktree.** You must be in the feature's worktree (`.worktrees/NNN-name`, CLAUDE.md design step 0), not on `main` or `master`. The feature folder is `specs/<branch>/`; create it if it doesn't exist.
+1. **Worktree.** You must be in the feature's worktree (`.worktrees/NNN-name`, CLAUDE.md planning step 0), not on `main` or `master`. The feature folder is `specs/<branch>/`; create it if it doesn't exist.
 2. **Design system.** Read `design/design-system.md`. If it doesn't exist or has no `Approved:` date, stop and run `/design-system` first: a prototype with no system invents a look.
-3. **What the feature is.** Read the feature's requirements in the approved PRD (CLAUDE.md, Where things live) and anything the owner has said. Ask, one question per message, until you can list the screens, the path through them, who uses it (signed out, new with no data, returning, each role) and what can go wrong. Play the list back and get a yes before building.
+3. **What the feature is.** Read the feature's requirements in the approved PRD (CLAUDE.md, Where things live) and use what `/grill-with-docs` settled in this session; don't ask it again. For anything still open, ask, one question per message, until you can list the screens, the path through them, who uses it (signed out, new with no data, returning, each role) and what can go wrong. Play the list back and get a yes before building.
 
 ## Build
 
@@ -47,7 +47,7 @@ Spawn the `reviewer-ux` agent in prototype mode: give it the feature folder, the
    ## What was approved
    <the flow in a few lines, and decisions the owner made during review>
    ```
-4. Commit the feature folder with `docs(NNN): approved prototype`. Then the next step is `/speckit-specify`: pass it `mockup.md`, and say every screen and state listed there needs an acceptance scenario.
+4. Commit the feature folder with `docs(NNN): approved prototype`. Then the next step is `/to-spec`, which the owner types. It reads `mockup.md`: every screen and state listed there needs an acceptance criterion in some ticket.
 
 ## Refreshing after a design system change
 
