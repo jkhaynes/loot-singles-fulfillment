@@ -1,18 +1,11 @@
 ## Summary
+<!-- What changed and why, in two or three lines. -->
 
-What changed?
-
-## Related Requirement / Specification
-
-Link the PRD section, Spec Kit spec, and/or GitHub issue.
+## Spec
+<!-- Link specs/NNN-feature-name/ (and the PRD section if useful), or write "small change". -->
 
 ## Testing
-
-What automated/manual testing was performed?
-
-## Specification Verification
-
-Does the implementation match the approved specification?
+<!-- Commands run and the key output, e.g. `./scripts/check.sh`: all steps passed. Include Playwright for picking flows. -->
 
 ## Product-Specific Safety Checks
 
@@ -20,25 +13,16 @@ Does the implementation match the approved specification?
 - [ ] Ambiguous images fail safely (no guessed image)
 - [ ] Quantity behavior verified
 - [ ] Concurrency reviewed if relevant
-- [ ] PIN/credential handling reviewed if relevant
+- [ ] PIN/credential handling reviewed if relevant, and no secrets or plaintext PINs committed
 - [ ] PII impact reviewed if relevant
-
-## Azure / Cost Impact
-
-- [ ] No infrastructure impact
-- [ ] Existing architecture only
-- [ ] Infrastructure change described below
-
-## Checklist
-
-- [ ] Implementation traces to an approved requirement
-- [ ] Tests added or updated
-- [ ] Test suite passes
-- [ ] Specification compliance verified
-- [ ] `/branch-review` completed with zero remaining Required findings
-- [ ] Relevant Playwright validation completed
-- [ ] No secrets committed
-- [ ] No plaintext PINs stored
-- [ ] No guessed card images introduced
+- [ ] TCGplayer API Agreement followed if relevant
 - [ ] No unapproved scope expansion
-- [ ] Documentation updated if needed
+
+## Risk
+<!-- Low, Medium or High, plus one line on why. Merging deploys to stage: name any migration, new setting, or Azure or cost impact. -->
+
+## How to revert
+<!-- e.g. Revert this PR; no data migration. -->
+
+## Review findings not fixed
+<!-- Each review panel finding (specs/NNN-*/reviews/, decision.md) or other reviewer finding left as is, with the reason. "None" if all were fixed. -->

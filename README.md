@@ -169,6 +169,22 @@ Verify frontend formatting without changing files:
 npm --prefix frontend run format:check
 ```
 
+Run every check the way CI does (format, lint, tests, build; Docker must be running):
+
+```powershell
+./scripts/check.ps1
+```
+
+### Working with Claude Code
+
+The workflow's hooks and dashboard need Python 3 on PATH as `python3`, and the merge gate needs the
+GitHub CLI (`gh`), signed in. Without `python3`, the gate blocks every merge and push. In Claude
+Code cloud sessions `gh pr checks` isn't available, so the gate blocks `gh pr merge` there: merge from
+GitHub or from a local session. The Superpowers
+plugin is enabled in `.claude/settings.json`; if its skills don't show up, run
+`/plugin install superpowers@claude-plugins-official` inside Claude Code. Reviewing prototypes uses
+Node's `npx`.
+
 ## Deployment
 
 The app runs on Azure Container Apps in two environments:
@@ -245,5 +261,10 @@ This project has a number of open questions documented in the PRD (see [`docs/pr
 ## Documentation
 
 - [Product Requirements Document](docs/prd/Loot_Singles_Fulfillment_PRD_v0.7.md)
-- [AI-Assisted Development Workflow](docs/development/ai-assisted-development-workflow.md)
+- [Project state](docs/state.md): current status and next steps
+- [Architecture](docs/architecture.md) and [architecture decisions](docs/adr/README.md)
+- [Testing](docs/testing.md)
+- [AI-Assisted Development Workflow](docs/development/ai-assisted-development-workflow.md): roles, gates and where each step is described
+- [Worktrees](docs/worktrees.md) and [design system and prototypes](docs/design.md)
+- [`REVIEW.md`](REVIEW.md): what reviewers check
 - [`CLAUDE.md`](CLAUDE.md) — project rules for AI-assisted development

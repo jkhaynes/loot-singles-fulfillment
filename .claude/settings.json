@@ -3,6 +3,51 @@
     "baseRef": "head"
   },
   "enabledPlugins": {
-    "frontend-design@claude-plugins-official": true
+    "frontend-design@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": true
+  },
+  "env": {
+    "LAVISH_AXI_TELEMETRY": "0"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git worktree:*)",
+      "Bash(rm *.tmp.*)",
+      "Bash(rm -f *.tmp.*)",
+      "Bash(npx -y lavish-axi@0.1.94 *)"
+    ],
+    "deny": [
+      "Bash(npx -y lavish-axi@0.1.94 share *)",
+      "Bash(*lavish-axi* share*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/merge-gate.sh\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-file.py\"",
+            "timeout": 150
+          }
+        ]
+      }
+    ]
   }
 }

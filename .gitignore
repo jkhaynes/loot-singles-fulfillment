@@ -109,3 +109,13 @@ azure-credentials.json
 ## ---------------------------------------------------------------------------
 *.log
 logs/
+
+## ---------------------------------------------------------------------------
+## AI workflow (docs/worktrees.md, CLAUDE.md "Temporary files")
+## ---------------------------------------------------------------------------
+CLAUDE.local.md
+.worktrees/
+.claude/worktrees/
+.superpowers/
+*.tmp.*
+__pycache__/

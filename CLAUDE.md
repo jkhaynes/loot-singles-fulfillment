@@ -29,41 +29,86 @@ Do not add product functionality because it seems useful, standard, or convenien
 
 Open questions in the PRD (Sections 41–42) are open. Do not silently convert them into implementation assumptions.
 
+## Commands
+
+```bash
+# Check: ./scripts/check.sh   (or ./scripts/check.ps1)   format, lint, test, build; run it before calling work done. Needs Docker.
+# Run:   ./scripts/start-dev.ps1        # API 7166/5098, web 5173, your configured dev database
+# E2E:   npm --prefix frontend run test:e2e    # its own servers and a disposable SQL Server
+# Format: dotnet csharpier format backend ; npm --prefix frontend run format
+# Board: python3 scripts/dashboard.py --open   # live, read-only view of every feature
+```
+
+More, including single-suite commands: `docs/testing.md`.
+
+## Temporary Files
+
+- Name throwaway files in the repo `<name>.tmp.<ext>` (gitignored by `*.tmp.*`).
+- Temp folders, downloads and logs go in the session scratchpad, not the repo.
+- Delete files with a plain `rm` on the exact file. Never `rm -rf`.
+- Leave `.superpowers/sdd/tasks/` in place.
+
+## Where Things Live
+
+| Need | Read |
+|------|------|
+| What we're building and why (the approved PRD) | `docs/prd/Loot_Singles_Fulfillment_PRD_v0.7.md` |
+| Current status and next step | `docs/state.md` |
+| How the system fits together | `docs/architecture.md` |
+| Why a past decision was made | `docs/adr/` (technical), `docs/decisions/` (Product Owner) |
+| How to test, and run the app for review | `docs/testing.md` |
+| The app's look | `docs/decisions/visual-design-language.md`; `design/` once `/design-system` has run |
+| Prototypes and reviewing in Lavish | `docs/design.md` |
+| Non-negotiable engineering rules | `.specify/memory/constitution.md` |
+| What reviewers check, severity, loop limits | `REVIEW.md` |
+| Roles and project-specific validation gates | `docs/development/ai-assisted-development-workflow.md` |
+| Feature specs, plans, tasks | `specs/NNN-feature-name/` |
+| Working in and watching worktrees | `docs/worktrees.md` |
+| The whole AI workflow as one diagram | `docs/ai-workflow.html` (open in a browser) |
+
+Read these when the task needs them, not up front.
+
 ## Workflow
 
 This project uses **Spec Kit for design** and **Superpowers for implementation**. Strict Test-Driven Development (Red → Green → Refactor) applies to all new or modified application behavior on every track (constitution Principle IV).
 
 **1. Pick the track by size of change**
 
-- **Feature** (new behavior, touches several files, worth remembering why): the full track below.
+- **Feature** (new behavior, touches several files, worth remembering why): the full Spec Kit track below.
 - **Small change** (bug fix, tweak, refactor with no new user-visible behavior): skip Spec Kit. Use Superpowers directly: systematic-debugging for bugs, test-driven-development for everything else. Anything that adds user-visible behavior is a feature and needs a spec.
 - **Spike / experiment**: Superpowers brainstorming, throwaway branch, no spec. If it survives, promote it to a feature.
 
 **2. Feature track: design (Spec Kit owns this)**
 
-1. `/speckit-specify`: what and why, no tech choices
-2. `/speckit-clarify`: resolve ambiguity before planning
-3. `/speckit-plan`: technical approach
-4. Human architecture and changeability review of the plan (constitution, "Architecture and Changeability Review")
-5. `/speckit-tasks`: ordered task list, tests before the code they cover
-6. `/speckit-analyze`: consistency check across spec, plan and tasks
+0. Worktree first: from the main checkout on `main`, `git worktree add .worktrees/NNN-feature-name -b NNN-feature-name main` (NNN = next number unused in `specs/` and in `git worktree list`; use `git worktree add`, not Claude's own worktree tool, so names match). Then start a new Claude session with that folder as its working directory (in the Claude desktop app, start it yourself; elsewhere, tell the owner to run `claude` there) and continue the feature in that session. Every later step runs in that folder. Guide: `docs/worktrees.md`.
+1. `/prototype`: any feature with new or changed UI gets a clickable prototype (`specs/NNN-*/mockup/prototype.html`) styled only with the design system in `design/`, tried by `reviewer-ux`, then reviewed by the owner in Lavish. Planning waits for the owner's explicit approval, recorded in `specs/NNN-*/mockup.md` (`Approved: YYYY-MM-DD`, `Design system: vN`, the screens and states approved). No `design/` yet? `/design-system` first. Guide: `docs/design.md`.
+2. `/speckit-specify`: what and why, no tech choices. Give it the worktree's `specs/NNN-feature-name` as the feature directory, and `mockup.md` if there is one: every screen and state it lists gets an acceptance scenario.
+3. `/speckit-clarify`: resolve ambiguity before planning
+4. `/speckit-plan`: technical approach
+5. Human architecture and changeability review of the plan (constitution, "Architecture and Changeability Review")
+6. `/speckit-tasks`: ordered task list, tests before the code they cover
+7. `/speckit-analyze`: consistency check across spec, plan and tasks, then the owner approves `tasks.md`
 
 During these steps Spec Kit is the source of truth. Do not run Superpowers brainstorming or writing-plans on top of a Spec Kit feature; that creates a second, competing plan. `tasks.md` is the plan Superpowers carries out.
 
 **3. Feature track: implementation (Superpowers owns this)**
 
-Do NOT use `/speckit-implement`, `/branch-review`, `/review-remediation` or `/speckit-converge`. Instead, for `specs/NNN-*/tasks.md`:
+Do NOT use `/speckit-implement` or `/speckit-converge`. Instead, for `specs/NNN-*/tasks.md`:
 
-1. Work on the feature branch in the main checkout, so the owner can follow along in their own editor. Do not use git worktrees (skip using-git-worktrees).
-2. subagent-driven-development: one fresh subagent per task from `tasks.md`, test-first (red, green, refactor), then a spec-compliance review and a code-quality review. Check each task off in `tasks.md` as it lands.
-3. requesting-code-review: before merge. Fix Critical and Important findings test-first (the regression test that shows the defect comes before the fix). A review round with no Critical or Important findings is the stopping point; further rounds have diminishing returns.
-4. finishing-a-development-branch (or `/ship`): merge or PR. A merge to `main` deploys to stage.
+1. using-git-worktrees: confirms you're in the feature's worktree from design step 0, installs dependencies and checks the baseline is green.
+2. subagent-driven-development: one fresh subagent per task from `tasks.md`, test-first (red, green, refactor), then a spec-compliance review and a code-quality review. When a task passes its review, check it off in `tasks.md` (`- [x]`) in that task's commit; Superpowers doesn't, and the dashboard and the approver count those boxes.
+3. requesting-code-review, then `/review-panel`: every `.claude/agents/reviewer-*.md` in parallel, fixes for at most 3 rounds, then the approver writes `decision.md` (`REVIEW.md`, Review panel). On ESCALATE, stop and ask the owner. Findings left unfixed go in the PR's "Review findings not fixed".
+4. Open a PR, wait for `gh pr checks --watch` to be green, then merge. **A merge to `main` deploys to stage.** The merge-gate hook (`.claude/hooks/merge-gate.py`) blocks merging on red, pushing to `main`, and local merges of a branch whose PR checks aren't green.
 
 If implementation or review shows the spec or plan is wrong, **stop and surface it**: a flawed plan returns to `/speckit-plan`, and an unresolved or contradictory requirement returns to `/speckit-clarify`. Update `spec.md` or `plan.md` first, then continue. Never silently redesign the feature or normalize the spec to match the code.
 
-## Spec Kit Git Auto-Commit Confirmation
+**4. Before ending a session**
 
-The installed Spec Kit `git` extension checkpoints work by committing after `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, and `/speckit-tasks`. These hooks are configured `optional: true` specifically so they are confirmed rather than run silently or skipped. When one of these hook blocks appears (`**Optional Hook**: git ... Prompt: <question>`), do not silently skip it and do not auto-run it: show a brief summary of what changed (files touched, one-line description) and ask the stated prompt question directly. Only run the commit (`speckit-git-commit`) after the user gives explicit confirmation.
+- Update `docs/state.md` (what changed, what's next, any blockers).
+- Made a real architectural decision (library, data store, pattern, trade-off)? Add an ADR in `docs/adr/`.
+- Changed how components connect? Update `docs/architecture.md`.
+- Changed the workflow itself (this Workflow section, the review panel, the design or prototype skills, hooks, `scripts/check`, the dashboard, `pr-quality-gate.yml`)? Update `docs/ai-workflow.html` to match.
+- Did a bug reach `main`? Log it under Escaped bugs in `docs/state.md` and close the loop.
 
 ## Important Boundary
 
@@ -112,7 +157,15 @@ A feature is not complete merely because code runs, or because production code e
 - Card image ambiguity fails safely (no image, not a guess)
 - Parser changes are validated against representative fixtures
 - Playwright validation is performed for critical user flows
+- The build matches the approved prototype for new or changed UI
 - New or materially changed application behavior has been evaluated for whether it warrants production logging (per the constitution's Observability standard); important events and failures are logged via `ILogger<T>` with safe, non-PII structured fields where warranted — logging is not added reflexively for behavior that doesn't need it
 - Documentation is updated where required
 - Every task in the feature's `tasks.md` is checked off, and each passed subagent-driven-development's spec-compliance and code-quality reviews
-- requesting-code-review has been run on the branch with no remaining Critical or Important findings
+- requesting-code-review and `/review-panel` have been run on the branch, `decision.md` says `APPROVE` (or the owner settled the ESCALATE), and every Critical or Important finding is fixed or answered in the PR
+- `docs/state.md` is updated
+
+## Learned Rules
+
+<!-- Short rules from owner corrections, dated. -->
+
+- Stop only the processes you started, by PID. Never kill by image name (`taskkill /IM node.exe`, `chrome.exe`, `pkill node`): it ends the owner's browser and other sessions' servers. Run at most one dev server per worktree; agents that need the app at the same time serve their own copy of the build. (From the project template, 2026-10-20.)

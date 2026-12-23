@@ -1,0 +1,33 @@
+# Project State
+
+<!-- Session-to-session memory. Claude updates this at the end of each working session. Keep it short: replace old content instead of appending forever. The exception is Escaped bugs, a running log. -->
+
+**Last updated:** 2026-12-23
+
+## Current Focus
+
+No feature in progress. The last one merged was `specs/021-local-mock-orders`.
+
+## Recently Done
+
+- Adopted the project template's AI workflow: worktrees, prototypes, review panel, merge gate, dashboard (constitution 5.0.0).
+- 021: local mock orders and order deletion
+- 020: TCGplayer API import
+- 019: automated deployment to stage and production
+
+## Next Up
+
+1. Run `/design-system` before the first feature with new or changed UI (`docs/design.md`).
+2. The next feature is number 022, in its own worktree (`docs/worktrees.md`).
+
+## Blockers / Open Questions
+
+- Manual tasks still unchecked: 021 T034 (the stage setting `OrderDeletion__AllowTouchedOrders`, and its checks on stage and production) and the `[MANUAL]` items in `specs/019-automated-deployment/tasks.md`. Some may be done but not ticked.
+- Open product questions are in the PRD, Sections 41–42.
+
+## Escaped bugs
+<!-- Bugs that reached main. Each gets a regression test (red first) and, if a reviewer should have caught it, a line in REVIEW.md's Learned review rules. -->
+
+## Notes for Next Session
+
+- Specs 001–021 were built under earlier workflows, so they have no `reviews/`, `decision.md` or `mockup.md`, and some tasks mention `/branch-review` or `/speckit-converge`. Leave them as history.

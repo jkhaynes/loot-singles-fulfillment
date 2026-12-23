@@ -3,6 +3,9 @@
 .vs/
 .vscode/
 .idea/
+.worktrees/
+.claude/worktrees/
+.superpowers/
 **/bin/
 **/obj/
 **/node_modules/

@@ -1,0 +1,5 @@
+{
+  ".cs": "dotnet csharpier format {file}",
+  ".ts": "node frontend/node_modules/prettier/bin/prettier.cjs --write {file}",
+  ".tsx": "node frontend/node_modules/prettier/bin/prettier.cjs --write {file}"
+}

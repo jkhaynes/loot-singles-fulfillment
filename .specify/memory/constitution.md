@@ -1,48 +1,39 @@
 <!--
 Sync Impact Report
-Version change: 3.5.1 → 4.0.0
-MAJOR — the development-process governance is redefined. Spec Kit is no longer the sole AI-assisted
-methodology: it owns design (specification through analysis), and Superpowers owns implementation.
-`/speckit-implement`, the Branch Review gate (`/branch-review`, `/review-remediation`) and
-convergence verification (`/speckit-converge`) leave the workflow, replaced by Superpowers'
-subagent-driven-development (per-task spec-compliance and code-quality review),
-requesting-code-review and finishing-a-development-branch. A small-change track lets bug fixes,
-tweaks and refactors with no new user-visible behavior skip the spec. No engineering rule
-changed: TDD (IV) still applies to every track, and the stop-and-return rule for
-contradictory requirements or flawed plans is unchanged.
+Version change: 4.0.0 → 5.0.0
+MAJOR — the development process is redefined to follow the owner's project template
+(jkhaynes/project-template). Spec Kit still owns design and Superpowers still owns
+implementation. What changes: features are built in their own git worktree instead of the main
+checkout (reversing 4.0.0), UI features need an owner-approved prototype before specification, a
+review panel with a written decision follows code review, and merging no longer waits for a
+separate human code review when the approver says APPROVE and CI is green.
 
 Modified principles:
-  IV. Test-Driven Development — closing paragraph: Superpowers' test-driven-development is now the
-    way this policy is carried out, and the constitution governs where they differ. The TDD rules
-    themselves are unchanged.
+  II. No Invented Requirements — PRD pointer corrected from v0.6 to the current v0.7.
+  III. Small, Reviewable Changes — one worktree and branch per feature; "reviewed pull request"
+    now means the review panel's decision, with the owner deciding on ESCALATE.
 
 Modified sections:
-  Spec Kit Ownership — renamed "Spec Kit and Superpowers Ownership"; Spec Kit owns design,
-    Superpowers owns implementation; review findings now return to plan/clarify or are fixed
-    test-first on the branch.
-  Development Workflow — lifecycle rewritten; small-change and spike tracks added; feature
-    branches in the main checkout, no worktrees.
+  Spec Kit and Superpowers Ownership — worktree, review panel.
+  Development Workflow — lifecycle rewritten; prototype, review panel, scripts/check, ADRs and
+    docs/state.md added.
 
-Added sections:
-  None.
+Added sections: None. Removed sections: None.
 
-Removed sections:
-  None (the Branch Review gate and convergence loop text inside Development Workflow were removed).
+Unchanged: every engineering, security and privacy rule, TDD (IV), the human architecture and
+changeability review of the plan, human approval of tasks.md, and stop-and-return for flawed
+plans or contradictory requirements.
 
-Rationale:
-The Developer adopted the workflow already used on the sibling project Back Room (2026-10-09):
-Spec Kit for design, Superpowers for implementation. Superpowers' subagent-driven-development
-reviews every task against the spec and for code quality as it lands, which covers what the
-branch-review and converge gates checked, without a second review loop.
+Rationale: the owner asked for this project to use the same AI workflow as the template
+(2026-12-23). The template's docs/worktrees.md covers following along in an editor, which was
+the reason 4.0.0 gave for avoiding worktrees.
 
-Templates: `.specify/templates/*` reference `/speckit-implement` only as Spec Kit's own
-command text; they need no change. CLAUDE.md and
-docs/development/ai-assisted-development-workflow.md were updated in the same change.
+Templates: `.specify/templates/*` need no change. CLAUDE.md, REVIEW.md, AGENTS.md, docs/ and
+.claude/ were updated in the same change.
 
-The previous amendment (3.5.0 → 3.5.1, 2026-09-22) pointed Principle II at PRD v0.6; its
-rationale is in this file's git history.
+Earlier amendments and their rationale are in this file's git history.
 
-Follow-up TODOs: None.
+Follow-up TODOs: run /design-system before the next feature with new or changed UI.
 -->
 
 # Loot Singles Fulfillment Constitution
@@ -63,7 +54,7 @@ When artifacts at different levels conflict, work MUST stop for clarification ra
 
 ### II. No Invented Requirements
 
-Product functionality MUST NOT be added because it seems useful, standard, or convenient. Every requirement MUST trace to a confirmed Product Owner decision, the approved PRD (`docs/prd/Loot_Singles_Fulfillment_PRD_v0.6.md`), or an approved Spec Kit feature specification.
+Product functionality MUST NOT be added because it seems useful, standard, or convenient. Every requirement MUST trace to a confirmed Product Owner decision, the approved PRD (`docs/prd/Loot_Singles_Fulfillment_PRD_v0.7.md`), or an approved Spec Kit feature specification.
 
 Open questions documented in the PRD remain open; they MUST NOT be silently converted into implementation assumptions.
 
@@ -73,7 +64,7 @@ Engineering abstractions, extensibility mechanisms, validation behavior, or infr
 
 No product feature work is committed directly to `main`.
 
-Each feature is developed on its own branch or worktree, scoped to one approved task breakdown, and merged only through a reviewed pull request after CI passes.
+Each feature is developed in its own git worktree, `.worktrees/NNN-feature-name` on branch `NNN-feature-name` (see `docs/worktrees.md`), scoped to one approved task breakdown, and merged only through a pull request after CI passes and the review panel's `decision.md` says `APPROVE`, or the Developer has settled what it escalated.
 
 Changes SHOULD be kept small enough that their behavior, architectural impact, and test evidence can be meaningfully reviewed.
 
@@ -313,10 +304,10 @@ Spec Kit owns feature **design**:
 - Task breakdown
 - Artifact analysis
 
-Superpowers owns feature **implementation**: carrying out the approved `tasks.md` test-first on the
-feature branch, per-task spec-compliance and code-quality review, code review before merge, and
-finishing the branch. `/speckit-implement`, `/branch-review`, `/review-remediation` and
-`/speckit-converge` are not used.
+Superpowers owns feature **implementation**: carrying out the approved `tasks.md` test-first in the
+feature's worktree, per-task spec-compliance and code-quality review, and code review. The review
+panel (`/review-panel`, defined in `REVIEW.md`) then checks the whole branch before the pull request.
+`/speckit-implement` and `/speckit-converge` are not used.
 
 Superpowers' own planning (brainstorming, writing-plans) MUST NOT be layered on top of a Spec Kit
 feature. The approved `tasks.md` is the plan; a second plan would compete with it.
@@ -378,6 +369,8 @@ Principle IV (TDD) applies to every track.
 The feature lifecycle is:
 
 Requirement  
+→ feature worktree and branch (`docs/worktrees.md`)  
+→ clickable prototype approved by the owner, for new or changed UI (`docs/design.md`)  
 → Spec Kit specification  
 → clarification  
 → technical plan  
@@ -386,22 +379,29 @@ Requirement
 → task breakdown  
 → analyze  
 → human approval  
-→ feature branch in the main checkout (no git worktrees)  
 → Superpowers subagent-driven-development: one subagent per task, strict Red → Green → Refactor
   TDD per Principle IV, then spec-compliance and code-quality review of each task  
-→ automated build/tests  
 → code review (requesting-code-review)  
-→ finishing the branch: pull request  
+→ review panel (`/review-panel`): parallel reviewers, at most 3 rounds, then the approver's decision  
+→ pull request  
 → CI  
-→ human review  
-→ merge
+→ merge, which deploys to stage
 
-Code review evaluates the actual implementation against the approved specification, plan and
-this constitution; it is distinct from the human architecture and changeability review, which
-evaluates the proposed design before implementation exists. Critical and Important findings are
-fixed before merge, test-first. A review round with no Critical or Important findings is the
-stopping point: further rounds have diminishing returns, and remediation can introduce defects of
-its own.
+Code review and the review panel evaluate the actual implementation against the approved
+specification, plan and this constitution; they are distinct from the human architecture and
+changeability review, which evaluates the proposed design before implementation exists. Critical and
+Important findings are fixed test-first or answered in the pull request. The approver MUST escalate
+risky changes to the Developer, as listed in `.claude/agents/approver.md`, and an escalated change
+MUST NOT merge until they decide.
+
+Every change, on every track, MUST pass `scripts/check` and CI before it merges.
+
+Architectural decisions (libraries, data stores, patterns, notable trade-offs) are recorded as ADRs
+in `docs/adr/`. `docs/architecture.md` reflects the current system, and `docs/state.md` is updated at
+the end of each working session.
+
+Commit messages follow Conventional Commits, with the feature number as the scope for feature work,
+for example `fix(021): ...`.
 
 The Spec Kit task breakdown (`tasks.md`) is the tracker for in-progress feature work; tasks are
 checked off as they land. No GitHub issue is required per feature.
@@ -417,7 +417,7 @@ Before task generation is approved, the technical plan SHOULD be reviewed specif
 - Appropriate extensibility
 - Unnecessary abstraction
 
-See `docs/development/ai-assisted-development-workflow.md` for the full workflow and project-specific validation gates.
+See `CLAUDE.md` for the workflow step by step, and `docs/development/ai-assisted-development-workflow.md` for roles and project-specific validation gates.
 
 ## Governance
 
@@ -444,4 +444,4 @@ Safety-related principles, including Sections V, VI, and VII, MUST NOT be weaken
 
 Changes to maintainability or simplicity principles MUST preserve the balance between reasonable extensibility and avoiding speculative over-engineering.
 
- **Version**: 4.0.0 | **Ratified**: 2026-08-19 | **Last Amended**: 2026-10-09
+ **Version**: 5.0.0 | **Ratified**: 2026-08-19 | **Last Amended**: 2026-12-23
