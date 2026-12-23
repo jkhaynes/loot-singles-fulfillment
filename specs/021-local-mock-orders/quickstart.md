@@ -43,11 +43,9 @@ Each row names a behavior the tests must show, and the requirement it covers:
 
 Development defaults `OrderDeletion:AllowTouchedOrders` to `true` in `Program.cs` as the lowest-precedence source, so an environment variable or user secret overrides it. Set `$env:OrderDeletion__AllowTouchedOrders = 'false'`, restart, and claim one order then release it. Its ⋯ menu says it can't be deleted, and **Delete orders…** reports it as kept.
 
-## D. Stage setup (a person)
+## D. Deployed configuration
 
-In the Azure portal, open the stage Container App, then **Application → Containers → Edit and deploy → Environment variables**. Add `OrderDeletion__AllowTouchedOrders` with the value `true`, then **Save → Create**.
-
-Do **not** add it to production. Without it, production allows deleting only orders nobody has claimed.
+Do **not** set `OrderDeletion__AllowTouchedOrders` on production. Without it, production allows deleting only orders nobody has claimed. (This section covered stage, retired 2026-12-23.)
 
 ## E. Production check after deploy (a person)
 

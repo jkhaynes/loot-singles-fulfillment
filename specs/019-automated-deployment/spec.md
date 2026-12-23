@@ -70,6 +70,25 @@
   - **Stage and production can no longer be torn down independently** at the resource-group level,
     because they share infrastructure. Part E of the runbook changes accordingly.
 
+### Session 2026-12-23: stage retired
+
+- Q: Should the project keep two environments? → A: **No. Stage is retired and production is the
+  only environment**, still on Azure Container Apps and Azure SQL (Product Owner decision).
+- Q: What triggers a production release now? → A: **Every merge to the main branch, automatically**,
+  once the automated checks pass. No named commit, no approval (Product Owner decision). This
+  reverses the 2026-09-22 decision that merging never changes production.
+
+  What is given up, deliberately: nothing exercises a change against real infrastructure before the
+  shop uses it. What remains is the quality gate against the merged commit (FR-010), the
+  post-deployment checks (FR-018, FR-024), automatic restoration of the previous version (FR-017),
+  and additive-only schema changes (FR-016), which matter more now than before.
+
+The requirements below are amended to match. The two earlier sessions above, and `plan.md`,
+`research.md`, `data-model.md` and `tasks.md`, are kept as the record of the original two-environment
+design; where they differ from this session, this session wins.
+Where features 020 and 021 set a rule for stage, that part no longer applies to anything; their
+production and local rules are unchanged.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Pick Orders at the Shop (Priority: P1)
@@ -98,56 +117,30 @@ no automation in place.
 
 ---
 
-### User Story 2 - A Merge Reaches Stage by Itself (Priority: P2)
+### User Story 2 - A Merge Reaches Production by Itself (Priority: P2)
 
-When a pull request merges, that change appears on stage without anyone
-typing a command, so it can be exercised against real infrastructure before it reaches the shop.
+When a pull request merges, that change appears in production without anyone typing a command.
+(Amended 2026-12-23; replaces the original Stories 2 and 3.)
 
 **Why this priority**: The automation is what makes releasing safe and repeatable, but the shop can
-be served by a hand-deployed application first. This story removes the manual step and the mistakes
-that come with it.
+be served by a hand-deployed application first.
 
 **Independent Test**: Merge a pull request that makes a visible change, then confirm the change is
-live on stage without anyone taking an action after the merge.
+live in production without anyone taking an action after the merge.
 
 **Acceptance Scenarios**:
 
 1. **Given** a pull request is merged, **When** no further human action is taken, **Then** that
-   commit is running on stage.
+   commit is running in production.
 2. **Given** a merge introduces a change that breaks the automated quality checks, **When** the
-   deployment runs, **Then** stage is not updated and the failure is reported.
-3. **Given** a deployment updates stage and the deployed application then fails its
+   deployment runs, **Then** production is not updated and the failure is reported.
+3. **Given** a deployment updates production and the deployed application then fails its
    post-deployment checks, **When** the failure is detected, **Then** the previously working version
    is restored without anyone intervening.
-4. **Given** two merges land close together, **When** both deployments run, **Then** stage ends up
-   running the newer of the two, and never an older version.
-
----
-
-### User Story 3 - A Production Release Is Deliberate and Approved (Priority: P2)
-
-Someone starts a production release, names the exact version to release, and a reviewer approves it
-before anything in production changes. What the reviewer approved is what ships.
-
-**Why this priority**: Production serves real fulfillment work and holds customer data. An accidental
-or ambiguous release is the failure this story exists to prevent. It ranks with Story 2 because both
-become necessary the moment automation exists at all.
-
-**Independent Test**: Start a production release naming a specific version, confirm nothing changes
-while it waits, approve it, and confirm production ends up running exactly that version.
-
-**Acceptance Scenarios**:
-
-1. **Given** no release has been started, **When** a pull request merges to the main branch, **Then**
-   production is unchanged.
-2. **Given** a production release has been started but not yet approved, **When** a reviewer looks at
-   the pending request, **Then** they can see which version is being released before deciding.
-3. **Given** a production release is waiting for approval, **When** a different change is merged and
-   reaches stage, **Then** the waiting release still deploys the version it named.
-4. **Given** a production release is waiting for approval, **When** approval is declined or never
-   given, **Then** production is never modified.
-5. **Given** a production release is approved, **When** it completes, **Then** production runs the
-   artifact already built for that version, with nothing rebuilt in between.
+4. **Given** two merges land close together, **When** both deployments run, **Then** production ends
+   up running the newer of the two, and never an older version.
+5. **Given** a branch other than main, **When** someone starts the deployment by hand from it,
+   **Then** production is unchanged.
 
 ---
 
@@ -175,7 +168,7 @@ and confirm the session survived. Repeat across a release.
 ### User Story 5 - Investigate Something the Shop Reported (Priority: P3)
 
 The shop reports that something went wrong earlier. Whoever looks into it can read what the
-application recorded at that time, in either environment.
+application recorded at that time.
 
 **Why this priority**: This feature deliberately ships without automated alerting, which makes a
 report from the shop the way problems surface. That is only workable if the evidence outlives the
@@ -204,8 +197,6 @@ live view, then find the corresponding record.
   deployment's rollback replaces a newer successful one (FR-009).
 - **A schema change fails partway.** The environment must not be left serving a version whose schema
   expectations are unmet.
-- **A release is approved days after it was started.** It must still deploy the version it named, not
-  whatever has become current since.
 - **A picker's device sleeps mid-pick and wakes after the application has gone idle.** The claim and
   any recorded outcomes must survive.
 - **The address is opened over an insecure connection.** It must be upgraded or refused, never served
@@ -213,9 +204,6 @@ live view, then find the corresponding record.
 - **A release goes out while a picker is mid-order.** The claim and every already-recorded outcome
   must survive; the picker may see one failed request and must be able to continue by retrying
   (FR-030).
-- **Someone treats stage as disposable because it is "only stage".** Stage may hold real customer
-  data, so every control that protects production protects stage too (FR-029). Relaxing a control
-  there is the same failure as relaxing it in production.
 
 ## Requirements *(mandatory)*
 
@@ -234,46 +222,28 @@ live view, then find the corresponding record.
 
 #### Environments
 
-- **FR-005**: There MUST be exactly two environments, **stage** and **production**, each with its
-  own database and its own credentials. They **share** one container-hosting environment, and
-  therefore one network and one retained-records store (Clarifications, 2026-09-23). Log entries
-  MUST identify which application produced them, so the shared store remains separable.
-- **FR-006**: Neither environment MUST be able to read or modify the other's data. This MUST rest on
-  **identity**, not on network reachability: each application authenticates as its own managed
-  identity, and an identity MUST NOT hold a database user in the other environment's database.
-  Credentials issued for deploying to one environment MUST NOT grant access to the other's
-  application or migration job.
-- **FR-007**: Neither environment MUST use the developer's local database.
-- **FR-029**: Stage MAY hold real customer data, and therefore MUST carry **every** privacy and
-  security control that applies to production — FR-020, FR-021 and FR-022 without exception, plus
-  the hashed-PIN and logged packing-slip-access rules already in force. Stage MUST differ from
-  production in reliability and cost only, never in how customer data is protected. No control may
-  be relaxed on the grounds that an environment is "only stage".
+- **FR-005**: There MUST be exactly one deployed environment, **production**, with its own database
+  and its own credentials. (Amended 2026-12-23; was stage and production.)
+- **FR-006**: The credential issued for deploying MUST grant access only to production's application
+  and migration job. (Amended 2026-12-23; the isolation between environments no longer applies.)
+- **FR-007**: Production MUST NOT use the developer's local database.
+- **FR-029**: *Retired 2026-12-23* (it required stage to match production's protections).
 
-#### Releasing to stage
+#### Releasing
 
-- **FR-008**: Merging to the main branch MUST deploy that commit to stage with no
+- **FR-008**: Merging to the main branch MUST deploy that commit to production with no
   further human action.
 - **FR-009**: Deployments to a single environment MUST NOT overlap. A failing deployment's recovery
   MUST NOT replace a newer successful deployment.
-- **FR-010**: The automated quality checks MUST pass against the merged result before the test
-  environment is updated.
+- **FR-010**: The automated quality checks MUST pass against the merged result before production
+  is updated.
 
-#### Releasing to production
-
-- **FR-011**: Production MUST change only when a person explicitly starts a release and names the
-  exact version to be released. Merging code MUST NOT change production.
-- **FR-012**: A production release MUST stop and require an explicit approval before any production
-  resource is modified. The approver MAY be the same person who started the release (Clarifications,
-  2026-09-22); the requirement is that the release pauses for a deliberate decision, not that a
-  second person makes it.
-- **FR-013**: The version being released MUST be identifiable by the approver at the moment of
-  approval, and MUST NOT change between approval and deployment.
-- **FR-014**: Production MUST run the artifact already built for the named version. Nothing MUST be
-  rebuilt between stage and production.
-
-#### Releasing, both environments
-
+- **FR-011**: Production MUST change only through a deployment of the main branch. No other branch
+  MUST be able to reach it. (Amended 2026-12-23; was a named version started by hand.)
+- **FR-012**: *Retired 2026-12-23* (it required an approval before every release).
+- **FR-013**: *Retired 2026-12-23* (it required the approver to see the version).
+- **FR-014**: Production MUST run the artifact built from the merged commit that passed the quality
+  checks. (Amended 2026-12-23; was promotion of stage's artifact.)
 - **FR-015**: Pending schema changes MUST be applied before the new version begins serving requests.
 - **FR-016**: Schema changes MUST be backward-compatible with the immediately preceding version, so
   that restoring that version leaves a working application.
@@ -313,9 +283,8 @@ live view, then find the corresponding record.
 
 #### Records and cost
 
-- **FR-027**: Records emitted by the application MUST be retained and searchable for at least 30 days
-  for both environments. They share one store (FR-005), so every entry MUST carry the application
-  that produced it and a query MUST be able to return one environment's records alone.
+- **FR-027**: Records emitted by the application MUST be retained and searchable for at least 30
+  days. Every entry MUST carry the application that produced it.
 - **FR-028**: Recurring infrastructure cost MUST NOT exceed $10 per month, and a cost alert MUST be
   in place to report if it does.
 - **FR-031**: The production database MUST support restoring to a point in time at least 7 days in
@@ -325,10 +294,10 @@ live view, then find the corresponding record.
 
 ### Key Entities
 
-- **Environment**: A named, isolated place the application runs — stage or production.
+- **Environment**: A named, isolated place the application runs. Production is the only one.
   Owns its own database, its own identities, its own retained records and its own address.
 - **Release**: A specific version of the application, built once and identified by the commit it was
-  built from. The same release may run in stage and later in production.
+  built from. 
 - **Session key material**: Data the application stores so that a signed-in session survives the
   application restarting. Shared by every instance of one environment, never across environments.
 
@@ -338,12 +307,11 @@ live view, then find the corresponding record.
 
 - **SC-001**: A picker at the shop can sign in, claim an order and record a pick on a store device,
   with no developer machine running and no manual startup step.
-- **SC-002**: A merged pull request reaches stage with **zero** manual actions after
+- **SC-002**: A merged pull request reaches production with **zero** manual actions after
   the merge.
-- **SC-003**: Production cannot be changed without a person naming a version and a reviewer
-  approving; attempting to reach production by merging alone leaves it unchanged.
-- **SC-004**: The version a reviewer approves is the version running in production afterwards, in
-  100% of releases, including releases approved after other changes have been merged.
+- **SC-003**: Production cannot be changed from any branch other than main.
+- **SC-004**: The version running in production after a release is the merged commit that passed the
+  quality checks, in 100% of releases.
 - **SC-005**: A picker signed in before a release is still signed in after it, and after the
   application has been idle long enough to shut down.
 - **SC-006**: A failure the shop reports up to 30 days later can still be found in retained records
@@ -354,9 +322,8 @@ live view, then find the corresponding record.
   reports if it does not.
 - **SC-009**: A reviewer inspecting the repository finds no committed secret, credential, connection
   string or PIN.
-- **SC-010**: Comparing stage's and production's privacy and security controls side by side finds no
-  difference: both deny database access by default, both separate the application identity from the
-  schema-changing identity, both hash PINs, both log packing-slip access.
+- **SC-010**: Production denies database access by default, separates the application identity from
+  the schema-changing identity, hashes PINs, and logs packing-slip access.
 - **SC-011**: A release issued while a picker is mid-order leaves that picker's claim and every
   already-recorded outcome intact, and the picker can continue by retrying.
 - **SC-012**: The production database's point-in-time restore policy is **read from the created
@@ -373,10 +340,6 @@ live view, then find the corresponding record.
   storefront. The custom address may be configured after the first successful release.
 - **30 days' record retention** is the assumed minimum because it matches what the platform includes
   at no cost. A longer period would be a cost decision.
-- **Stage may be slow or unavailable at times**, because it runs on free-tier
-  resources that pause when unused. This is acceptable; production does not share that behaviour.
-  Reliability is the only axis on which stage is permitted to be weaker than production — never
-  privacy or security (FR-029).
 - **Restoring the database is a manual operation.** This feature requires that restore be *possible*
   within 7 days (FR-031); it does not automate restoring, rehearse it, or monitor backup health.
 - **Database wake-up behaviour is out of scope.** If a paused database makes a request fail, the

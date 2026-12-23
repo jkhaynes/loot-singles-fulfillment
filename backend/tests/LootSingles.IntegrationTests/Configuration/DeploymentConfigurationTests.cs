@@ -8,51 +8,55 @@ namespace LootSingles.IntegrationTests.Configuration;
 /// dropped asserted that YAML written the same day said what it said, which is tautological when
 /// written and earns its keep only on a later careless edit. What is kept guards something that
 /// either sits on the no-compromise list or fails silently: a missing concurrency group is invisible
-/// until two merges land a minute apart, a default on the production commit input hollows out the
-/// approval gate without breaking anything a runtime test would notice, and a `0.0.0.0` rule opens
+/// until two merges land a minute apart, a missing branch guard lets the manual button ship unmerged
+/// code without breaking anything a runtime test would notice, and a `0.0.0.0` rule opens
 /// the database to every Azure tenant while everything still works.
 /// </summary>
 public sealed class DeploymentConfigurationTests
 {
     [Fact]
-    public void Stage_deploy_workflow_serialises_its_runs()
+    public void Production_is_the_only_deployment()
     {
-        var workflow = ReadWorkflow("deploy-stage.yml");
+        // Product Owner decision, 2026-12-23: stage is retired (019 FR-005).
+        var workflows = Path.Combine(FindRepositoryRoot(), ".github", "workflows");
+        var deployments = Directory
+            .EnumerateFiles(workflows, "deploy-*.yml")
+            .Select(Path.GetFileName);
 
-        Assert.Contains("concurrency:", workflow, StringComparison.Ordinal);
-        Assert.Contains("group: deploy-stage", workflow, StringComparison.Ordinal);
-        Assert.Contains("cancel-in-progress: false", workflow, StringComparison.Ordinal);
+        Assert.Equal(["deploy-production.yml"], deployments);
     }
 
     [Fact]
-    public void Stage_deploy_workflow_reuses_the_quality_gate()
+    public void Production_deploy_workflow_runs_on_a_merge_to_main_and_only_from_main()
     {
-        var workflow = ReadWorkflow("deploy-stage.yml");
+        var workflow = ReadWorkflow("deploy-production.yml");
 
-        // The gate runs against the merge commit, which no pull request ever tested.
+        Assert.Contains(
+            "  push:\n    branches:\n      - main\n",
+            workflow,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("environment: production", workflow, StringComparison.Ordinal);
+
+        // workflow_dispatch offers every branch. Without this guard the button could ship unmerged
+        // code to the shop (FR-011).
+        Assert.Contains("if: github.ref == 'refs/heads/main'", workflow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Production_deploy_workflow_passes_the_quality_gate_before_it_builds_or_deploys()
+    {
+        var workflow = ReadWorkflow("deploy-production.yml");
+
+        // The gate runs against the merge commit, which no pull request ever tested. With no stage
+        // and no approval it is the last thing between a bad merge and the shop (FR-010).
         Assert.Contains(
             "./.github/workflows/pr-quality-gate.yml",
             workflow,
             StringComparison.Ordinal
         );
-    }
-
-    [Fact]
-    public void Production_deploy_workflow_requires_a_named_commit()
-    {
-        var workflow = ReadWorkflow("deploy-production.yml");
-
-        // The whole promotion design rests on this. A job carrying `environment:` does not start
-        // until a reviewer approves, so anything resolved inside it is resolved AFTER approval —
-        // meaning the approver would be agreeing to a lookup, not to an image. A required input with
-        // no default is a literal value, fixed when the run starts, that a merge to main cannot
-        // change while the run waits (FR-013, SC-004).
-        Assert.Contains("required: true", workflow, StringComparison.Ordinal);
-        Assert.DoesNotContain("default:", workflow, StringComparison.Ordinal);
-
-        // And the approver has to be able to see it: job names render in the run's job list, which
-        // is the panel the "Review deployments" button sits in.
-        Assert.Contains("inputs.commit", workflow, StringComparison.Ordinal);
+        Assert.Contains("needs: quality-gate", workflow, StringComparison.Ordinal);
+        Assert.Contains("needs: build", workflow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -65,31 +69,14 @@ public sealed class DeploymentConfigurationTests
     }
 
     [Fact]
-    public void Production_deploy_workflow_is_manual_only_and_gated()
+    public void Production_smoke_test_proves_the_app_reaches_its_database()
     {
         var workflow = ReadWorkflow("deploy-production.yml");
 
-        // Merging code must never change production (FR-011, SC-003).
-        Assert.DoesNotContain("push:", workflow, StringComparison.Ordinal);
-        Assert.Contains("workflow_dispatch:", workflow, StringComparison.Ordinal);
-        Assert.Contains("environment: production", workflow, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Production_smoke_test_proves_the_app_reaches_its_database_and_stage_does_not_ask()
-    {
-        var production = ReadWorkflow("deploy-production.yml");
-        var stage = ReadWorkflow("deploy-stage.yml");
-
-        // The deliberate asymmetry, pinned. Production must prove the *application's* identity can
-        // read — a successful migration does not, since the migrate job runs as a different identity
-        // (FR-024). Stage must not ask, because each call on a paused free-tier database wakes it and
-        // bills an hour of a ~55-hour monthly allowance. Without this test the asymmetry looks like
-        // an oversight and gets "fixed" into burning the free tier.
-        // Asserting the *call*, not the mention: both files discuss the asymmetry in comments, and a
-        // check that trips over its own explanation is a check nobody keeps.
-        Assert.Contains("check /health/database", production, StringComparison.Ordinal);
-        Assert.DoesNotContain("check /health/database", stage, StringComparison.Ordinal);
+        // Production must prove the *application's* identity can read: a successful migration does
+        // not, since the migrate job runs as a different identity (FR-024). Asserting the *call*,
+        // not the mention, so a comment cannot satisfy it.
+        Assert.Contains("check /health/database 200", workflow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -144,49 +131,6 @@ public sealed class DeploymentConfigurationTests
         string[] extensions = [".cs", ".yml", ".yaml", ".json", ".ps1", ".sh", ".csproj"];
         return !extensions.Contains(Path.GetExtension(relative), StringComparer.OrdinalIgnoreCase)
             && Path.GetFileName(relative) != "Dockerfile";
-    }
-
-    [Fact]
-    public void Production_deploy_workflow_validates_the_commit_and_keeps_it_out_of_the_shell()
-    {
-        // 019 BR-002 / T053. Two problems with one fix.
-        //
-        // GitHub expands ${{ }} before the shell parses the line, so expanding a dispatch input
-        // inside a `run:` block puts caller-supplied text into a script running in a job that holds
-        // id-token: write. deploy-stage.yml already does the equivalent job correctly, passing
-        // ${GITHUB_SHA} as a shell variable — production simply did not follow it.
-        //
-        // And nothing checked the value was a full SHA. `git log` prints short ones, so typing one
-        // is the natural mistake; it yields a tag that does not exist, and the failure surfaces as
-        // an image-pull error after the migrate job has already been repointed at it.
-        var workflow = ReadWorkflow("deploy-production.yml");
-
-        // Every mention of the input below `steps:` must be an `env:` mapping handing it to the
-        // shell as a variable. Asserting "appears nowhere" would also forbid that mapping, which is
-        // the fix itself — the point is where the expansion happens, not whether the name occurs.
-        var steps = workflow[workflow.IndexOf("steps:", StringComparison.Ordinal)..];
-        var mentions = steps
-            .Split('\n')
-            .Where(line => line.Contains("inputs.commit", StringComparison.Ordinal))
-            .ToArray();
-
-        Assert.NotEmpty(mentions);
-        foreach (var line in mentions)
-        {
-            Assert.Equal("COMMIT: ${{ inputs.commit }}", line.Trim());
-        }
-
-        // The guard itself. Asserting the pattern rather than a step name, because a renamed step
-        // should not fail this and a removed guard must.
-        Assert.Contains("[0-9a-f]{40}", workflow, StringComparison.Ordinal);
-
-        // The job name is NOT shell, and FR-013 depends on the approver seeing the commit in the
-        // panel holding the "Review deployments" button. Hardening the shell must not cost that.
-        Assert.Contains(
-            "name: Deploy ${{ inputs.commit }} to production",
-            workflow,
-            StringComparison.Ordinal
-        );
     }
 
     // 020 T050 / FR-023. The quality gate's credential scan must also catch the TCGplayer secrets.
@@ -252,11 +196,11 @@ public sealed class DeploymentConfigurationTests
     }
 
     [Fact]
-    public void Stage_build_stamps_a_version_whose_commit_survives_the_user_agent_trim()
+    public void Production_build_stamps_a_version_whose_commit_survives_the_user_agent_trim()
     {
         // 020 research.md §11: the commit SHA is what makes the TCGplayer User-Agent version
         // accurate, so it must not sit after a "+", which TcgplayerUserAgent trims.
-        var workflow = ReadWorkflow("deploy-stage.yml");
+        var workflow = ReadWorkflow("deploy-production.yml");
         var line = workflow
             .Split('\n')
             .Single(l => l.Contains("echo \"version=", StringComparison.Ordinal));
@@ -284,7 +228,8 @@ public sealed class DeploymentConfigurationTests
     }
 
     private static string ReadWorkflow(string fileName) =>
-        File.ReadAllText(Path.Combine(FindRepositoryRoot(), ".github", "workflows", fileName));
+        File.ReadAllText(Path.Combine(FindRepositoryRoot(), ".github", "workflows", fileName))
+            .ReplaceLineEndings("\n");
 
     private static string FindRepositoryRoot()
     {

@@ -4,7 +4,7 @@ namespace LootSingles.Application.Orders;
 
 /// <summary>
 /// Manager/Admin order deletion (021-local-mock-orders). The role check is the controller's; the
-/// production-versus-stage rule is applied by the repository from <c>allowTouched</c>.
+/// production-versus-Development rule is applied by the repository from <c>allowTouched</c>.
 /// </summary>
 public sealed class OrderDeletionService(
     IOrderDeletionRepository repository,

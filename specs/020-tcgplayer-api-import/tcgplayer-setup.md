@@ -70,13 +70,11 @@ Do steps 1–3 within the same hour, because the code expires.
 
 This step confirmed what TCGplayer's real responses look like before the feature was built. A person ran the read-only probe scripts on 2026-10-09 and 2026-10-10 and recorded the findings in words in `research.md` §14 and the contracts. The scripts were removed on 2026-10-10 because the feature no longer needs them; they are in git history if a person ever needs to re-check the live API. Never paste their output into an AI tool.
 
-## Part 3: Add the credentials to stage, then production
+## Part 3: Add the credentials to production
 
-Do this when the feature is ready to deploy, **stage first**. Until then the deployed app ignores these settings, so adding them early does no harm.
+The app runs without these and reports TCGplayer import as not set up, so adding them early does no harm. (Stage was retired 2026-12-23.)
 
-For each Container App: stage first, then production.
-
-1. **Add the secrets.** In the Azure portal, open the Container App, then **Settings → Secrets → Add**. Add three secrets, each with type **Container Apps Secret**:
+1. **Add the secrets.** In the Azure portal, open the Container App `ca-loot-singles-prod`, then **Settings → Secrets → Add**. Add three secrets, each with type **Container Apps Secret**:
 
    | Secret name | Value |
    |---|---|
@@ -112,8 +110,8 @@ The app tells you what kind of problem it is:
 | Message | What it means | What to do |
 |---|---|---|
 | "Couldn't reach TCGplayer…" | TCGplayer is down or slow | Try again later, or upload a packing slip |
-| "TCGplayer refused the store's connection…" | The store access token no longer works, for example because the app was unapproved in the store admin | Repeat **Part 1**, then update the `tcgplayer-access-token` secret in **Part 3** (stage and production) |
-| "Getting orders from TCGplayer isn't set up here" | The secrets are missing in that environment | Do **Part 3** for that environment |
+| "TCGplayer refused the store's connection…" | The store access token no longer works, for example because the app was unapproved in the store admin | Repeat **Part 1**, then update the `tcgplayer-access-token` secret in **Part 3** |
+| "Getting orders from TCGplayer isn't set up here" | The secrets are missing | Do **Part 3** |
 
 In every case, **packing-slip PDF upload keeps working**, so orders can still be imported while the problem is fixed.
 

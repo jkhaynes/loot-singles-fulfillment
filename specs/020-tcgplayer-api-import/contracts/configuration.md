@@ -11,7 +11,7 @@
 | `Tcgplayer:OpenOrderStatuses` | No | `["Processing", "Ready To Ship"]` | Order status **names** that make a shipped (not in-store pickup) order open (FR-004). Resolved to ids through the manifest's `orderStatusTypes`. Change them without a code change: `Tcgplayer__OpenOrderStatuses__0`, `__1`, … |
 | `Tcgplayer:OpenPickupStatuses` | No | `["Received"]` | Pickup status **names** that make an in-store pickup order open (FR-004). Resolved through the manifest's `orderPickupStatusTypes`. `Tcgplayer__OpenPickupStatuses__0`, … |
 | `Tcgplayer:OrderTypes` | No | `["Normal"]` | Order type **names** that can be open (FR-004); Direct orders are not. Resolved through the manifest's `orderTypes`. `Tcgplayer__OrderTypes__0`, … |
-| `Tcgplayer:CallsPerMinute` | No | `120` | Per process. Stage and production share one set of keys, so startup **fails** if the value is below 1 or above **150**: the two environments together can never exceed 300, whatever is configured. |
+| `Tcgplayer:CallsPerMinute` | No | `120` | Per process. Startup **fails** if the value is below 1 or above **150**, so two processes overlapping during a release can never exceed the agreement's 300, whatever is configured. |
 | `Tcgplayer:PageSize` | No | `50` | Search and item paging. |
 | `Tcgplayer:CollectorNumberField` | No | `Number` | The catalog `extendedData` name (research.md §6, to be verified live). |
 | `Tcgplayer:RarityField` | No | `Rarity` | As above. |
@@ -39,7 +39,7 @@ They are sent together as the order search's `orderStatusIds`, `pickupStatusIds`
 | Environment | Secrets | Non-secrets |
 |---|---|---|
 | Local development | `dotnet user-secrets set "Tcgplayer:PublicKey" "…" --project backend/src/LootSingles.Api` (and the other two) | `appsettings.json` defaults |
-| Stage and production | Container Apps **secrets** `tcgplayer-public-key`, `tcgplayer-private-key` and `tcgplayer-access-token`, referenced by the env vars `Tcgplayer__PublicKey=secretref:tcgplayer-public-key`, etc. | Env vars, set by hand in the portal like every other setting (019 runbook) |
+| Production | Container Apps **secrets** `tcgplayer-public-key`, `tcgplayer-private-key` and `tcgplayer-access-token`, referenced by the env vars `Tcgplayer__PublicKey=secretref:tcgplayer-public-key`, etc. | Env vars, set by hand in the portal like every other setting (019 runbook) |
 | Repository, tests, fixtures, logs, AI tools | **Never** | n/a |
 
 The credential-pattern scan run by `DeploymentConfigurationTests` and the PR quality gate is extended with `PrivateKey`, `client_secret` and `X-Tcg-Access-Token` assignment patterns (FR-023, SC-008). Test code uses obviously fake values such as `fake-public-key`, built so they don't match the scan, following the 019 precedent (`ff87871`).

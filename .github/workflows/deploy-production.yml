@@ -1,24 +1,24 @@
 name: Deploy to production
 
-# 019 US3 / FR-011, FR-012, FR-013, FR-014.
-#
-# Manual only. Merging code never reaches production. The person pressing the button names the
-# commit, and a reviewer approves before any production resource changes.
-#
-# One gated job, on purpose. A job carrying `environment:` does not start until a reviewer approves,
-# so every step inside it runs AFTER approval. If this workflow resolved "whatever stage is running"
-# at that point, the approver would be agreeing to a lookup rather than to an image — and a pull
-# request merging while the run waits would ship a build nobody reviewed. A required input with no
-# default is a literal value, fixed when the run starts, that nothing can change while it waits.
+# 019, as amended 2026-12-23 (Product Owner decision): production is the only environment, and a
+# merge to main deploys to it with no further human action (FR-008, FR-011). The quality gate below
+# is therefore the last check before the shop, and the rollback at the end is the safety net.
 
 on:
+  push:
+    branches:
+      - main
+  # Deploys the tip of main again. The guard on the first job refuses any other branch.
   workflow_dispatch:
-    inputs:
-      commit:
-        description: "Full commit SHA to deploy. It must already have been built and run on stage."
-        required: true
-        type: string
 
+# 019 FR-009 / research.md §11. Two overlapping runs are safe at the migrate step — since EF Core 9
+# MigrateAsync takes a database lock first — but the container update and the rollback have no lock,
+# so a failing run can roll back over a newer successful one and both finish green. Serialising is
+# cheaper than reasoning about the interleaving.
+#
+# GitHub keeps one run in progress and one pending; a third arrival replaces the pending one. Three
+# merges in a row therefore means the middle commit is never deployed on its own. That is correct
+# for a deployment: newest wins, and it contains the others.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -26,11 +26,60 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  IMAGE_REPOSITORY: ghcr.io/${{ github.repository }}
+
 jobs:
+  quality-gate:
+    name: Quality gate
+    # workflow_dispatch offers every branch; only main may reach production. The later jobs need
+    # this one, so skipping it skips them.
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/pr-quality-gate.yml
+
+  build:
+    name: Build and push image
+    needs: quality-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compose the image reference
+        id: name
+        shell: bash
+        run: |
+          echo "image=${IMAGE_REPOSITORY,,}:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          # 020: the version the TCGplayer User-Agent reports (research.md §11). The SHA is a
+          # pre-release ("-sha."), not "+" build metadata, which the User-Agent trims.
+          echo "version=1.0.0-sha.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Sign in to the container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.name.outputs.image }}
+          # 020: stamps the version the TCGplayer User-Agent reports (research.md §11).
+          build-args: |
+            APP_VERSION=${{ steps.name.outputs.version }}
+
   deploy:
-    # The commit appears in the run's job list, which is the panel holding the "Review deployments"
-    # button — so the approver sees what they are approving at the moment of approving it (FR-013).
-    name: Deploy ${{ inputs.commit }} to production
+    name: Deploy to production
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
@@ -39,36 +88,6 @@ jobs:
       id-token: write
 
     steps:
-      # The input reaches the shell as an environment variable, never as ${{ }} inside the script.
-      # GitHub expands ${{ }} before bash parses the line, so interpolating caller-supplied text
-      # directly into a run block puts it inside a script running with id-token: write.
-      # deploy-stage.yml has always done it this way with ${GITHUB_SHA}; this now matches.
-      - name: Check the commit is a full SHA
-        shell: bash
-        env:
-          COMMIT: ${{ inputs.commit }}
-        run: |
-          set -euo pipefail
-          if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "The commit input must be a full 40-character SHA."
-            echo "Got: $COMMIT"
-            echo
-            echo "git log prints short SHAs, so this is an easy mistake. Use:"
-            echo "  git rev-parse <ref>"
-            exit 1
-          fi
-
-      - name: Resolve the image
-        id: image
-        shell: bash
-        env:
-          COMMIT: ${{ inputs.commit }}
-        run: |
-          set -euo pipefail
-          repository="ghcr.io/${{ github.repository }}"
-          echo "ref=${repository,,}:sha-${COMMIT}" >> "$GITHUB_OUTPUT"
-          echo "Deploying ${repository,,}:sha-${COMMIT}"
-
       - name: Sign in to Azure
         uses: azure/login@v2
         with:
@@ -76,6 +95,8 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      # Captured BEFORE anything changes. In single-revision mode a rollback is "deploy the old
+      # image again", so the old image reference is the one piece of state this workflow must keep.
       - name: Record the currently deployed image
         id: current
         shell: bash
@@ -87,6 +108,8 @@ jobs:
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "Current image: $image"
 
+      # 019 FR-015. Schema first, before the new version serves any request. Run as its own job under
+      # the migrate identity, which is the only one holding db_ddladmin (FR-021).
       - name: Apply database migrations
         shell: bash
         run: |
@@ -94,7 +117,7 @@ jobs:
           az containerapp job update \
             --resource-group "${{ vars.RESOURCE_GROUP }}" \
             --name "${{ vars.MIGRATE_JOB }}" \
-            --image "${{ steps.image.outputs.ref }}" --output none
+            --image "${{ needs.build.outputs.image }}" --output none
 
           execution=$(az containerapp job start \
             --resource-group "${{ vars.RESOURCE_GROUP }}" \
@@ -127,14 +150,16 @@ jobs:
           az containerapp update \
             --resource-group "${{ vars.RESOURCE_GROUP }}" \
             --name "${{ vars.CONTAINER_APP }}" \
-            --image "${{ steps.image.outputs.ref }}" --output none
+            --image "${{ needs.build.outputs.image }}" --output none
 
+      # 019 FR-018. Each check catches a specific misconfiguration that would otherwise reach the shop.
       - name: Smoke test
         shell: bash
         run: |
           set -euo pipefail
           base="${{ vars.APP_URL }}"
 
+          # The app scales to zero, so the first request pays a cold start.
           for _ in $(seq 1 30); do
             code=$(curl -s -o /dev/null -w "%{http_code}" "$base/health" || true)
             [ "$code" = "200" ] && break
@@ -151,8 +176,8 @@ jobs:
           }
 
           check /health 200
-          check /api/unknown 404
-          check /api/orders 401
+          check /api/unknown 404     # not the web app's HTML, or a JSON client fails on parse
+          check /api/orders 401      # authentication is wired and the endpoint is protected
           check / 200
 
           grep -q 'id="root"' /tmp/body || {
@@ -161,16 +186,19 @@ jobs:
           }
           echo "  ok   / served the web app"
 
-          # 019 FR-024. Production only. This is the one check that proves the APPLICATION's identity
-          # can read from the database — a successful migration does not, because the migrate job
-          # runs under a different identity that holds db_ddladmin. Without it a release can pass
-          # every other check while the application cannot read a single row.
+          # 019 FR-024. The one check that proves the APPLICATION's identity can read from the
+          # database. A successful migration does not, because the migrate job runs under a different
+          # identity that holds db_ddladmin. Without it a release can pass every other check while
+          # the application cannot read a single row.
           #
-          # No retry loop: production's database is Basic and always awake, so there is nothing to
-          # wait for. Stage does not call this at all — each call on a paused free-tier database
-          # wakes it and bills an hour of a ~55-hour monthly allowance.
+          # No retry loop: production's database is Basic and always awake.
           check /health/database 200
 
+      # Only reached when something above failed. Restores the image recorded before the deployment.
+      #
+      # This restores the IMAGE, never the schema — which is why migrations must be additive-only
+      # (FR-016). EF Core 10 also reverted EF Core 9's single-transaction behaviour, so a migration
+      # failing partway can leave some applied and some not.
       - name: Roll back
         if: failure() && steps.current.outputs.image != ''
         shell: bash

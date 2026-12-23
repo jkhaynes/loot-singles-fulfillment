@@ -12,8 +12,8 @@ public sealed class TcgplayerOptions
     public const string SectionName = "Tcgplayer";
 
     /// <summary>
-    /// Stage and production share one set of keys under a 300-calls-per-minute agreement limit, so
-    /// each process may be configured up to half of it.
+    /// The agreement allows 300 calls a minute on Loot's one set of keys. Each process may be
+    /// configured up to half of it, so two processes overlapping (a release) stay inside the limit.
     /// </summary>
     public const int MaxCallsPerMinute = 150;
 
