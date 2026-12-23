@@ -1,4 +1,5 @@
 using LootSingles.Domain.Employees;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace LootSingles.IntegrationTests.Infrastructure;
@@ -63,6 +64,46 @@ public sealed class SqlServerDatabaseFixtureTests(SqlServerContainerFixture fixt
         await lease.DisposeAsync();
 
         Assert.False(await fixture.DatabaseExistsAsync(databaseName));
+    }
+
+    [Fact]
+    public async Task Closing_a_leases_connections_leaves_none_open_in_its_database()
+    {
+        // EF Core adds its own Application Name to the connection string, so its connections sit in
+        // a different pool from plain SqlConnections. Clearing only the plain pool left one open,
+        // and every drop then stalled for about three seconds: most of the suite's run time.
+        await using var lease = await fixture.CreateDatabaseLeaseAsync();
+        await using (var context = lease.CreateDbContext())
+        {
+            Assert.False(await context.Orders.AnyAsync());
+        }
+        await using (var connection = new SqlConnection(lease.ConnectionString))
+        {
+            await connection.OpenAsync();
+        }
+
+        await lease.CloseConnectionsAsync();
+
+        // The server ends a closed connection's session a moment after the client closes it.
+        var open = await fixture.CountSessionsAsync(lease.DatabaseName);
+        for (var attempt = 0; open > 0 && attempt < 20; attempt++)
+        {
+            await Task.Delay(50);
+            open = await fixture.CountSessionsAsync(lease.DatabaseName);
+        }
+        Assert.Equal(0, open);
+    }
+
+    [Fact]
+    public async Task Disposing_a_lease_drops_its_database_while_a_connection_is_still_open()
+    {
+        var lease = await fixture.CreateDatabaseLeaseAsync();
+        await using var connection = new SqlConnection(lease.ConnectionString);
+        await connection.OpenAsync();
+
+        await lease.DisposeAsync();
+
+        Assert.False(await fixture.DatabaseExistsAsync(lease.DatabaseName));
     }
 
     [Fact]
