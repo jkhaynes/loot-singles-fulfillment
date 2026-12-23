@@ -21,7 +21,7 @@ public sealed class TcgplayerOptionsTests
     {
         var options = TcgplayerOptions.FromConfiguration(Config());
 
-        Assert.Equal(["Processing", "Ready To Ship"], options.OpenOrderStatuses);
+        Assert.Equal(["Ready To Ship"], options.OpenOrderStatuses);
         Assert.Equal(["Received"], options.OpenPickupStatuses);
         Assert.Equal(["Normal"], options.OrderTypes);
         Assert.Equal(120, options.CallsPerMinute);

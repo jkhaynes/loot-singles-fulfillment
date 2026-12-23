@@ -5,15 +5,19 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 /// <summary>
 /// The Infrastructure implementation of <see cref="ITcgplayerOrderFeed"/>: composes
 /// <see cref="TcgplayerApiClient"/> (what to ask TCGplayer) with <see cref="TcgplayerOrderTranslator"/>
-/// (what the answer means). Call order follows contracts/tcgplayer-upstream.md: manifest and
-/// search, to list the open orders; then, for the orders asked for, details, each order's items,
-/// and the SKU and product lookups shared by all of them.
+/// (what the answer means). Call order follows contracts/tcgplayer-upstream.md: manifest,
+/// search and the searched orders' details, to list the open orders; then, for the orders asked
+/// for, details, each order's items, and the SKU and product lookups shared by all of them.
 ///
 /// Open orders (FR-004): the search sends the order status, pickup status and order type filters
-/// together, and its result is the list of open orders. No order's status is re-checked.
+/// together. No filter leaves out in-store pickup orders, so listing drops those by the delivery
+/// type in their details, before they are detected, counted or reported. No order's status is
+/// re-checked. An order whose delivery type can't be read stays listed and is rejected on its own
+/// when fetched: never silently skipped, never imported on a guess.
 ///
 /// Failure scope (research.md section 10): a data problem confined to one order (its items body is
-/// unreadable or its items stall, or TCGplayer returned no details for it) becomes that order's
+/// unreadable or its items stall, or TCGplayer returned no details or delivery type for it) becomes
+/// that order's
 /// <see cref="OrderCandidate.RejectedBySource"/>, so its siblings still import. Anything that is
 /// not about one order's data (unreachable, refused, not configured, or an unreadable search,
 /// manifest, details or catalog response) propagates as the attempt-wide
@@ -35,7 +39,14 @@ public sealed class TcgplayerOrderFeed(
     {
         ThrowIfNotConfigured();
         var ids = await client.GetOpenOrderIdsAsync(cancellationToken);
-        return await client.SearchOrderNumbersAsync(ids, cancellationToken);
+        var searched = await client.SearchOrderNumbersAsync(ids, cancellationToken);
+        var detailsByNumber = await GetDetailsByNumberAsync(searched, cancellationToken);
+        return searched
+            .Where(number =>
+                !detailsByNumber.TryGetValue(number, out var details)
+                || details.OrderDeliveryTypeId != ids.InStorePickupDeliveryTypeId
+            )
+            .ToList();
     }
 
     public async Task<IReadOnlyList<OrderCandidate>> GetOrdersAsync(
@@ -49,16 +60,7 @@ public sealed class TcgplayerOrderFeed(
         if (wanted.Count == 0)
             return [];
 
-        // The client batches this at PageSize. It returns what TCGplayer sent, so a requested
-        // order that is absent is noticed here.
-        var detailRows = await client.GetOrderDetailsAsync(wanted, cancellationToken);
-        var detailsByNumber = new Dictionary<string, TcgplayerOrderDetails>(StringComparer.Ordinal);
-        foreach (var row in detailRows)
-        {
-            if (row?.OrderNumber is { } number)
-                detailsByNumber.TryAdd(number, row);
-        }
-
+        var detailsByNumber = await GetDetailsByNumberAsync(wanted, cancellationToken);
         var loaded = new List<(TcgplayerOrderDetails Details, TcgplayerOrderItems Items)>();
         var rejections = new Dictionary<string, (FailureType, string)>(StringComparer.Ordinal);
         foreach (var number in wanted)
@@ -68,6 +70,15 @@ public sealed class TcgplayerOrderFeed(
                 rejections[number] = (
                     FailureType.TcgplayerResponseInvalid,
                     $"{number}: TCGplayer returned no details for this order"
+                );
+                continue;
+            }
+
+            if (details.OrderDeliveryTypeId is null)
+            {
+                rejections[number] = (
+                    FailureType.TcgplayerResponseInvalid,
+                    $"{number}: TCGplayer returned no delivery type for this order, so it can't be told apart from an in-store pickup"
                 );
                 continue;
             }
@@ -116,6 +127,23 @@ public sealed class TcgplayerOrderFeed(
                     : translated[number]
             )
             .ToList();
+    }
+
+    // The client batches this at PageSize. It returns what TCGplayer sent, so an order it left out
+    // is simply absent here.
+    private async Task<Dictionary<string, TcgplayerOrderDetails>> GetDetailsByNumberAsync(
+        IReadOnlyList<string> orderNumbers,
+        CancellationToken cancellationToken
+    )
+    {
+        var detailsByNumber = new Dictionary<string, TcgplayerOrderDetails>(StringComparer.Ordinal);
+        foreach (var row in await client.GetOrderDetailsAsync(orderNumbers, cancellationToken))
+        {
+            if (row?.OrderNumber is { } number)
+                detailsByNumber.TryAdd(number, row);
+        }
+
+        return detailsByNumber;
     }
 
     // Before any request, so an unconfigured environment never reaches the token request.

@@ -117,12 +117,11 @@ In every case, **packing-slip PDF upload keeps working**, so orders can still be
 
 ## Changing which orders count as open
 
-The app imports the orders the seller portal shows as open: **Normal** orders (not Direct) that are either shipped orders in **Processing** or **Ready To Ship**, or in-store pickup orders that are **Received**. To change that without changing code, open the Container App's environment variables and set any of these lists:
+The app imports **Normal** orders (not Direct) that are shipped orders in **Ready To Ship**, the same list as the seller portal filtered to order status **Ready To Ship** and Fulfillment **Normal**. Orders in **Processing** and in-store pickup orders are not imported. To change that without changing code, open the Container App's environment variables and set any of these lists:
 
 ```text
 Tcgplayer__OpenOrderStatuses__0 = <first order status name, for shipped orders>
 Tcgplayer__OpenOrderStatuses__1 = <second, if any>
-Tcgplayer__OpenPickupStatuses__0 = <first pickup status name, for in-store pickup orders>
 Tcgplayer__OrderTypes__0 = <first order type name>
 ```
 

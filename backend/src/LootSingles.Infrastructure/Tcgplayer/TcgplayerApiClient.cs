@@ -44,6 +44,12 @@ public sealed class TcgplayerApiClient
     }
 
     /// <summary>
+    /// The manifest's <c>orderDeliveryTypes</c> name for an in-store pickup order. A constant, not
+    /// configuration: it names a kind of order rather than choosing which orders are open.
+    /// </summary>
+    private const string InStorePickupDeliveryType = "InStorePickup";
+
+    /// <summary>
     /// <c>Tcgplayer:StoreKey</c> when configured; otherwise call #2, made once per process.
     /// </summary>
     public Task<string> GetStoreKeyAsync(CancellationToken cancellationToken) =>
@@ -53,7 +59,8 @@ public sealed class TcgplayerApiClient
 
     /// <summary>
     /// Call #3: resolves the configured open order status, open pickup status and order type
-    /// names to ids, matching each name exactly. Any name the manifest lacks is
+    /// names, and the <see cref="InStorePickupDeliveryType"/> name, to ids, matching each name
+    /// exactly. Any name the manifest lacks is
     /// <see cref="TcgplayerFeedFailure.ResponseInvalid"/>, naming every missing one; the import
     /// never falls back to searching every order.
     /// </summary>
@@ -95,8 +102,17 @@ public sealed class TcgplayerApiClient
             $"Tcgplayer:{nameof(TcgplayerOptions.OrderTypes)}",
             missing
         );
+        var inStorePickup = FindId(manifest.OrderDeliveryTypes, InStorePickupDeliveryType);
+        if (inStorePickup is null)
+            missing.Add($"delivery type named '{InStorePickupDeliveryType}'");
+
         return missing.Count == 0
-            ? new TcgplayerOpenOrderIds(statusIds, pickupStatusIds, orderTypeIds)
+            ? new TcgplayerOpenOrderIds(
+                statusIds,
+                pickupStatusIds,
+                orderTypeIds,
+                inStorePickup!.Value
+            )
             : throw Invalid("The order manifest has no " + string.Join("; no ", missing) + ".");
     }
 
@@ -133,10 +149,11 @@ public sealed class TcgplayerApiClient
             ?.Id;
 
     /// <summary>
-    /// Call #4, paged: the open order numbers, each once, in the order first seen. The order
+    /// Call #4, paged: the searched order numbers, each once, in the order first seen. The order
     /// status, pickup status and order type filters are always sent together: each is partial
-    /// (it narrows only some orders and returns the rest unfiltered), and only all three return
-    /// exactly the open orders (FR-004, research.md §3).
+    /// (it narrows only some orders and returns the rest unfiltered), and only all three keep
+    /// out every order that is not open. In-store pickup orders in an open pickup status still
+    /// come back; the feed skips those (FR-004, research.md §3).
     /// </summary>
     public async Task<IReadOnlyList<string>> SearchOrderNumbersAsync(
         TcgplayerOpenOrderIds ids,
@@ -173,8 +190,8 @@ public sealed class TcgplayerApiClient
     }
 
     /// <summary>
-    /// Call #5, in batches of <c>PageSize</c>. Binds only the order number and
-    /// <c>productCount</c>; customer, shipping and value fields are never read.
+    /// Call #5, in batches of <c>PageSize</c>. Binds only the order number, delivery
+    /// type and <c>productCount</c>; customer, shipping and value fields are never read.
     /// </summary>
     public async Task<IReadOnlyList<TcgplayerOrderDetails>> GetOrderDetailsAsync(
         IReadOnlyList<string> orderNumbers,

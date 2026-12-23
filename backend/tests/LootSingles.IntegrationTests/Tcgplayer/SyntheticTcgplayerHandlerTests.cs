@@ -11,19 +11,21 @@ namespace LootSingles.IntegrationTests.Tcgplayer;
 /// </summary>
 public sealed class SyntheticTcgplayerHandlerTests
 {
-    // The fixture manifest's ids for the default names: Processing and Ready To Ship, Received,
-    // Normal.
-    private const string Statuses = "orderStatusIds=1,2";
+    // The fixture manifest's ids for the default names: Ready To Ship, Received, Normal.
+    private const string Statuses = "orderStatusIds=2";
     private const string PickupStatuses = "pickupStatusIds=1";
     private const string Types = "orderTypeIds=1";
 
     [Fact]
-    public async Task A_search_with_all_three_filters_returns_exactly_the_open_orders()
+    public async Task A_search_with_all_three_filters_returns_the_open_orders_and_the_received_pickup_order()
     {
         var numbers = await SearchAsync($"{Statuses}&{PickupStatuses}&{Types}");
 
         Assert.Equal(
-            Enumerable.Range(1, 10).Select(SyntheticTcgplayerHandler.OrderNumber),
+            Enumerable
+                .Range(1, 10)
+                .Select(SyntheticTcgplayerHandler.OrderNumber)
+                .Append(SyntheticTcgplayerHandler.InStorePickupOrderNumber),
             numbers
         );
     }

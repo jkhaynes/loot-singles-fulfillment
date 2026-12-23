@@ -118,7 +118,8 @@ public sealed class TcgplayerApiClientTests
     private static readonly TcgplayerOpenOrderIds DefaultIds = new(
         OrderStatusIds: [1, 2],
         PickupStatusIds: [1],
-        OrderTypeIds: [1]
+        OrderTypeIds: [1],
+        InStorePickupDeliveryTypeId: 4
     );
 
     [Fact]
@@ -205,8 +206,8 @@ public sealed class TcgplayerApiClientTests
     [Fact]
     public async Task Only_the_configured_names_need_to_be_in_the_manifest()
     {
-        // Direct only, from a manifest with no delivery types and no Normal order type: nothing
-        // but the three configured lists is resolved.
+        // Direct only, from a manifest with no Normal order type: of the configurable lists,
+        // only the configured names are resolved.
         var harness = new Harness(storeKey: ConfiguredStoreKey, orderTypes: ["Direct"]);
         harness.Override(
             Route.Manifest,
@@ -214,7 +215,6 @@ public sealed class TcgplayerApiClientTests
             {
                 var manifest = JsonNode.Parse(Fixture("manifest.json"))!;
                 var row = manifest["results"]![0]!.AsObject();
-                row.Remove("orderDeliveryTypes");
                 var types = row["orderTypes"]!.AsArray();
                 types.Remove(types.Single(entry => (string)entry!["name"]! == "Normal"));
                 return Json(manifest.ToJsonString())(request);
@@ -224,6 +224,29 @@ public sealed class TcgplayerApiClientTests
         var ids = await harness.Client.GetOpenOrderIdsAsync(CancellationToken.None);
 
         Assert.Equal([2], ids.OrderTypeIds);
+    }
+
+    [Fact]
+    public async Task A_manifest_without_the_in_store_pickup_delivery_type_is_ResponseInvalid()
+    {
+        // Without its id, pickup orders couldn't be told apart and would all be imported.
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(
+            Route.Manifest,
+            request =>
+            {
+                var manifest = JsonNode.Parse(Fixture("manifest.json"))!;
+                manifest["results"]![0]!.AsObject().Remove("orderDeliveryTypes");
+                return Json(manifest.ToJsonString())(request);
+            }
+        );
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
+        Assert.Contains("'InStorePickup'", failure.Message);
     }
 
     [Fact]
