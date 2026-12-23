@@ -4,7 +4,7 @@ What changed?
 
 ## Related Requirement / Specification
 
-Link the PRD section, Spec Kit spec, and/or GitHub issue.
+Link the PRD section, feature spec, and/or GitHub issue.
 
 ## Testing
 

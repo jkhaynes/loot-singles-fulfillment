@@ -12,9 +12,9 @@ Source-of-truth hierarchy, highest first:
 
 1. Confirmed Product Owner decisions
 2. Approved PRD
-3. Approved Spec Kit feature specification
-4. Approved Spec Kit technical plan
-5. Approved task breakdown
+3. Approved feature specification
+4. Approved technical plan, for features that have one
+5. Approved tickets or task breakdown
 6. Implementation
 
 If artifacts at different levels conflict, **stop and clarify** rather than silently resolving the conflict by favoring the lower-level (more implementation-adjacent) artifact.
@@ -25,49 +25,30 @@ Do not add product functionality because it seems useful, standard, or convenien
 
 - A confirmed Product Owner decision
 - The approved PRD
-- An approved Spec Kit feature specification
+- An approved feature specification
 
 Open questions in the PRD (Sections 41–42) are open. Do not silently convert them into implementation assumptions.
 
 ## Workflow
 
-This project uses **Spec Kit for design** and **Superpowers for implementation**. Strict Test-Driven Development (Red → Green → Refactor) applies to all new or modified application behavior on every track (constitution Principle IV).
+This project follows the shared workflow in `~/source/repos/home/docs/workflow.md`: Matt Pocock's skills to plan and build, then `/review-panel` before the PR. Read it before starting a feature, a bug fix or a review. If that file isn't on this machine, stop and ask the owner.
 
-**1. Pick the track by size of change**
+Particular to this project:
 
-- **Feature** (new behavior, touches several files, worth remembering why): the full track below.
-- **Small change** (bug fix, tweak, refactor with no new user-visible behavior): skip Spec Kit. Use Superpowers directly: systematic-debugging for bugs, test-driven-development for everything else. Anything that adds user-visible behavior is a feature and needs a spec.
-- **Spike / experiment**: Superpowers brainstorming, throwaway branch, no spec. If it survives, promote it to a feature.
+- Strict Test-Driven Development (Red → Green → Refactor) applies to all new or modified application behavior on every track (constitution Principle IV).
+- Anything that adds user-visible behavior is a feature and needs a spec.
+- Work on the feature branch in the main checkout, so the owner can follow along in their own editor. Do not use git worktrees: skip step 1 of the feature track.
+- After `/to-spec` and before `/to-tickets`, stop for the human architecture and changeability review (constitution, "Architecture and Changeability Review"). After `/to-tickets`, stop for human approval of the tickets.
+- A merge to `main` deploys to stage.
+- The constitution's process rules that name Spec Kit or Superpowers are retired; the shared workflow replaces them. Its engineering rules still apply.
 
-**2. Feature track: design (Spec Kit owns this)**
+If the build or a review shows the spec is wrong, **stop and surface it**. Update `spec.md` first, then continue. Never silently redesign the feature or normalize the spec to match the code.
 
-1. `/speckit-specify`: what and why, no tech choices
-2. `/speckit-clarify`: resolve ambiguity before planning
-3. `/speckit-plan`: technical approach
-4. Human architecture and changeability review of the plan (constitution, "Architecture and Changeability Review")
-5. `/speckit-tasks`: ordered task list, tests before the code they cover
-6. `/speckit-analyze`: consistency check across spec, plan and tasks
 
-During these steps Spec Kit is the source of truth. Do not run Superpowers brainstorming or writing-plans on top of a Spec Kit feature; that creates a second, competing plan. `tasks.md` is the plan Superpowers carries out.
-
-**3. Feature track: implementation (Superpowers owns this)**
-
-Do NOT use `/speckit-implement`, `/branch-review`, `/review-remediation` or `/speckit-converge`. Instead, for `specs/NNN-*/tasks.md`:
-
-1. Work on the feature branch in the main checkout, so the owner can follow along in their own editor. Do not use git worktrees (skip using-git-worktrees).
-2. subagent-driven-development: one fresh subagent per task from `tasks.md`, test-first (red, green, refactor), then a spec-compliance review and a code-quality review. Check each task off in `tasks.md` as it lands.
-3. requesting-code-review: before merge. Fix Critical and Important findings test-first (the regression test that shows the defect comes before the fix). A review round with no Critical or Important findings is the stopping point; further rounds have diminishing returns.
-4. finishing-a-development-branch (or `/ship`): merge or PR. A merge to `main` deploys to stage.
-
-If implementation or review shows the spec or plan is wrong, **stop and surface it**: a flawed plan returns to `/speckit-plan`, and an unresolved or contradictory requirement returns to `/speckit-clarify`. Update `spec.md` or `plan.md` first, then continue. Never silently redesign the feature or normalize the spec to match the code.
-
-## Spec Kit Git Auto-Commit Confirmation
-
-The installed Spec Kit `git` extension checkpoints work by committing after `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, and `/speckit-tasks`. These hooks are configured `optional: true` specifically so they are confirmed rather than run silently or skipped. When one of these hook blocks appears (`**Optional Hook**: git ... Prompt: <question>`), do not silently skip it and do not auto-run it: show a brief summary of what changed (files touched, one-line description) and ask the stated prompt question directly. Only run the commit (`speckit-git-commit`) after the user gives explicit confirmation.
 
 ## Important Boundary
 
-Do not originate or replace a product specification or technical plan by improvising when approved Spec Kit artifacts already exist for that feature. If implementation discovers a contradictory requirement, a missing business rule, an unclear workflow, an architectural conflict, or a requirement that cannot reasonably be implemented as specified, **stop and surface the problem** rather than silently redesigning the feature or normalizing the specification to match whatever was implemented. Return to Spec Kit clarification/planning to resolve it.
+Do not originate or replace a product specification or technical plan by improvising when an approved spec or tickets already exist for that feature. If implementation discovers a contradictory requirement, a missing business rule, an unclear workflow, an architectural conflict, or a requirement that cannot reasonably be implemented as specified, **stop and surface the problem** rather than silently redesigning the feature or normalizing the specification to match whatever was implemented. Settle it with the owner and update the spec.
 
 ## Product-Specific Safety Rules
 
