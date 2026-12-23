@@ -22,7 +22,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.0">
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
@@ -32,17 +32,18 @@
          here, not in LootSingles.Api, because LootSinglesDbContext implements IDataProtectionKeyContext;
          the API reaches it transitively.
 
-         Pinned to 10.0.12, not 10.0.0 like the EF Core packages above. 10.0.0 drags in
-         Microsoft.AspNetCore.DataProtection 10.0.0, which carries a CRITICAL advisory
-         (GHSA-9mv3-2cwr-p262) plus a HIGH one on System.Security.Cryptography.Xml. Both reach the
-         test projects transitively, which resolve them from NuGet rather than the shared framework.
-         Before this reference existed, a NuGet vulnerability audit reported zero findings across all
-         eight projects; keeping it that way is the reason for the version bump. -->
+         Keep this and the EF Core packages (here and in LootSingles.Api) on the same patched 10.0.x
+         version, because their transitive dependencies carry security advisories in older patches.
+         EF Core SqlServer 10.0.0 brings Microsoft.Data.SqlClient 6.1.1 and with it a vulnerable
+         System.Security.Cryptography.Pkcs 9.0.4; DataProtection 10.0.12 and earlier bring vulnerable
+         System.Security.Cryptography.Xml and Pkcs versions into the test projects, which resolve them
+         from NuGet rather than the shared framework. At 10.0.16 the NuGet audit reports nothing, with
+         no explicit transitive pins. When it next fails, bump these parents first. -->
         <PackageReference
             Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore"
-            Version="10.0.12"
+            Version="10.0.16"
         />
-        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.0" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
         <!-- Microsoft.Extensions.Identity.Core (PasswordHasher<T>, research.md #1) is now part of the
          ASP.NET Core shared framework this project already references below, so .NET 10's NuGet
          package pruning rejects an explicit PackageReference to it (NU1510) as redundant. -->
