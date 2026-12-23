@@ -177,7 +177,7 @@ builder.Services.AddScoped<CardImageEnrichmentService>();
 builder.Services.AddScoped<OrdersService>();
 builder.Services.AddScoped<OrderClaimService>();
 
-// 021 FR-013: absent or false is the strict production rule; Development and stage set it to true.
+// 021 FR-013: absent or false is the strict production rule; Development sets it to true.
 builder.Services.AddSingleton(
     builder.Configuration.GetSection(OrderDeletionOptions.SectionName).Get<OrderDeletionOptions>()
         ?? new OrderDeletionOptions()
@@ -193,8 +193,8 @@ builder.Services.AddScoped<PickingService>();
 // paid Key Vault.
 //
 // SetApplicationName is a constant on purpose: changing it invalidates every active session. Each
-// environment has its own database and therefore its own key ring, so a stage cookie is never valid
-// in production.
+// environment has its own database and therefore its own key ring, so a local cookie is never
+// valid in production.
 builder
     .Services.AddDataProtection()
     .SetApplicationName("LootSinglesFulfillment")
@@ -288,11 +288,9 @@ app.MapGet("/health", () => Results.Ok()).AllowAnonymous();
 // the container probe.
 //
 // 019 T051 / BR-001. Registered only where an environment opts in, and absent by default. The
-// endpoint is anonymous and touches the database, so on stage — whose free-tier database auto-pauses
-// — every call from anywhere on the internet wakes it and spends about an hour of a ~55-hour monthly
-// allowance. Left always-on, background scanning alone could exhaust that and make stage unusable
-// until the 1st. Production sets the flag because its release checks need the proof and its database
-// is always awake; stage does not set it and deploy-stage.yml does not ask.
+// endpoint is anonymous and touches the database, so an environment on an auto-pausing free-tier
+// database would be woken, and billed, by any caller on the internet. Production sets the flag
+// because its release checks need the proof and its database is always awake.
 if (builder.Configuration.GetValue<bool>("HealthChecks:ExposeDatabaseEndpoint"))
 {
     app.MapGet(

@@ -2,7 +2,7 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 
 /// <summary>
 /// Keeps every TCGplayer request this process makes within <c>callsPerMinute</c> in any 60-second
-/// window (research.md §9; the API agreement allows 300 a minute across stage and production). A
+/// window (research.md §9; the API agreement allows 300 a minute in total). A
 /// sliding log of admission timestamps: when it is full, a caller waits until the oldest entry is
 /// 60 seconds old. Registered as a singleton so all requests share one budget.
 /// </summary>

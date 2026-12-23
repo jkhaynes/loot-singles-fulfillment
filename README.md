@@ -171,27 +171,22 @@ npm --prefix frontend run format:check
 
 ## Deployment
 
-The app runs on Azure Container Apps in two environments:
-
-| Environment | Address | Deploys |
-|---|---|---|
-| Production | https://fulfillment.lootcardshop.com | By hand: someone names a commit and a reviewer approves |
-| Stage | https://fulfillment-test.lootcardshop.com | Automatically, on every merge to `main` |
+The app runs on Azure Container Apps in one environment, production:
+https://fulfillment.lootcardshop.com. Every merge to `main` deploys to it automatically.
 
 One container image serves both the API and the built web app from a single address, because the
 session cookie is `SameSite=Strict` and a browser will not send it to another origin (PRD §40.8,
-amendment A17). Production always runs an image stage has already built; nothing is rebuilt between
-the two.
+amendment A17).
 
 The workflows live in [`.github/workflows/`](.github/workflows/):
 
-- `deploy-stage.yml`: on a merge to `main`, runs the quality gate, builds and publishes the image,
-  applies migrations, updates stage, checks the live site, and restores the previous image if
-  anything fails.
-- `deploy-production.yml`: started by hand from the **Actions** tab with a full 40-character commit
-  id, then paused until a reviewer approves. Same migrate, update, check and restore sequence, plus a
-  check that the app can reach its database.
-- `pr-quality-gate.yml`: the checks every pull request must pass, reused by the stage deploy.
+- `deploy-production.yml`: on a merge to `main`, runs the quality gate, builds and publishes the
+  image, applies migrations, updates production, checks the live site and its database connection,
+  and restores the previous image if anything fails after the migration starts.
+- `pr-quality-gate.yml`: the checks every pull request must pass, reused by the production deploy.
+
+There is no environment between a merge and the shop, so try a change locally before merging it.
+Migrations must stay additive: a rollback restores the previous image, never the schema.
 
 How to release, how everything in Azure was set up, and what to do when something breaks are in the
 runbook, [`specs/019-automated-deployment/quickstart.md`](specs/019-automated-deployment/quickstart.md):
@@ -219,7 +214,7 @@ Uploading TCGplayer packing-slip PDFs remains as the fallback for when the API i
 
 TCGplayer order data is authoritative. Both paths sit behind an import boundary, so neither is tied to the picker workflow.
 
-Loot's API access is governed by TCGplayer's API Terms and Conditions and a signed addendum, and breaking the terms can end access. The rules every change must follow are in [`CLAUDE.md`](CLAUDE.md#tcgplayer-api-agreement). Getting the credentials and adding them to stage and production is in [`specs/020-tcgplayer-api-import/tcgplayer-setup.md`](specs/020-tcgplayer-api-import/tcgplayer-setup.md).
+Loot's API access is governed by TCGplayer's API Terms and Conditions and a signed addendum, and breaking the terms can end access. The rules every change must follow are in [`CLAUDE.md`](CLAUDE.md#tcgplayer-api-agreement). Getting the credentials and adding them to production is in [`specs/020-tcgplayer-api-import/tcgplayer-setup.md`](specs/020-tcgplayer-api-import/tcgplayer-setup.md).
 
 ## Card Catalog Enrichment
 

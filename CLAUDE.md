@@ -57,7 +57,7 @@ Do NOT use `/speckit-implement`, `/branch-review`, `/review-remediation` or `/sp
 1. Work on the feature branch in the main checkout, so the owner can follow along in their own editor. Do not use git worktrees (skip using-git-worktrees).
 2. subagent-driven-development: one fresh subagent per task from `tasks.md`, test-first (red, green, refactor), then a spec-compliance review and a code-quality review. Check each task off in `tasks.md` as it lands.
 3. requesting-code-review: before merge. Fix Critical and Important findings test-first (the regression test that shows the defect comes before the fix). A review round with no Critical or Important findings is the stopping point; further rounds have diminishing returns.
-4. finishing-a-development-branch (or `/ship`): merge or PR. A merge to `main` deploys to stage.
+4. finishing-a-development-branch (or `/ship`): merge or PR. A merge to `main` deploys to production.
 
 If implementation or review shows the spec or plan is wrong, **stop and surface it**: a flawed plan returns to `/speckit-plan`, and an unresolved or contradictory requirement returns to `/speckit-clarify`. Update `spec.md` or `plan.md` first, then continue. Never silently redesign the feature or normalize the spec to match the code.
 

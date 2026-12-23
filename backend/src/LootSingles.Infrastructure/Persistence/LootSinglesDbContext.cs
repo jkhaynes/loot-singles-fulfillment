@@ -31,7 +31,7 @@ public class LootSinglesDbContext : DbContext, IDataProtectionKeyContext
     /// container scales to zero when idle: with the default in-memory key ring, every quiet spell
     /// would invalidate every signed-in session, so a picker taking a break would come back signed
     /// out. Each environment has its own database and therefore its own key ring, which is the
-    /// intended isolation — a cookie issued by stage is not valid in production.
+    /// intended isolation — a cookie issued by a local app is not valid in production.
     ///
     /// The <c>Xml</c> column holds key material. It MUST NOT be logged, echoed in diagnostics, or
     /// returned by any endpoint; protection at rest is the database's own encryption.
