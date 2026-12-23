@@ -111,7 +111,7 @@
     },
     {
       "orderNumber": "SYN-0005-A1",
-      "orderStatusTypeId": 1,
+      "orderStatusTypeId": 2,
       "orderDeliveryTypeId": 1,
       "orderPickupStatusTypeId": null,
       "orderTypeId": 1,

@@ -8,7 +8,7 @@
 | `Tcgplayer:PrivateKey` | **Yes** | none | The **existing** client secret. |
 | `Tcgplayer:AccessToken` | **Yes** | none | The store's **existing** access token, sent as `X-Tcg-Access-Token`. |
 | `Tcgplayer:StoreKey` | No | none | Optional. When unset, resolved once with `GET /stores/self`. |
-| `Tcgplayer:OpenOrderStatuses` | No | `["Processing", "Ready To Ship"]` | Order status **names** that make a shipped (not in-store pickup) order open (FR-004). Resolved to ids through the manifest's `orderStatusTypes`. Change them without a code change: `Tcgplayer__OpenOrderStatuses__0`, `__1`, … |
+| `Tcgplayer:OpenOrderStatuses` | No | `["Ready To Ship"]` | Order status **names** that make a shipped (not in-store pickup) order open (FR-004). Resolved to ids through the manifest's `orderStatusTypes`. Change them without a code change: `Tcgplayer__OpenOrderStatuses__0`, `__1`, … |
 | `Tcgplayer:OpenPickupStatuses` | No | `["Received"]` | Pickup status **names** that make an in-store pickup order open (FR-004). Resolved through the manifest's `orderPickupStatusTypes`. `Tcgplayer__OpenPickupStatuses__0`, … |
 | `Tcgplayer:OrderTypes` | No | `["Normal"]` | Order type **names** that can be open (FR-004); Direct orders are not. Resolved through the manifest's `orderTypes`. `Tcgplayer__OrderTypes__0`, … |
 | `Tcgplayer:CallsPerMinute` | No | `120` | Per process. Startup **fails** if the value is below 1 or above **150**, so two processes overlapping during a release can never exceed the agreement's 300, whatever is configured. |

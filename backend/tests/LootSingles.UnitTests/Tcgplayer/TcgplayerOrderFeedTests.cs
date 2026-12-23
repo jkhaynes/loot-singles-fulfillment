@@ -53,7 +53,7 @@ public sealed class TcgplayerOrderFeedTests
             harness.Requests.Select(request => Classify(request.RequestUri!.AbsolutePath))
         );
         Assert.StartsWith(
-            "?orderStatusIds=1,2&pickupStatusIds=1&orderTypeIds=1&",
+            "?orderStatusIds=2&pickupStatusIds=1&orderTypeIds=1&",
             harness.Requests[1].RequestUri!.Query
         );
     }

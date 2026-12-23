@@ -31,11 +31,11 @@ Every fact about the TCGplayer API below comes from TCGplayer's **published docu
 
 ## 3. Which orders are "open" (FR-004)
 
-**Decision** (amended 2026-10-10, spec Clarifications): an order is open when its order type is one of `Tcgplayer:OrderTypes` (default `["Normal"]`) **and** either
-- its delivery type is not in-store pickup and its order status is one of `Tcgplayer:OpenOrderStatuses` (default `["Processing", "Ready To Ship"]`), or
+**Decision** (amended 2026-10-10 and 2026-12-23, spec Clarifications): an order is open when its order type is one of `Tcgplayer:OrderTypes` (default `["Normal"]`) **and** either
+- its delivery type is not in-store pickup and its order status is one of `Tcgplayer:OpenOrderStatuses` (default `["Ready To Ship"]`), or
 - its delivery type is in-store pickup and its pickup status is one of `Tcgplayer:OpenPickupStatuses` (default `["Received"]`).
 
-This matches the seller portal's open-orders view. All three lists are **names**. Each import resolves them to ids with `GET /stores/{storeKey}/orders/manifest` (`orderStatusTypes`, `orderPickupStatusTypes`, `orderTypes`). A configured name missing from the manifest stops the import with a typed `TcgplayerResponseInvalid` failure that names it. It never falls back to searching every order.
+This is the seller portal's open-orders view without shipped orders still in Processing, which the Product Owner excluded on 2026-12-23. All three lists are **names**. Each import resolves them to ids with `GET /stores/{storeKey}/orders/manifest` (`orderStatusTypes`, `orderPickupStatusTypes`, `orderTypes`). A configured name missing from the manifest stops the import with a typed `TcgplayerResponseInvalid` failure that names it. It never falls back to searching every order.
 
 **The search filters are partial** (live finding, 2026-10-10, counts only): `orderStatusIds` narrows only shipped orders and returns every in-store pickup order; `pickupStatusIds` narrows only pickup orders and returns every shipped order; `orderTypeIds` behaves the same partial way. Sending only `orderStatusIds` imported about 1,568 orders that were not open into the dev database. Sent together, the filters return exactly the open orders (confirmed live: 19 Ready To Ship plus 3 Received). So:
 
@@ -242,7 +242,7 @@ The calls match TCGplayer's own reference, so the 403s are application permissio
 
 **Probe result, 2026-10-09** (reported in words by the person who ran it). Every assumption the plan made held:
 
-1. **Open status**: the manifest's statuses are Unknown, Processing, Ready To Ship, Shipped, Delivered and Cancelled. The name is **"Ready To Ship"**, with a capital "To", and the configured default now uses that exact spelling. Whether Processing orders should also import is a Product Owner question; adding it is a configuration change.
+1. **Open status**: the manifest's statuses are Unknown, Processing, Ready To Ship, Shipped, Delivered and Cancelled. The name is **"Ready To Ship"**, with a capital "To", and the configured default now uses that exact spelling. Processing orders are not imported (Product Owner decision, 2026-12-23); adding them back is a configuration change.
 2. **`productCount` counts units**: on a sampled order with 2 lines totalling 3 cards, `productCount` was 3, the sum of line quantities 3, and the items `totalItems` 2. The items `totalItems` counts lines. §5's units check stands.
 3. **Collector number**: the product's `extendedData` holds it under `Number` (display name "#"). 8 of 8 sampled products had it. The other names seen were `FlavorText`, `OracleText`, `P`, `T`, `Rarity` and `SubType`. The sample was all Magic, so Pokémon and Lorcana are unconfirmed; a missing number shows "No number" (FR-008).
 4. **Wording**: conditions seen were "Near Mint", "Lightly Played", "Near Mint Foil" and "Lightly Played Foil". `printing` is its own field ("Normal" or "Foil") and agrees with `isFoil`. The foil suffix on the condition is the case §7 already handles through `ConditionVariantParser`. Language was English and rarities Mythic and Rare.

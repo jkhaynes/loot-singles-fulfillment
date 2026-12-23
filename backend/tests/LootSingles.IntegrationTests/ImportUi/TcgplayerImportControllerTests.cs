@@ -135,7 +135,7 @@ public sealed class TcgplayerImportControllerTests
             stub.Requests.Where(request => request.Route == "search"),
             request =>
             {
-                Assert.Contains("orderStatusIds=1,2", request.Query);
+                Assert.Contains("orderStatusIds=2&", request.Query);
                 Assert.Contains("pickupStatusIds=1", request.Query);
                 Assert.Contains("orderTypeIds=1", request.Query);
             }

@@ -11,9 +11,8 @@ namespace LootSingles.IntegrationTests.Tcgplayer;
 /// </summary>
 public sealed class SyntheticTcgplayerHandlerTests
 {
-    // The fixture manifest's ids for the default names: Processing and Ready To Ship, Received,
-    // Normal.
-    private const string Statuses = "orderStatusIds=1,2";
+    // The fixture manifest's ids for the default names: Ready To Ship, Received, Normal.
+    private const string Statuses = "orderStatusIds=2";
     private const string PickupStatuses = "pickupStatusIds=1";
     private const string Types = "orderTypeIds=1";
 
