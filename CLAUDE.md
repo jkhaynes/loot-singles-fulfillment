@@ -43,8 +43,6 @@ Particular to this project:
 
 If the build or a review shows the spec is wrong, **stop and surface it**. Update `spec.md` first, then continue. Never silently redesign the feature or normalize the spec to match the code.
 
-
-
 ## Important Boundary
 
 Do not originate or replace a product specification or technical plan by improvising when an approved spec or tickets already exist for that feature. If implementation discovers a contradictory requirement, a missing business rule, an unclear workflow, an architectural conflict, or a requirement that cannot reasonably be implemented as specified, **stop and surface the problem** rather than silently redesigning the feature or normalizing the specification to match whatever was implemented. Settle it with the owner and update the spec.
