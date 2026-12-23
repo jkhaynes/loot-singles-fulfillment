@@ -83,6 +83,10 @@
   post-deployment checks (FR-018, FR-024), automatic restoration of the previous version (FR-017),
   and additive-only schema changes (FR-016), which matter more now than before.
 
+- Q: Should a merge that changes only documentation deploy? → A: **No** (Product Owner decision).
+  Nothing in the running application would change. Documentation means Markdown files and everything
+  under `docs/` and `specs/`; a merge that also touches anything else deploys as usual.
+
 The requirements below are amended to match. The two earlier sessions above, and `plan.md`,
 `research.md`, `data-model.md` and `tasks.md`, are kept as the record of the original two-environment
 design; where they differ from this session, this session wins.
@@ -232,7 +236,7 @@ live view, then find the corresponding record.
 #### Releasing
 
 - **FR-008**: Merging to the main branch MUST deploy that commit to production with no
-  further human action.
+  further human action, unless the merge changes only documentation (Clarifications, 2026-12-23).
 - **FR-009**: Deployments to a single environment MUST NOT overlap. A failing deployment's recovery
   MUST NOT replace a newer successful deployment.
 - **FR-010**: The automated quality checks MUST pass against the merged result before production
@@ -307,7 +311,7 @@ live view, then find the corresponding record.
 
 - **SC-001**: A picker at the shop can sign in, claim an order and record a pick on a store device,
   with no developer machine running and no manual startup step.
-- **SC-002**: A merged pull request reaches production with **zero** manual actions after
+- **SC-002**: A merged pull request that changes more than documentation reaches production with **zero** manual actions after
   the merge.
 - **SC-003**: Production cannot be changed from any branch other than main.
 - **SC-004**: The version running in production after a release is the merged commit that passed the

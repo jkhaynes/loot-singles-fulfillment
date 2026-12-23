@@ -44,6 +44,22 @@ public sealed class DeploymentConfigurationTests
     }
 
     [Fact]
+    public void Only_documentation_is_exempt_from_starting_a_production_deploy()
+    {
+        var lines = ReadWorkflow("deploy-production.yml").Split('\n');
+
+        var ignored = lines
+            .SkipWhile(line => line != "    paths-ignore:")
+            .Skip(1)
+            .TakeWhile(line => line.StartsWith("      - ", StringComparison.Ordinal))
+            .Select(line => line.Trim()[2..].Trim('"'));
+
+        // The whole list, because adding a path here silently stops real changes from reaching the
+        // shop: the merge succeeds, no run appears, and nothing reports a failure (FR-008).
+        Assert.Equal(["**/*.md", "docs/**", "specs/**"], ignored);
+    }
+
+    [Fact]
     public void Production_deploy_workflow_passes_the_quality_gate_before_it_builds_or_deploys()
     {
         var workflow = ReadWorkflow("deploy-production.yml");

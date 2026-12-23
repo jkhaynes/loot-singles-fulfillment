@@ -172,7 +172,8 @@ npm --prefix frontend run format:check
 ## Deployment
 
 The app runs on Azure Container Apps in one environment, production:
-https://fulfillment.lootcardshop.com. Every merge to `main` deploys to it automatically.
+https://fulfillment.lootcardshop.com. Every merge to `main` deploys to it
+automatically, unless it changes only documentation (Markdown files, `docs/` or `specs/`).
 
 One container image serves both the API and the built web app from a single address, because the
 session cookie is `SameSite=Strict` and a browser will not send it to another origin (PRD §40.8,

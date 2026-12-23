@@ -39,7 +39,7 @@ Particular to this project:
 - Anything that adds user-visible behavior is a feature and needs a spec.
 - Work on the feature branch in the main checkout, so the owner can follow along in their own editor. Do not use git worktrees: skip step 1 of the feature track.
 - After `/to-spec` and before `/to-tickets`, stop for the human architecture and changeability review (constitution, "Architecture and Changeability Review"). After `/to-tickets`, stop for human approval of the tickets.
-- A merge to `main` deploys to production.
+- A merge to `main` deploys to production, unless it changes only documentation (Markdown, `docs/`, `specs/`).
 
 If the build or a review shows the spec is wrong, **stop and surface it**. Update `spec.md` first, then continue. Never silently redesign the feature or normalize the spec to match the code.
 

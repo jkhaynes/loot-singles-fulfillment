@@ -73,7 +73,7 @@ Critical and Important findings are fixed before merge; behavioral fixes are tes
 
 ## Feature Branches
 
-No product feature work is committed directly to `main`. Each feature is developed on its own branch in the main checkout (no git worktrees, so the owner can follow along in their own editor) and merged via pull request after review and CI. A merge to `main` deploys to production.
+No product feature work is committed directly to `main`. Each feature is developed on its own branch in the main checkout (no git worktrees, so the owner can follow along in their own editor) and merged via pull request after review and CI. A merge to `main` deploys to production, unless it changes only documentation.
 
 ## Testing
 

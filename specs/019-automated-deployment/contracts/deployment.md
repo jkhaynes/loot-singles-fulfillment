@@ -32,7 +32,7 @@ the argument selects the behaviour.
 
 | Aspect | Value |
 |---|---|
-| Trigger | Push to `main`; manual dispatch, refused for any other branch |
+| Trigger | Push to `main`, unless only Markdown, `docs/` or `specs/` changed; manual dispatch, refused for any other branch |
 | Approval | Whatever the `production` GitHub environment requires; the workflow adds none |
 | Concurrency | Group `deploy-production`, `cancel-in-progress: false` |
 | Environment | `production`, branch-restricted to `main` |
@@ -47,7 +47,7 @@ restore. Reactivating a previous revision would be simpler but does not work in 
 
 **Guarantees**
 
-- A merge starts the deployment by itself (FR-008, SC-002).
+- A merge starts the deployment by itself, unless it changes only documentation (FR-008, SC-002).
 - The quality gate runs against the merged result, which no pull request tested, and nothing is
   built or deployed unless it passes (FR-010).
 - No branch other than `main` can reach production (FR-011, SC-003).
