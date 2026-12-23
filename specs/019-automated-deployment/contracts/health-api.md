@@ -16,7 +16,7 @@ Liveness. Answers only "is this process up and serving HTTP?"
 | Database access | **None, ever.** This is the contract, not an optimisation. |
 | Success | `200 OK`, empty body |
 | Failure | The process is not serving; the platform sees no response |
-| Callers | The container platform's probe; the post-deployment check in both environments |
+| Callers | The container platform's probe; the post-deployment check |
 
 **Guarantees**
 
@@ -52,16 +52,14 @@ Readiness against the database, for the **application's own identity**.
 observable — a broken database produces a 500 on the sign-in page. No data, count, name or
 configuration value is exposed.
 
-**Why production only**: stage's database is free-tier and auto-pauses. Each call wakes it and
-consumes at least an hour of a roughly 55-hour monthly allowance. Production's is always awake, so
-the check costs nothing and needs no retry loop. A broken stage database announces itself the moment
-anyone opens stage.
+**Why it is opt-in**: on an auto-pausing free-tier database each call wakes the database and consumes
+at least an hour of a roughly 55-hour monthly allowance. Production's is always awake, so the check
+costs nothing and needs no retry loop. (Stage, the environment this protected, was retired
+2026-12-23; the rule stays for any future environment.)
 
 **How that is enforced** (amended 2026-09-23, review finding BR-001): the endpoint is registered only
 when `HealthChecks:ExposeDatabaseEndpoint` is true, and it is **absent by default**. Production sets
-it; stage does not. Before this, "production only" described which workflow called the endpoint, not
-where it existed — it was registered in every environment and anonymous, so anything that found
-stage's public address could drain the allowance and take stage offline until the 1st of the month.
+it.
 
 Opting in rather than out matters: a new environment is quiet until it asks for the check, so the
 allowance cannot be spent by an environment nobody thought about. Where the flag is unset the route

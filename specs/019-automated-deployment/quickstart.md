@@ -2,6 +2,14 @@
 
 **Feature**: 019 | **Date**: 2026-09-22
 
+> **Stage was retired on 2026-12-23 (Product Owner decision).** Production is the only environment,
+> and every merge to `main` starts a deployment to it. Part H is current. Part I covers taking stage
+> down.
+>
+> Parts A to G are kept as the record of how Azure was set up, for both environments. If you ever
+> rebuild production from them, skip every stage step, read `stage` in a resource name as `prod`,
+> and ignore comparisons between the two.
+
 Three parts:
 
 1. **Validate the application changes locally** — repeatable, safe, no Azure account needed.
@@ -1354,62 +1362,29 @@ you, and this does not replace it.
 Everything before this part is done once. This part is done every time a change ships. Written
 from the first real releases, 2026-09-23.
 
-### Stage releases itself
+### A merge starts the production release
 
-Merging a pull request into `main` starts **Deploy to stage** on its own. There is nothing to press.
-It runs the quality checks again on the merged code, builds the image, runs the migration, switches
-the app to the new image and checks the live site. It takes 10 to 15 minutes, most of it the backend
-tests.
+Merging a pull request into `main` starts **Deploy to production** on its own. It runs the quality
+checks again on the merged code, builds the image, runs the migration, switches the app to the new
+image and checks the live site, including that the app can read its database. It takes 10 to 15
+minutes, most of it the backend tests.
 
-Watch it under the repository's **Actions** tab → **Deploy to stage**. Green means stage runs the
-merged commit. Red at any step after the image was recorded means the workflow already put the
-previous image back — stage is on the last good version, and the failed step's log says why.
+**There is no test environment before the shop.** Try the change locally before merging it.
 
-**Check stage yourself before releasing it further.** Sign in at
-**https://fulfillment-test.lootcardshop.com** and try the change. That is the whole point of stage.
+Watch it under the repository's **Actions** tab → **Deploy to production**. If the `production`
+GitHub environment has a required reviewer, the run shows **Waiting** before the deploy job, and
+nothing in production changes until someone approves it.
 
-### Production is released by hand, one named commit at a time
-
-**1. Get the full commit id** that stage is running. It must be all 40 characters — the workflow
-refuses a short one before touching anything:
-
-```powershell
-git fetch origin
-git rev-parse origin/main
-```
-
-That is the latest merge. To be sure it is what stage runs:
-
-```powershell
-az containerapp show -g rg-loot-singles-stage -n ca-loot-singles-stage `
-  --query "properties.template.containers[0].image" -o tsv
-```
-
-The image ends in `sha-` followed by the same 40 characters.
-
-**2. Start the release.** GitHub → **Actions** → **Deploy to production** in the left sidebar →
-**Run workflow** → leave the branch on `main` → paste the full id into **commit** → **Run workflow**.
-
-**3. Approve it.** Open the new run; it shows **Waiting**. The job is named **Deploy &lt;commit&gt; to
-production** — confirm it is the commit you meant, because this is the moment you are approving
-exactly that build. Then **Review deployments** → tick **production** → **Approve and deploy**.
-
-Nothing touches production until you approve. Declining, or leaving it waiting, changes nothing.
-Merging something else while it waits does not change what it ships either — the commit was fixed
-when you pressed **Run workflow**.
-
-**4. Watch it finish.** Three to five minutes: migration, app update, smoke test. The smoke test's
-last check, `check /health/database 200`, is the one that proves the production app can still read
-its own database.
-
-**If it goes red**, the workflow has already put production back on the image it was running, and
-the failed step's log says why. Nothing is half-deployed, with one exception worth knowing: a
+Green means production runs the merged commit. If a step fails after the current image was recorded,
+the workflow puts that image back, and the failed step's log says why. One exception worth knowing: a
 migration that ran stays applied, because the rollback restores the image, never the schema. That is
-safe only because migrations must be additive (FR-016), which a test enforces.
+safe only because migrations must be additive (FR-016).
 
-**5. Check it yourself.** Open **https://fulfillment.lootcardshop.com**. The design keeps anyone
-signed in signed in across a release (FR-026); being signed in before and after one is the check
-that confirms it (T036).
+Then open **https://fulfillment.lootcardshop.com** and check the change yourself.
+
+### Undoing a release
+
+Revert the pull request on GitHub and merge the revert. It deploys like any other merge.
 
 ### When to release
 
@@ -1419,16 +1394,36 @@ that proves it (T049) — until then, a quiet moment is the cautious choice.
 
 ---
 
+## Part I — Taking stage down
+
+Once, by hand, after the change that retired stage has merged. Nothing in the repository depends on
+it any more.
+
+1. **DNS first.** Ask the domain's owner to delete two Namecheap rows: CNAME `fulfillment-test` and
+   TXT `asuid.fulfillment-test`. Doing this before deleting the app avoids leaving a shop address
+   pointing at something that no longer exists. Leave `fulfillment` and `asuid.fulfillment` alone.
+2. **Delete the resource group `rg-loot-singles-stage`.** Read the list it shows first: container
+   app, migrate job, SQL server and database, two identities. **This permanently deletes stage's
+   database**, which may hold real orders and packing slips.
+   **Do not delete `rg-loot-singles-shared`**; production runs in it.
+3. **Delete stage's certificate**, if it remains: `cae-loot-singles` → **Certificates** → the managed
+   certificate for `fulfillment-test.lootcardshop.com`.
+4. **Delete the app registration** `github-loot-singles-stage` (Microsoft Entra ID → App
+   registrations).
+5. **Delete the GitHub environment** `stage` (Settings → Environments).
+
+The monthly cost barely changes: stage used free tiers, and the shared public IP stays for
+production.
+
+---
+
 # Part 3 — What only a real deployment proves
 
-Once per environment, by hand. No test or script substitutes for these.
+By hand. No test or script substitutes for these.
 
 1. **Sign in on a phone** over the public address, claim an order, record a pick. The first real
    *write* through the application identity (SC-001).
 2. **Deploy again** and confirm you are still signed in (SC-005).
-3. **Merge a change while a production release waits for approval**, then approve, and confirm
-   production runs the commit that was named — not the newer one. This is the single most valuable
-   check in the feature and the easiest to skip because the release "obviously" works (SC-004).
-4. **Find a log line from days ago** in the workspace, not the live stream (SC-006).
-5. **Read a sample of retained records** and confirm no customer names, addresses, PINs or tokens
+3. **Find a log line from days ago** in the workspace, not the live stream (SC-006).
+4. **Read a sample of retained records** and confirm no customer names, addresses, PINs or tokens
    appear (FR-022).

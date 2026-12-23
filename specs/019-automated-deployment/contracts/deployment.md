@@ -1,9 +1,9 @@
 # Contract: Deployment workflows and the image
 
-**Feature**: 019 | **Date**: 2026-09-22
+**Feature**: 019 | **Date**: 2026-09-22 | **Amended**: 2026-12-23 (stage retired; a merge starts the production deploy)
 
 The interfaces this feature exposes that are not HTTP: the container image's command line, and the
-two deployment workflows.
+deployment workflow.
 
 ## Image command line
 
@@ -28,14 +28,14 @@ the argument selects the behaviour.
 - The image runs as a **non-root** user and contains no secret. The registry is public, so anything
   baked into the image is public.
 
-## `deploy-stage.yml`
+## `deploy-production.yml`
 
 | Aspect | Value |
 |---|---|
-| Trigger | Push to `main`; manual dispatch |
-| Approval | None |
-| Concurrency | Group `deploy-stage`, `cancel-in-progress: false` |
-| Environment | `stage`, branch-restricted to `main` |
+| Trigger | Push to `main`; manual dispatch, refused for any other branch |
+| Approval | Whatever the `production` GitHub environment requires; the workflow adds none |
+| Concurrency | Group `deploy-production`, `cancel-in-progress: false` |
+| Environment | `production`, branch-restricted to `main` |
 
 **Sequence**: quality gate against the merge commit → build and push `sha-<commit>` → **record the
 running image** → run the migrate job and wait → update the Container App → post-deployment check →
@@ -47,53 +47,22 @@ restore. Reactivating a previous revision would be simpler but does not work in 
 
 **Guarantees**
 
-- No manual action occurs between the merge and stage running that commit (FR-008, SC-002).
-- The quality gate runs against the merged result, which no pull request tested (FR-010).
+- A merge starts the deployment by itself (FR-008, SC-002).
+- The quality gate runs against the merged result, which no pull request tested, and nothing is
+  built or deployed unless it passes (FR-010).
+- No branch other than `main` can reach production (FR-011, SC-003).
+- Production runs the image built from that commit in the same run (FR-014).
 - Migration completes before the new version serves traffic (FR-015).
-
-## `deploy-production.yml`
-
-| Aspect | Value |
-|---|---|
-| Trigger | Manual dispatch only |
-| Input | `commit` — **required, no default** |
-| Approval | Required reviewer; self-approval permitted |
-| Concurrency | Group `deploy-production`, `cancel-in-progress: false` |
-| Environment | `production`, branch-restricted to `main` |
-| Job name | Interpolates `commit`, e.g. `Deploy 83601e5 to production` |
-
-**Sequence**: the single job is gated, so **nothing runs until approval**. Then: run the migrate job
-and wait → update the Container App → post-deployment check including `/health/database` → on any
-failure, redeploy the image recorded before the migration began (research.md §12 — reactivating a
-previous revision does not work in single-revision mode).
-
-**Guarantees**
-
-- Merging code never changes production (FR-011, SC-003).
-- The `commit` input is a literal value fixed when the run starts. A merge to `main` while the run
-  waits for approval cannot change what ships (FR-013, SC-004).
-- The approver sees the commit in the job list, which is the panel holding the *Review deployments*
-  button (FR-013).
-- Production runs `ghcr.io/…:sha-<commit>` — the artifact already built for that commit. Nothing is
-  rebuilt (FR-014).
-- Declining or never approving leaves production untouched (FR-012).
-
-**Why the input has no default**: a default would let the workflow run without anyone naming a
-version, which is the approve-a-lookup failure this design exists to prevent (research.md §10). A
-text assertion pins it.
 
 ## Post-deployment check
 
-| Check | Stage | Production | Proves |
-|---|---|---|---|
-| `GET /health` → 200 | ✓ | ✓ | The process started and serves HTTP |
-| `GET /api/unknown` → 404 | ✓ | ✓ | Fallback ordering; an API route is not returning HTML |
-| `GET /api/orders` → 401 | ✓ | ✓ | Authentication is wired and the endpoint is protected |
-| `GET /` → HTML containing `id="root"` | ✓ | ✓ | The web build was copied into the image |
-| `GET /health/database` → 200 | — | ✓ | The **application's** identity reaches the database (FR-024) |
-
-Stage omits the last check deliberately; the asymmetry is explained in `contracts/health-api.md` and
-pinned by a text assertion so it is not "fixed" into symmetry later.
+| Check | Proves |
+|---|---|
+| `GET /health` → 200 | The process started and serves HTTP |
+| `GET /api/unknown` → 404 | Fallback ordering; an API route is not returning HTML |
+| `GET /api/orders` → 401 | Authentication is wired and the endpoint is protected |
+| `GET /` → HTML containing `id="root"` | The web build was copied into the image |
+| `GET /health/database` → 200 | The **application's** identity reaches the database (FR-024) |
 
 ## Secrets contract
 
@@ -105,16 +74,15 @@ Server=…;Authentication=Active Directory Managed Identity;User Id=<clientId>;D
 ```
 
 It is an ordinary environment variable, not a secret — no Key Vault, no GitHub secret, nothing to
-rotate. Azure sign-in uses OIDC federated credentials scoped to each environment's container app and
-migrate job specifically, so stage's credential cannot reach production (FR-006). Each GitHub
-environment holds plain variables:
+rotate. Azure sign-in uses OIDC federated credentials scoped to the container app and
+migrate job specifically (FR-006). The GitHub environment holds plain variables:
 subscription, tenant and client ids, resource group, app and job names, and the public URL.
 
 The bootstrap PIN is credential-shaped too, but it exists for one job run and is changed at first
 sign-in (FR-032).
 
-**Feature 020 adds the repository's first deployment secrets**: three Container Apps secrets on each
-environment's container app, which hold Loot's TCGplayer API credentials.
+**Feature 020 adds the repository's first deployment secrets**: three Container Apps secrets on the
+container app, which hold Loot's TCGplayer API credentials.
 
 | Secret | Holds | Referenced by |
 |---|---|---|
@@ -122,7 +90,7 @@ environment's container app, which hold Loot's TCGplayer API credentials.
 | `tcgplayer-private-key` | the private key | `Tcgplayer__PrivateKey=secretref:tcgplayer-private-key` |
 | `tcgplayer-access-token` | the store access token | `Tcgplayer__AccessToken=secretref:tcgplayer-access-token` |
 
-They are created by hand in the portal, stage first, then production, and never appear in the
+They are created by hand in the portal and never appear in the
 repository, the image, a GitHub secret or a workflow. The steps are in
 [`specs/020-tcgplayer-api-import/tcgplayer-setup.md`](../../020-tcgplayer-api-import/tcgplayer-setup.md)
 Part 3, and the contract is `specs/020-tcgplayer-api-import/contracts/configuration.md`. Until all
