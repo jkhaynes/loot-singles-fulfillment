@@ -28,14 +28,14 @@ All decisions below come from reading the current code (2026-10-10). No TCGplaye
 
 ## R3. Which mock orders a press returns
 
-**Decision**: Locally, the open-order list is SYN-0001 to SYN-0005 and SYN-0008 to SYN-0010, the same list the E2E host uses (`E2EHost/Program.cs:101-105`). SYN-0011 to SYN-0013 are still in the store as not-open orders, so the open-order rules run (spec Edge Cases). SYN-0006 and SYN-0007 are deliberately invalid and are left out, so a second press can reach "No new orders" (FR-007). Their rejection paths stay covered by the existing tests.
+**Decision**: Locally, the open-order list is SYN-0001 to SYN-0005 and SYN-0008 to SYN-0010, the same list the E2E host uses (`E2EHost/Program.cs:101-105`). SYN-0011 to SYN-0014 are still in the store as not-open orders (SYN-0014 is an in-store pickup), so the open-order rules run (spec Edge Cases). SYN-0006 and SYN-0007 are deliberately invalid and are left out, so a second press can reach "No new orders" (FR-007). Their rejection paths stay covered by the existing tests.
 
 The local configuration also uses the stub's page size of 2, so paging runs too.
 
 **High-risk coverage (SC-004)**:
 - quantity greater than one: SYN-0002;
 - foil: SYN-0003;
-- non-English, and in-store pickup: SYN-0004;
+- non-English: SYN-0004;
 - paged items: SYN-0005;
 - condition and printing wording: SYN-0008;
 - sealed product with no collector number: SYN-0009;

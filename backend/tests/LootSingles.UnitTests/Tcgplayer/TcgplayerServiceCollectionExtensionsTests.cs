@@ -159,7 +159,7 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
 
         // The token request and the first manifest call use both slots of this minute.
         Assert.Equal(
-            [1, 2],
+            [2],
             (await client.GetOpenOrderIdsAsync(CancellationToken.None)).OrderStatusIds
         );
 
@@ -171,7 +171,7 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
 
         time.Advance(TimeSpan.FromSeconds(29));
 
-        Assert.Equal([1, 2], (await waiting.WaitAsync(TimeSpan.FromSeconds(10))).OrderStatusIds);
+        Assert.Equal([2], (await waiting.WaitAsync(TimeSpan.FromSeconds(10))).OrderStatusIds);
         Assert.Equal(3, provider.GetRequiredService<TcgplayerRateLimiter>().CallCount);
     }
 
