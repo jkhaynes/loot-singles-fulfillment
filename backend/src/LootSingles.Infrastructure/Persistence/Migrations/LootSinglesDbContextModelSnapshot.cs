@@ -225,6 +225,9 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
                     b.Property<int>("FulfillmentType")
                         .HasColumnType("int");
 
+                    b.Property<bool>("HasBeenFinished")
+                        .HasColumnType("bit");
+
                     b.Property<int>("ImportSource")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")

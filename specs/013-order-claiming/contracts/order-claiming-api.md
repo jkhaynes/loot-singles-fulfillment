@@ -76,6 +76,10 @@ When claimed: `"status": "inProgress"`, `"claimedByEmployeeId": 7`,
 | `409 Conflict` | Order is not currently claimed by the caller (unclaimed, claimed by someone else, or already released/force-released in a race — Edge Cases §4) | `{ "error": "not_your_claim" }` |
 | `401 Unauthorized` | No/expired session | `{ "error": "not_authenticated" }` |
 
+> **023 adds `POST /api/orders/{orderId}/finish`**, with the same access, body and responses. It ends
+> the picking as well as the claim: an order with a product nobody looked at becomes
+> `needsAttention`, not `ready`.
+
 ## New: `POST /api/orders/{orderId}/force-release` (FR-010, US5)
 
 **Auth required**: Yes — `EmployeeRole.ManagerAdmin` only (mirrors `[Authorize(Roles =

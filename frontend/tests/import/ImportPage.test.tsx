@@ -311,7 +311,7 @@ describe('ImportPage', () => {
       reason: 'finished',
       fulfillmentType: 'shipping',
       wasPicked: false,
-      hasIssue: false,
+      needsAttention: false,
       claimedByEmployeeId: null,
       claimedByEmployeeName: null,
       ...order,
@@ -741,7 +741,7 @@ describe('ImportPage', () => {
           closed: [
             closed('F-1'),
             closed('F-2', { wasPicked: true }),
-            closed('F-3', { hasIssue: true }),
+            closed('F-3', { needsAttention: true }),
             closed('C-1', { reason: 'cancelled' }),
           ],
         })
@@ -775,7 +775,7 @@ describe('ImportPage', () => {
       })
 
       it('says a cancelled order that had an issue is in the Review area', async () => {
-        await updateWith({ closed: [closed('R-1', { reason: 'cancelled', hasIssue: true })] })
+        await updateWith({ closed: [closed('R-1', { reason: 'cancelled', needsAttention: true })] })
         expect(screen.getByRole('alert')).toHaveTextContent(
           'R-1 is in the Review area. Take it out and put the cards away.',
         )

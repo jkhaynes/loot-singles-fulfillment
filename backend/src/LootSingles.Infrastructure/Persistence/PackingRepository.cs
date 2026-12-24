@@ -261,8 +261,8 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
         );
     }
 
-    // NeedsAttention is derived from a reported issue on any line. The label's IsHeld is wider and
-    // also covers products nobody looked at, which here are "not finished picking", not a manager's.
+    // Only a reported issue is a manager's to decide. The label's IsHeld and NeedsAttention are wider
+    // and also cover products nobody looked at, which here are "not finished picking".
     private static (bool CanPack, string? BlockedReason) Packability(Order order)
     {
         if (order.PackedAt is not null)
@@ -283,7 +283,8 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
 
         var unfinished = order.Status switch
         {
-            OrderStatus.NeedsAttention =>
+            OrderStatus.NeedsAttention
+                when order.OrderLines.Any(line => line.PickOutcome == PickOutcome.HasIssue) =>
                 "A manager still has to decide what happens to one of its products.",
             OrderStatus.Picked => null,
             _ => "This order has not finished picking yet.",

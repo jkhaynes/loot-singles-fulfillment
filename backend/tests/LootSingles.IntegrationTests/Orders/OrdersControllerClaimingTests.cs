@@ -521,6 +521,77 @@ public sealed class OrdersControllerClaimingTests
         Assert.Equal("picked", document.RootElement.GetProperty("status").GetString());
     }
 
+    // 023 (owner, 2026-12-24): finished with a card nobody looked at, the sleeve is in the Review
+    // area, so the order may not look like fresh work until every card is picked.
+    [Fact]
+    public async Task Finish_OrderWithACardNobodyLookedAt_NeedsAttentionUntilTheLastCardIsPicked()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "shortfinisher");
+        var target = ClaimedOrder("SHORT-ORDER", employee, PickOutcome.Picked, null);
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(target);
+            return Task.CompletedTask;
+        });
+        var url = $"/api/orders/{target.Id}";
+
+        Assert.Equal("needsAttention", await PostForStatusAsync(client, $"{url}/finish"));
+        var next = await PickNextAsync(client, "shipping");
+        Assert.Equal(HttpStatusCode.Conflict, next.StatusCode);
+
+        Assert.Equal("needsAttention", await PostForStatusAsync(client, $"{url}/claim"));
+        Assert.Equal("needsAttention", await PostForStatusAsync(client, $"{url}/release"));
+
+        Assert.Equal("needsAttention", await PostForStatusAsync(client, $"{url}/claim"));
+        var lastLineId = target.OrderLines.Last().Id;
+        Assert.Equal("picked", await PostForStatusAsync(client, $"{url}/lines/{lastLineId}/pick"));
+        Assert.Equal("picked", await PostForStatusAsync(client, $"{url}/finish"));
+    }
+
+    [Fact]
+    public async Task Release_OrderWithACardNobodyLookedAt_GoesBackToReady()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "halfreleaser");
+        var target = ClaimedOrder("HALF-ORDER", employee, PickOutcome.Picked, null);
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(target);
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal("ready", await PostForStatusAsync(client, $"/api/orders/{target.Id}/release"));
+    }
+
+    [Fact]
+    public async Task Finish_OrderSomeoneElseHolds_IsRefused()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (_, holder) = await LoginAsync(factory, "finishholder");
+        var (client, _) = await LoginAsync(factory, "finishother");
+        var target = ClaimedOrder("NOT-YOURS-ORDER", holder, PickOutcome.Picked, null);
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(target);
+            return Task.CompletedTask;
+        });
+
+        var response = await client.PostAsync($"/api/orders/{target.Id}/finish", content: null);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("not_your_claim", document.RootElement.GetProperty("error").GetString());
+    }
+
+    private static async Task<string?> PostForStatusAsync(HttpClient client, string url)
+    {
+        var response = await client.PostAsync(url, content: null);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.GetProperty("status").GetString();
+    }
+
     // 015-pick-completion T012: re-claiming via Choose Order keeps an unresolved issue visible,
     // and Pick Next never hands out a Needs Attention order (FR-005).
     [Fact]

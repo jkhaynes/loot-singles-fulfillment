@@ -90,7 +90,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 
 42. As a picker, I want a finished pickup to say "Put it in the Pickup bin on the front desk", so that the sleeve goes to the right place.
 43. As a picker, I want a finished shipping order to say "Take it to the Back to be packed", so that it reaches packing.
-44. As a picker, I want an order with an unresolved issue to send me to the review area whatever its type, so that it isn't handed over or shipped.
+44. As a picker, I want an order with an unresolved issue, or a product nobody looked at, to send me to the review area whatever its type, so that it isn't handed over, shipped or offered to the next picker.
 45. As anyone holding a sleeve, I want its label to say PICKUP or SHIP in black and white, so that I know where it goes without scanning.
 46. As a customer, I want nothing about me on the label, so that a dropped label reveals nothing.
 
@@ -161,7 +161,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 - **Same moment:** closing and claiming the same order can't both take effect unseen. Either the claim is refused, or the order counts as being picked.
 - **Open again:** if TCGplayer later shows a closed order in a status that is currently imported, the next update puts it back with its progress.
 - The update also sets the type and customer order time on orders already here, from the same details.
-- The result reports new orders by type, how many finished, how many were cancelled, each cancelled order that was already picked and where it is, each cancelled order that is in the Review area (it has an issue and nobody holds it: "{order} is in the Review area. Take it out and put the cards away.", owner, 2026-12-24), and each closed order that is still being picked. It is logged as counts, with no customer data.
+- The result reports new orders by type, how many finished, how many were cancelled, each cancelled order that was already picked and where it is, each cancelled order that is in the Review area (it needs attention and nobody holds it: "{order} is in the Review area. Take it out and put the cards away.", owner, 2026-12-24), and each closed order that is still being picked. It is logged as counts, with no customer data.
 - The app only reads from TCGplayer. Picking or packing here never changes an order there.
 - Marking an order packed stays available but is no longer needed: a shipping order leaves Waiting to be packed when it is marked packed here or shipped on TCGplayer.
 
@@ -177,6 +177,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 ### Finishing, label and packing
 
 - The finish screen and label use the order's type. Held orders go to the review area whichever type they are, and the label carries HOLD as well as the type.
+- An order finished with a product nobody looked at goes to the review area too, so it shows as Needs Attention, not Ready, and "Next" never offers it. It stays that way, also while someone picks it again, until every product is picked. Releasing an order without finishing it still puts it back to Ready (owner, 2026-12-24).
 - The label's type is readable in black and white. It carries no customer data. The QR code and barcode don't change.
 - A pickup's last status here is Picked. It leaves the list when TCGplayer shows it as Ready for Pickup or Picked Up. Waiting to be packed, and every count of it, means Picked shipping orders only, defined once and used by both Home and Packing.
 - Opening or scanning a pickup at the packing desk shows the order, says it goes in the pickup bin and offers no way to pack it. The server also refuses to mark a pickup packed, with its own reason, and the page shows that reason instead of "already packed".
@@ -201,6 +202,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 
 - Orders: a required type and an optional customer order time.
 - Orders: why an order was closed and when, both empty while it is open.
+- Orders: whether someone has finished picking it.
 - A one-row table for the import settings.
 - Existing orders are marked Shipping by the migration, because the app imports only shipping orders today. The first update corrects any that are pickups. See "Orders already in the app" below.
 

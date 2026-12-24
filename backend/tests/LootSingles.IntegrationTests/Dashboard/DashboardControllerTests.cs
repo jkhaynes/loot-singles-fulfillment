@@ -125,6 +125,27 @@ public class DashboardControllerTests
     }
 
     [Fact]
+    public async Task GetDashboard_NamesTheProductNobodyLookedAtInAFinishedOrder()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        using var client = await LoginAsAsync(factory, EmployeeRole.Picker);
+        var order = await SeedClaimableOrderAsync(factory, "SHORT-ORDER", 2);
+        await client.PostAsync($"/api/orders/{order.Id}/claim", null);
+        await client.PostAsync(
+            $"/api/orders/{order.Id}/lines/{order.OrderLines.First().Id}/pick",
+            null
+        );
+        await client.PostAsync($"/api/orders/{order.Id}/finish", null);
+
+        var root = await GetAsync(client);
+
+        Assert.Equal(1, Count(root, "needsAttention"));
+        var first = root.GetProperty("needsAttention").GetProperty("first");
+        Assert.Equal("Pikachu", first.GetProperty("productName").GetString());
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("issueType").ValueKind);
+    }
+
+    [Fact]
     public async Task GetDashboard_CountsAFullyConfirmedOrderAsWaitingToBePacked()
     {
         await using var factory = new AuthWebApplicationFactory();

@@ -80,8 +80,10 @@ public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboa
                 {
                     order.TcgplayerOrderId,
                     Line = order
-                        .OrderLines.Where(line => line.PickOutcome == PickOutcome.HasIssue)
-                        .OrderBy(line => line.Id)
+                        .OrderLines.Where(line => line.PickOutcome != PickOutcome.Picked)
+                        // A reported issue says more than a product nobody looked at.
+                        .OrderBy(line => line.PickOutcome == null)
+                        .ThenBy(line => line.Id)
                         .Select(line => new
                         {
                             line.ProductName,

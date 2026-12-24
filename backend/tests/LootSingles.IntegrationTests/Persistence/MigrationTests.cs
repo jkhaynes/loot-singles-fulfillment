@@ -38,6 +38,9 @@ public sealed class MigrationTests(SqlServerContainerFixture fixture)
                 // 023. Additive only: two nullable columns. A restored earlier version ignores them
                 // and shows closed orders again; the next update after that hides them.
                 "20261224032601_AddOrderClosing",
+                // 023. Additive only: one column that defaults to false, also for a restored earlier
+                // version, which shows a short-finished order as ready again.
+                "20261224194304_AddOrderHasBeenFinished",
             ],
             migrations
         );

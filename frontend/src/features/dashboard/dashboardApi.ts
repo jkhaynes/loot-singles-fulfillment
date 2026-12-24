@@ -32,6 +32,7 @@ export interface DashboardData {
     first: {
       tcgplayerOrderId: string
       productName: string | null
+      /** Null when nobody looked at the product. */
       issueType: PickingIssueType | null
     } | null
   }

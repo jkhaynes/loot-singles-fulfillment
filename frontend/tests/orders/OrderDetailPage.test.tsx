@@ -25,6 +25,7 @@ vi.mock('../../src/features/orders/ordersApi', async (original) => ({
   recordPicked: vi.fn(),
   reportIssue: vi.fn(),
   releaseOrder: vi.fn(),
+  finishOrder: vi.fn(),
   claimOrder: vi.fn(),
   forceReleaseOrder: vi.fn(),
   getOrderLabel: vi.fn(),
@@ -991,7 +992,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
       claimedOrder([buildLine({ productName: 'Only Card', pickOutcome: 'picked' })]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
     vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
 
     renderPage()
@@ -1003,7 +1004,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     // Completing without releasing leaves the picker holding an order they have finished, and
     // unable to claim another.
-    expect(ordersApi.releaseOrder).toHaveBeenCalledWith(42)
+    expect(ordersApi.finishOrder).toHaveBeenCalledWith(42)
     // Feature 017 changed where this lands. A finished pick used to drop the picker back on the
     // order list with nothing to show for it; now it ends on a screen that states the count and
     // prints the label (PRD §22). Releasing an order without finishing it still returns to the
@@ -1024,7 +1025,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
       orderId,
       tcgplayerOrderId: `ORDER-DETAIL-${orderId}`,
     }))
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
     vi.mocked(ordersApi.getOrderLabel).mockImplementation(async (orderId: number) =>
       buildLabel({ orderId, tcgplayerOrderId: `ORDER-DETAIL-${orderId}` }),
     )
@@ -1048,7 +1049,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     expect(await screen.findByText('Pick complete')).toBeInTheDocument()
-    expect(ordersApi.releaseOrder).toHaveBeenLastCalledWith(43)
+    expect(ordersApi.finishOrder).toHaveBeenLastCalledWith(43)
   })
 
   // BR-002 (review round 2). Moving between cards never waits for a write, so Finish can be tapped
@@ -1070,7 +1071,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
           }
         }),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
     // Answers the way the server would: held only once the report has been committed.
     vi.mocked(ordersApi.getOrderLabel).mockImplementation(async () =>
       buildLabel({
@@ -1115,7 +1116,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Nothing has been picked on this order yet. To give it up, release it.',
     )
-    expect(ordersApi.releaseOrder).not.toHaveBeenCalled()
+    expect(ordersApi.finishOrder).not.toHaveBeenCalled()
   })
 
   it('keeps the picker on the order when completing fails', async () => {
@@ -1123,7 +1124,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
       claimedOrder([buildLine({ productName: 'Only Card', pickOutcome: 'picked' })]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new Error('network'))
+    vi.mocked(ordersApi.finishOrder).mockRejectedValue(new Error('network'))
 
     renderPage()
     await screen.findByRole('article')
@@ -1158,7 +1159,7 @@ describe('OrderDetailPage on a computer — finishing', () => {
         buildLine({ id: 2, productName: 'Skipped Card', quantity: 2 }),
       ]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
     vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
 
     renderPage()
@@ -1168,7 +1169,7 @@ describe('OrderDetailPage on a computer — finishing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Finish picking · 3 cards' }))
 
     expect(await screen.findByRole('heading', { name: 'Pick complete' })).toBeInTheDocument()
-    expect(ordersApi.releaseOrder).toHaveBeenCalledWith(42)
+    expect(ordersApi.finishOrder).toHaveBeenCalledWith(42)
     // The order has been handed over: nothing here may offer to release or record it again.
     expect(screen.queryByRole('button', { name: /^release$/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('article')).not.toBeInTheDocument()
@@ -1179,7 +1180,7 @@ describe('OrderDetailPage on a computer — finishing', () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
       claimedOrder([buildLine({ productName: 'First Card', pickOutcome: 'picked' })]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
     vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /finish picking/i }))
@@ -1827,13 +1828,13 @@ describe('OrderDetailPage — API-imported lines', () => {
 
         expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument()
         expectNotFoundState()
-        expect(ordersApi.releaseOrder).not.toHaveBeenCalled()
+        expect(ordersApi.finishOrder).not.toHaveBeenCalled()
       })
 
       it('shows it when finishing finds the order gone at release', async () => {
         vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(completeOrder())
         vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
-        vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new ordersApi.OrderNotFoundError())
+        vi.mocked(ordersApi.finishOrder).mockRejectedValue(new ordersApi.OrderNotFoundError())
 
         await openReviewAndFinish()
 

@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   getOrderDetail,
   releaseOrder,
+  finishOrder,
   getOrderLabel,
   OrderNotStartedError,
   claimOrder,
@@ -50,20 +51,19 @@ const lineNoImage = (
 
 /**
  * Every order starts on a fresh page: the next order opens on this same route, and nothing of the
- * last one may carry over. It can even be the same order again, when it was finished with products
- * nobody looked at.
+ * last one may carry over.
  */
 export function OrderDetailPage() {
   const orderId = Number(useParams().orderId)
   const navigate = useNavigate()
-  const [visit, setVisit] = useState(0)
 
-  function handleStarted(nextOrderId: number) {
-    if (nextOrderId === orderId) setVisit((count) => count + 1)
-    else navigate(`/orders/${nextOrderId}`)
-  }
-
-  return <OrderPage key={`${orderId}/${visit}`} orderId={orderId} onStarted={handleStarted} />
+  return (
+    <OrderPage
+      key={orderId}
+      orderId={orderId}
+      onStarted={(nextOrderId) => navigate(`/orders/${nextOrderId}`)}
+    />
+  )
 }
 
 interface OrderPageProps {
@@ -187,7 +187,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
 
     try {
       const label = await getOrderLabel(order.orderId)
-      const released = await releaseOrder(order.orderId)
+      const released = await finishOrder(order.orderId)
       if (released.closeReason) {
         // Closed in between: the cards go back, so there is no sleeve to label.
         openList(released)

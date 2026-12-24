@@ -213,6 +213,7 @@ public sealed class PickingConcurrencyTests(SqlServerContainerFixture fixture)
             var releaseTask = new OrderRepository(releaseContext).ReleaseAsync(
                 order.Id,
                 picker.Id,
+                isFinished: false,
                 CancellationToken.None
             );
             await Task.WhenAll(reportTask, releaseTask);

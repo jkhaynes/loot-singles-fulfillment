@@ -481,6 +481,30 @@ public sealed class PackingDeskTests
     }
 
     [Fact]
+    public async Task Resolve_OrderFinishedWithACardNobodyLookedAt_SaysPickingIsNotFinished()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "deskshort");
+        var order = NewOrder("DESK-SHORT", OrderStatus.NeedsAttention);
+        order.OrderLines.Add(Line(1, PickOutcome.Picked, employee.Id, "Pulled Fine"));
+        order.OrderLines.Add(Line(1, PickOutcome.Picked, employee.Id, "Not Looked At"));
+        order.OrderLines.Last().PickOutcome = null;
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(order);
+            return Task.CompletedTask;
+        });
+
+        var root = await JsonAsync(await client.GetAsync($"/api/packing/orders/{order.Id}"));
+
+        Assert.False(root.GetProperty("canPack").GetBoolean());
+        Assert.Equal(
+            "This order has not finished picking yet.",
+            root.GetProperty("blockedReason").GetString()
+        );
+    }
+
+    [Fact]
     public async Task MarkPacked_Pickup_IsRefusedWithItsOwnReason()
     {
         await using var factory = new AuthWebApplicationFactory();
@@ -597,7 +621,9 @@ public sealed class PackingDeskTests
     {
         var order = NewOrder(tcgplayerOrderId, status);
         order.FulfillmentType = FulfillmentType.InStorePickup;
-        order.OrderLines.Add(Line(1, PickOutcome.Picked, employeeId, "Pickup Card"));
+        var outcome =
+            status == OrderStatus.NeedsAttention ? PickOutcome.HasIssue : PickOutcome.Picked;
+        order.OrderLines.Add(Line(1, outcome, employeeId, "Pickup Card"));
         await factory.SeedAsync(context =>
         {
             context.Orders.Add(order);

@@ -343,6 +343,7 @@ public sealed class OrderClaimServiceTests
         public Task<ClaimAttemptResult> ReleaseAsync(
             int orderId,
             int actorEmployeeId,
+            bool isFinished,
             CancellationToken cancellationToken
         ) => Task.FromResult(ReleaseResult);
 

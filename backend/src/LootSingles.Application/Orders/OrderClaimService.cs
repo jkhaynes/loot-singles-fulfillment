@@ -149,22 +149,47 @@ public sealed class OrderClaimService(
         }
     }
 
-    public async Task<OrderClaimResult> ReleaseAsync(
+    /// <summary>Gives the claim up without finishing: the order can be picked by anyone again.</summary>
+    public Task<OrderClaimResult> ReleaseAsync(
         int orderId,
         int actorEmployeeId,
         CancellationToken cancellationToken
+    ) => EndClaimAsync(orderId, actorEmployeeId, isFinished: false, cancellationToken);
+
+    /// <summary>
+    /// Ends the picking and gives the claim up. An order with a product nobody looked at needs
+    /// attention from then on, because its sleeve is in the review area (023).
+    /// </summary>
+    public Task<OrderClaimResult> FinishAsync(
+        int orderId,
+        int actorEmployeeId,
+        CancellationToken cancellationToken
+    ) => EndClaimAsync(orderId, actorEmployeeId, isFinished: true, cancellationToken);
+
+    private async Task<OrderClaimResult> EndClaimAsync(
+        int orderId,
+        int actorEmployeeId,
+        bool isFinished,
+        CancellationToken cancellationToken
     )
     {
-        var attempt = await repository.ReleaseAsync(orderId, actorEmployeeId, cancellationToken);
+        var attempt = await repository.ReleaseAsync(
+            orderId,
+            actorEmployeeId,
+            isFinished,
+            cancellationToken
+        );
 
         if (attempt.Succeeded)
         {
             logger.LogInformation(
-                "Employee {EmployeeId} released order {OrderId}.",
+                "Employee {EmployeeId} released order {OrderId} (finished: {IsFinished}), now {OrderStatus}.",
                 actorEmployeeId,
-                orderId
+                orderId,
+                isFinished,
+                attempt.Order!.Status
             );
-            return OrderClaimResult.Success(attempt.Order!);
+            return OrderClaimResult.Success(attempt.Order);
         }
 
         if (attempt.Order is null)

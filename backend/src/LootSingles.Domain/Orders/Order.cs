@@ -76,6 +76,13 @@ public class Order
     public DateTimeOffset? FirstClaimedAt { get; set; }
 
     /// <summary>
+    /// Whether someone has finished picking this order, rather than only releasing it (023). Its
+    /// sleeve is then in the store, so a product nobody looked at makes the order need attention
+    /// instead of ready to pick. Set once and never cleared.
+    /// </summary>
+    public bool HasBeenFinished { get; set; }
+
+    /// <summary>
     /// When a Manager/Admin soft-deleted this order (021 R7). Not null means the order is deleted
     /// and hidden from every query by the global query filter. Set together with
     /// <see cref="DeletedByEmployeeId"/>.

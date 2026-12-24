@@ -33,7 +33,7 @@ export interface ClosedOrder {
   fulfillmentType: FulfillmentType
   wasPicked: boolean
   /** It needed attention, so its sleeve went to the review area. */
-  hasIssue: boolean
+  needsAttention: boolean
   /** Who is still picking it. It stays listed until they release it. */
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null

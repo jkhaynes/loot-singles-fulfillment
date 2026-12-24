@@ -225,4 +225,10 @@ test('finishing with a product never looked at ends held, not complete', async (
   await expect(page.getByText('Skip Untouched: Not looked at')).toBeVisible()
   await expect(page.getByTestId('destination')).toContainText('Review area')
   await expect(page.getByLabel('Hold label')).toContainText('2 cards')
+
+  // The sleeve is in the Review area, so the order may not look like fresh work.
+  await page.goto('/orders')
+  await expect(page.getByRole('article', { name: /E2E-ORDER-00015/ })).toContainText(
+    'Needs Attention',
+  )
 })

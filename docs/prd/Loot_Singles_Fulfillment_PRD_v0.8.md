@@ -1041,6 +1041,11 @@ It states what was pulled, what has been set aside and which product is
 unresolved, prints a hold label (§22.1), and directs the bundle to the
 review area.
 
+A product nobody looked at counts as unresolved here. An order finished
+with one is in `Needs Attention` until every product is picked, so it is
+never offered as the next order. Releasing an order without finishing it
+puts it back to `Ready`.
+
 The screen states one count deliberately. A product count --- distinct
 card entries, as distinct from the cards themselves --- cannot be
 checked against a sleeve of loose cards. On a screen whose only job is

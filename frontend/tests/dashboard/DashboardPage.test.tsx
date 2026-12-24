@@ -382,6 +382,21 @@ describe('Home: what else is going on', () => {
     expect(packing).toHaveTextContent(/6$/)
   })
 
+  it('says which product nobody looked at in an order that was finished anyway', async () => {
+    await renderHome(
+      dashboard({
+        needsAttention: {
+          count: 1,
+          first: { tcgplayerOrderId: 'SHORT', productName: 'Mewtwo', issueType: null },
+        },
+      }),
+    )
+
+    expect(screen.getByRole('link', { name: /^Needs attention/ })).toHaveTextContent(
+      'SHORT · Mewtwo: Not looked at',
+    )
+  })
+
   it('points to Import when the store has no orders', async () => {
     await renderHome(
       dashboard({

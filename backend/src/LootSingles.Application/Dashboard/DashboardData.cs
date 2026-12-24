@@ -34,7 +34,8 @@ public sealed record NextOrder(
 
 public sealed record OrdersNeedingAttention(int Count, FlaggedOrder? First);
 
-/// <summary>An order with an unresolved issue, and the first product that has one.</summary>
+/// <summary>An order that needs attention, and the first product that is why.</summary>
+/// <param name="IssueType">Null when nobody looked at the product.</param>
 public sealed record FlaggedOrder(
     string TcgplayerOrderId,
     string? ProductName,

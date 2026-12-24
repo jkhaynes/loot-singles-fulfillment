@@ -114,6 +114,7 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
     public Task<ClaimAttemptResult> ReleaseAsync(
         int orderId,
         int actorEmployeeId,
+        bool isFinished,
         CancellationToken cancellationToken
     ) =>
         ExecuteConditionalUpdateAsync(
@@ -129,9 +130,14 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
                                 .SetProperty(order => order.ClaimedByEmployeeId, (int?)null)
                                 .SetProperty(order => order.ClaimedAt, (DateTimeOffset?)null)
                                 .SetProperty(
+                                    order => order.HasBeenFinished,
+                                    order => order.HasBeenFinished || isFinished
+                                )
+                                .SetProperty(
                                     order => order.Status,
                                     OrderStatusComputation.FromCurrentLines(
-                                        claimedAfterWrite: false
+                                        claimedAfterWrite: false,
+                                        finishedByWrite: isFinished
                                     )
                                 ),
                         ct

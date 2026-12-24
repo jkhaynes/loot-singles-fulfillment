@@ -80,7 +80,7 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
                 Reason = order.CloseReason!.Value,
                 WasPicked = order.Status == OrderStatus.Picked
                     || order.Status == OrderStatus.Packed,
-                HasIssue = order.Status == OrderStatus.NeedsAttention,
+                NeedsAttention = order.Status == OrderStatus.NeedsAttention,
                 order.ClaimedByEmployeeId,
                 ClaimedByName = order.ClaimedByEmployee!.DisplayName,
             })
@@ -95,7 +95,7 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
                     order.Reason,
                     here[order.TcgplayerOrderId].FulfillmentType,
                     order.WasPicked,
-                    order.HasIssue,
+                    order.NeedsAttention,
                     order.ClaimedByEmployeeId,
                     order.ClaimedByName
                 )),

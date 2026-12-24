@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangleIcon, CheckCircleIcon, ClockIcon } from '../../components/icons'
-import { pickingIssueTypes } from '../orders/ordersApi'
+import { pickingIssueTypeLabel } from '../orders/ordersApi'
 import type { DashboardData } from './dashboardApi'
 
 function describeFlagged(first: NonNullable<DashboardData['needsAttention']['first']>): string {
-  const issue = pickingIssueTypes.find(({ value }) => value === first.issueType)?.label
-  return first.productName && issue
-    ? `${first.tcgplayerOrderId} · ${first.productName}: ${issue}`
-    : first.tcgplayerOrderId
+  if (first.productName === null) return first.tcgplayerOrderId
+  const problem = first.issueType ? pickingIssueTypeLabel(first.issueType) : 'Not looked at'
+  return `${first.tcgplayerOrderId} · ${first.productName}: ${problem}`
 }
 
 /** What else is going on in the store, each with its count and the page to open. */

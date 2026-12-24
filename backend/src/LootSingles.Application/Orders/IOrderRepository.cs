@@ -44,9 +44,11 @@ public interface IOrderRepository
     /// Atomically releases <paramref name="orderId"/> if it is currently claimed by
     /// <paramref name="actorEmployeeId"/> (013-order-claiming FR-008).
     /// </summary>
+    /// <param name="isFinished">Picking has ended, so the order is not fresh work again (023).</param>
     Task<ClaimAttemptResult> ReleaseAsync(
         int orderId,
         int actorEmployeeId,
+        bool isFinished,
         CancellationToken cancellationToken
     );
 

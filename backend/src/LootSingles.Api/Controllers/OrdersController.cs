@@ -294,24 +294,27 @@ public sealed class OrdersController(
     }
 
     [HttpPost("{orderId:int}/release")]
-    public async Task<IActionResult> Release(int orderId, CancellationToken cancellationToken)
-    {
-        var result = await orderClaimService.ReleaseAsync(
-            orderId,
-            ActorEmployeeId(),
-            cancellationToken
+    public async Task<IActionResult> Release(int orderId, CancellationToken cancellationToken) =>
+        ToClaimEndedResponse(
+            await orderClaimService.ReleaseAsync(orderId, ActorEmployeeId(), cancellationToken)
         );
 
-        return result.Outcome switch
+    [HttpPost("{orderId:int}/finish")]
+    public async Task<IActionResult> Finish(int orderId, CancellationToken cancellationToken) =>
+        ToClaimEndedResponse(
+            await orderClaimService.FinishAsync(orderId, ActorEmployeeId(), cancellationToken)
+        );
+
+    private IActionResult ToClaimEndedResponse(OrderClaimResult result) =>
+        result.Outcome switch
         {
             OrderClaimOutcome.Success => Ok(ToClaimResponse(result.Order!)),
             OrderClaimOutcome.OrderNotFound => NotFound(new { error = "order_not_found" }),
             OrderClaimOutcome.NotYourClaim => Conflict(new { error = "not_your_claim" }),
             _ => throw new InvalidOperationException(
-                $"Unexpected outcome {result.Outcome} for Release."
+                $"Unexpected outcome {result.Outcome} for Release or Finish."
             ),
         };
-    }
 
     [HttpPost("{orderId:int}/force-release")]
     [Authorize(Roles = nameof(EmployeeRole.ManagerAdmin))]

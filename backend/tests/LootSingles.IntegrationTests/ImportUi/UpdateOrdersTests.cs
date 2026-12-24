@@ -486,7 +486,7 @@ public sealed partial class UpdateOrdersTests
     }
 
     [Fact]
-    public async Task A_closed_order_that_had_an_issue_is_reported_as_having_one()
+    public async Task A_closed_order_that_needed_attention_is_reported_as_such()
     {
         await using var store = await Store.OpenAsync();
         await store.SeedAsync([1], status: OrderStatus.NeedsAttention);
@@ -504,7 +504,7 @@ public sealed partial class UpdateOrdersTests
                 .Select(order =>
                     (
                         order.GetProperty("tcgplayerOrderId").GetString()!,
-                        order.GetProperty("hasIssue").GetBoolean(),
+                        order.GetProperty("needsAttention").GetBoolean(),
                         order.GetProperty("wasPicked").GetBoolean()
                     )
                 )

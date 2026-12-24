@@ -413,8 +413,18 @@ export async function claimOrder(orderId: number): Promise<OrderClaimUpdate> {
   return (await response.json()) as OrderClaimUpdate
 }
 
-export async function releaseOrder(orderId: number): Promise<OrderClaimUpdate> {
-  const response = await fetch(`/api/orders/${orderId}/release`, {
+/** Gives the order up without finishing it: anyone can pick it again. */
+export function releaseOrder(orderId: number): Promise<OrderClaimUpdate> {
+  return endClaim(orderId, 'release')
+}
+
+/** Ends the picking and gives the order up. A product nobody looked at makes it need attention. */
+export function finishOrder(orderId: number): Promise<OrderClaimUpdate> {
+  return endClaim(orderId, 'finish')
+}
+
+async function endClaim(orderId: number, action: 'release' | 'finish'): Promise<OrderClaimUpdate> {
+  const response = await fetch(`/api/orders/${orderId}/${action}`, {
     method: 'POST',
     credentials: 'include',
   })
@@ -428,7 +438,7 @@ export async function releaseOrder(orderId: number): Promise<OrderClaimUpdate> {
   }
 
   if (!response.ok) {
-    throw new Error(`Failed to release order (status ${response.status})`)
+    throw new Error(`Failed to ${action} order (status ${response.status})`)
   }
 
   return (await response.json()) as OrderClaimUpdate

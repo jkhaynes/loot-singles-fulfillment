@@ -243,6 +243,7 @@ public sealed class OrdersServiceTests
         public Task<ClaimAttemptResult> ReleaseAsync(
             int orderId,
             int actorEmployeeId,
+            bool isFinished,
             CancellationToken cancellationToken
         ) => throw new NotSupportedException("Not exercised by these tests.");
 
@@ -281,6 +282,7 @@ public sealed class OrdersServiceTests
         public Task<ClaimAttemptResult> ReleaseAsync(
             int orderId,
             int actorEmployeeId,
+            bool isFinished,
             CancellationToken cancellationToken
         ) => throw new NotSupportedException("Not exercised by these tests.");
 

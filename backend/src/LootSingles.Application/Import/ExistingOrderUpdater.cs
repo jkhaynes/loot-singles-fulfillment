@@ -107,7 +107,7 @@ public sealed record ExistingOrderChanges(IReadOnlyList<ClosedOrder> Closed, int
 /// The type it had here before the update, which is where a finished order was put.
 /// </param>
 /// <param name="WasPicked">It was picked, so its cards are waiting somewhere.</param>
-/// <param name="HasIssue">It needed attention, so its sleeve went to the review area.</param>
+/// <param name="NeedsAttention">It needed attention, so its sleeve went to the review area.</param>
 /// <param name="ClaimedByEmployeeId">
 /// Who is picking it. Such an order stays listed until it is released.
 /// </param>
@@ -117,7 +117,7 @@ public sealed record ClosedOrder(
     CloseReason Reason,
     FulfillmentType FulfillmentType,
     bool WasPicked,
-    bool HasIssue,
+    bool NeedsAttention,
     int? ClaimedByEmployeeId,
     string? ClaimedByEmployeeName
 );

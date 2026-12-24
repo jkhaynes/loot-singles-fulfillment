@@ -16,7 +16,7 @@ export function ClosedOrders({ orders }: { orders: ClosedOrder[] }) {
   const gone = orders.filter((order) => order.claimedByEmployeeId === null)
   const finished = gone.filter((order) => order.reason === 'finished')
   const cancelled = gone.filter((order) => order.reason === 'cancelled')
-  const toPutAway = cancelled.filter((order) => order.wasPicked || order.hasIssue)
+  const toPutAway = cancelled.filter((order) => order.wasPicked || order.needsAttention)
 
   return (
     <>
@@ -36,7 +36,7 @@ export function ClosedOrders({ orders }: { orders: ClosedOrder[] }) {
           {toPutAway.map((order) => (
             <p key={order.orderId}>
               <strong>{order.tcgplayerOrderId}</strong>{' '}
-              {order.hasIssue
+              {order.needsAttention
                 ? 'is in the Review area. Take it out'
                 : `was already picked. Take it out of ${finishedPlaces[order.fulfillmentType]}`}{' '}
               and put the cards away.

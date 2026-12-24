@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +16,7 @@ vi.mock('../../src/features/orders/ordersApi', async (original) => ({
   recordPicked: vi.fn(),
   reportIssue: vi.fn(),
   releaseOrder: vi.fn(),
+  finishOrder: vi.fn(),
   forceReleaseOrder: vi.fn(),
   getOrderLabel: vi.fn(),
 }))
@@ -55,7 +56,8 @@ function renderPage() {
 
 /** Its page shows every product, records nothing, and offers one way on. */
 async function expectClosedPage(message: string) {
-  expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  // Waits for this message: the label button shows its own until the order has been read again.
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message))
   expect(screen.getByRole('article', { name: 'Product Pikachu' })).toHaveTextContent('Picked')
   expect(screen.getByRole('article', { name: 'Product Mew' })).toHaveTextContent('Not picked')
   expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
@@ -163,7 +165,7 @@ describe('OrderDetailPage: an order closed on TCGplayer while it is picked', () 
       renderPage()
       await userEvent.click(await screen.findByRole('button', { name: /^Finish picking/ }))
       await expectClosedPage(CANCELLED)
-      expect(ordersApi.releaseOrder).not.toHaveBeenCalled()
+      expect(ordersApi.finishOrder).not.toHaveBeenCalled()
     })
 
     it('shows the message when a phone asks for its label', async () => {
@@ -177,7 +179,7 @@ describe('OrderDetailPage: an order closed on TCGplayer while it is picked', () 
     // Closed in the moment between reading the label and giving up the claim.
     it('gives no finish screen when the release is what finds it closed', async () => {
       vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
-      vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased('cancelled'))
+      vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased('cancelled'))
       renderPage()
       await userEvent.click(await screen.findByRole('button', { name: /^Finish picking/ }))
       expect(await screen.findByText(/^Orders list/)).toHaveTextContent('"takenOff":"SYN-1"')
