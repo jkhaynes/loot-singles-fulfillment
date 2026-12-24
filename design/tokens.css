@@ -1,0 +1,126 @@
+/*
+ * Loot Singles Fulfillment design tokens.
+ * Taken from frontend/src/styles/tokens.css and docs/decisions/visual-design-language.md.
+ * Names the app already uses keep their names. Dark is the only theme.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --color-background: #0f1115;
+  --color-surface: #171a21;
+  --color-surface-elevated: #1e222b;
+  --color-border: #2b303b;
+  --color-border-strong: #4a5160;
+  --color-overlay: rgb(0 0 0 / 70%);
+
+  /* Text */
+  --color-text-primary: #f2f3f5;
+  --color-text-secondary: #b4b8c2;
+  --color-text-muted: #8f94a1;
+
+  /* Brand */
+  --color-brand-primary: #34c77b;
+  --color-brand-primary-hover: #2ca868;
+  --color-on-brand: #07130d;
+
+  /* Meaning */
+  --color-success: #34c77b;
+  --color-warning: #e2a33d;
+  --color-on-warning: #0f1115;
+  --color-danger: #e5484d;
+  --color-danger-text: #f2777b;
+  --color-danger-fill: #c9353b;
+  --color-danger-fill-hover: #b32d33;
+  --color-info: #62adee;
+
+  /* Order status: one color per state, never shared */
+  --color-status-ready: #f2f3f5;
+  --color-status-in-progress: #62adee;
+  --color-status-needs-attention: #e2a33d;
+  --color-status-picked: #34c77b;
+  --color-status-packed: #8f94a1;
+
+  /* Order type: kept away from every status color */
+  --color-type-pickup: #b8a2f5;
+  --color-type-shipping: #c3cad9;
+
+  /* Printed label */
+  --color-paper: #ffffff;
+  --color-ink: #000000;
+
+  /* Tints: how much of a color sits behind its own text */
+  --tint: 15%;
+  --tint-soft: 9%;
+
+  /* Focus ring */
+  --color-focus: #34c77b;
+  --color-focus-on-brand: #f2f3f5;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  /* Type */
+  --font-sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-heading: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+
+  --font-size-count: 60px;
+  --font-size-display: 32px;
+  --font-size-h1: 24px;
+  --font-size-h2: 18px;
+  --font-size-body-large: 18px;
+  --font-size-body: 15px;
+  --font-size-body-small: 13px;
+  --font-size-caption: 12px;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-heavy: 800;
+
+  --line-height-tight: 1.15;
+  --line-height-body: 1.45;
+  --letter-spacing-title: -0.02em;
+  --letter-spacing-caps: 0.08em;
+
+  /* Spacing (base 4) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Sizes */
+  --size-target: 44px;
+  --size-target-small: 40px;
+  --size-target-large: 56px;
+  --size-icon: 18px;
+  --size-page: 1126px;
+  --size-panel: 800px;
+  --size-dialog: 32rem;
+
+  /* Radius */
+  --radius-small: 6px;
+  --radius-medium: 10px;
+  --radius-large: 16px;
+  --radius-pill: 999px;
+
+  /* Shadow */
+  --shadow-raised: 0 10px 30px rgb(0 0 0 / 35%);
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-slow: 1200ms;
+  --ease-standard: ease;
+  --opacity-disabled: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+  }
+}
