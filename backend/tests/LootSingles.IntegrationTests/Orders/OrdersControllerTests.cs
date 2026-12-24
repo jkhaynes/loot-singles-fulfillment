@@ -423,11 +423,9 @@ public sealed class OrdersControllerTests
             {
                 Assert.Equal(
                     [
-                        "canDelete",
                         "cardCount",
                         "claimedByEmployeeId",
                         "claimedByEmployeeName",
-                        "deleteBlockedReason",
                         "fulfillmentType",
                         "orderedAt",
                         "orderId",

@@ -40,8 +40,6 @@ function order(tcgplayerOrderId: string, overrides: Partial<OrderListItem> = {})
     orderedAt: '2026-08-22T15:00:00Z',
     claimedByEmployeeId: null,
     claimedByEmployeeName: null,
-    canDelete: false,
-    deleteBlockedReason: null,
     ...overrides,
   }
 }

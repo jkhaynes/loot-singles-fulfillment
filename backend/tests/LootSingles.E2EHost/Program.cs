@@ -87,11 +87,6 @@ builder.Configuration.AddInMemoryCollection(
         ["Tcgplayer:StoreKey"] = "",
         ["Tcgplayer:BaseUrl"] = SyntheticTcgplayerHandler.BaseUrl,
         ["Tcgplayer:PageSize"] = "2",
-        // 021 T030: production's rule, stated outright rather than left to the default, so
-        // order-deletion.spec.ts exercises the strict rule whatever the default becomes.
-        [
-            $"{OrderDeletionOptions.SectionName}:{nameof(OrderDeletionOptions.AllowTouchedOrders)}"
-        ] = "false",
     }
 );
 
@@ -162,10 +157,6 @@ builder.Services.AddScoped<ICardCatalogProvider>(_ => new FakeCardCatalogProvide
 builder.Services.AddScoped<CardImageEnrichmentService>();
 builder.Services.AddScoped<OrdersService>();
 builder.Services.AddScoped<OrderClaimService>();
-builder.Services.AddSingleton(
-    builder.Configuration.GetSection(OrderDeletionOptions.SectionName).Get<OrderDeletionOptions>()
-        ?? new OrderDeletionOptions()
-);
 builder.Services.AddScoped<IOrderDeletionRepository, OrderDeletionRepository>();
 builder.Services.AddScoped<OrderDeletionService>();
 builder.Services.TryAddSingleton(TimeProvider.System);
@@ -704,9 +695,9 @@ static async Task SeedAsync(IServiceProvider services)
             OrderLines = [SetAwareLine("Pokemon", "Pickup Set", "Pickup Second", "#002/050", 1)],
         }
     );
-    // 021 T030: two orders for order-deletion.spec.ts, on the production (strict) rule. One is
-    // untouched and gets deleted by the spec; the other is held by a picker of its own, so the spec
-    // can see a Manager/Admin refused. Newest of all, so Pick Next never takes either.
+    // 021 T030: four orders for order-deletion.spec.ts. One is held by a picker of its own, so the
+    // spec can delete an order being picked and see that picker claim another. Newest of all, so
+    // Pick Next never takes any.
     var deletionPicker = new Employee
     {
         Username = "e2epickerseventeen",
@@ -738,6 +729,26 @@ static async Task SeedAsync(IServiceProvider services)
             ClaimedAt = DateTimeOffset.UtcNow,
             FirstClaimedAt = DateTimeOffset.UtcNow,
             OrderLines = [SetAwareLine("Pokemon", "Delete Set", "Claimed Card", "#002/050", 1)],
+        }
+    );
+    context.Orders.Add(
+        new Order
+        {
+            TcgplayerOrderId = "E2E-DELETE-00003",
+            FulfillmentType = FulfillmentType.Shipping,
+            Status = OrderStatus.Ready,
+            ImportedAt = DateTimeOffset.UtcNow.AddMinutes(87),
+            OrderLines = [SetAwareLine("Pokemon", "Delete Set", "Phone Card", "#003/050", 1)],
+        }
+    );
+    context.Orders.Add(
+        new Order
+        {
+            TcgplayerOrderId = "E2E-DELETE-00004",
+            FulfillmentType = FulfillmentType.Shipping,
+            Status = OrderStatus.Ready,
+            ImportedAt = DateTimeOffset.UtcNow.AddMinutes(88),
+            OrderLines = [SetAwareLine("Pokemon", "Delete Set", "Next Card", "#004/050", 1)],
         }
     );
     await context.SaveChangesAsync();

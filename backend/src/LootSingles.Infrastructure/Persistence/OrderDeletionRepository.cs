@@ -5,89 +5,96 @@ using Microsoft.EntityFrameworkCore;
 namespace LootSingles.Infrastructure.Persistence;
 
 /// <summary>
-/// Order soft delete (021 research R7). Each call is one transaction: a conditional
-/// <c>ExecuteUpdateAsync</c> that sets <c>DeletedAt</c> and <c>DeletedByEmployeeId</c> together,
-/// then removal of the packing slips of the orders it just marked. The update is the same
+/// Order soft delete (021 research R7, 023). One conditional update marks the orders, the same
 /// compare-and-swap as a claim (<see cref="OrderRepository"/>), so a claim and a delete of one
 /// order serialize on the row lock and exactly one of them succeeds.
 /// </summary>
 /// <remarks>
 /// The <c>DeletedAt == null</c> part of every condition comes from the <c>Order</c> query filter.
-/// <c>IgnoreQueryFilters()</c> is used only to word a refusal and to find the rows this call
-/// marked (data-model.md).
 /// </remarks>
 public sealed class OrderDeletionRepository(LootSinglesDbContext context) : IOrderDeletionRepository
 {
-    public async Task<DeleteOrderAttempt> DeleteAsync(
-        int orderId,
-        int actorEmployeeId,
-        DateTimeOffset now,
-        bool allowTouched,
+    public async Task<OrderDeletionCheck> CheckAsync(
+        IReadOnlyCollection<int> orderIds,
+        DateTimeOffset asOf,
         CancellationToken cancellationToken
     )
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(
-            cancellationToken
+        var orders = await context
+            .Orders.AsNoTracking()
+            .Where(order => orderIds.Contains(order.Id))
+            .Select(order => new
+            {
+                order.FulfillmentType,
+                order.Status,
+                order.ClaimedByEmployeeId,
+                ClaimedByName = order.ClaimedByEmployee!.DisplayName,
+                HasIssue = order.OrderLines.Any(line => line.PickOutcome == PickOutcome.HasIssue),
+                HasOutcome = order.OrderLines.Any(line => line.PickOutcome != null),
+            })
+            .ToListAsync(cancellationToken);
+        var allOrdersCount = await context.Orders.CountAsync(cancellationToken);
+
+        var claimed = orders.Where(order => order.ClaimedByEmployeeId is not null).ToList();
+        var finished = orders.Count(order =>
+            order.Status is OrderStatus.Picked or OrderStatus.Packed
+        );
+        // Each of these is said on its own, so a started order is one nothing else describes.
+        var started = orders.Count(order =>
+            order.HasOutcome
+            && !order.HasIssue
+            && order.ClaimedByEmployeeId is null
+            && order.Status is not (OrderStatus.Picked or OrderStatus.Packed)
         );
 
-        var rowsAffected = await context
-            .Orders.Deletable(allowTouched)
-            .Where(order => order.Id == orderId)
-            .ExecuteUpdateAsync(
-                setters =>
-                    setters
-                        .SetProperty(order => order.DeletedAt, now)
-                        .SetProperty(order => order.DeletedByEmployeeId, actorEmployeeId),
-                cancellationToken
-            );
-
-        DeleteOrderAttempt attempt;
-        if (rowsAffected == 1)
-        {
-            await context
-                .OrderPackingSlips.Where(slip => slip.OrderId == orderId)
-                .ExecuteDeleteAsync(cancellationToken);
-            var tcgplayerOrderId = await context
-                .Orders.IgnoreQueryFilters()
-                .Where(order => order.Id == orderId)
-                .Select(order => order.TcgplayerOrderId)
-                .SingleAsync(cancellationToken);
-            attempt = new DeleteOrderAttempt(OrderDeletionOutcome.Deleted, tcgplayerOrderId);
-        }
-        else
-        {
-            var current = await context
-                .Orders.IgnoreQueryFilters()
-                .AsNoTracking()
-                .Where(order => order.Id == orderId)
-                .Select(order => new { order.DeletedAt })
-                .SingleOrDefaultAsync(cancellationToken);
-            var outcome =
-                current is null ? OrderDeletionOutcome.NotFound
-                : current.DeletedAt is not null ? OrderDeletionOutcome.AlreadyDeleted
-                : OrderDeletionOutcome.ClaimedBefore;
-            attempt = new DeleteOrderAttempt(outcome, null);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-        return attempt;
+        return new OrderDeletionCheck(
+            asOf,
+            Enum.GetValues<FulfillmentType>()
+                .ToDictionary(
+                    type => type,
+                    type => orders.Count(order => order.FulfillmentType == type)
+                ),
+            IsEveryOrder: orders.Count == allOrdersCount,
+            claimed.Count,
+            [
+                .. claimed
+                    .Select(order => new OrderPicker(
+                        order.ClaimedByEmployeeId!.Value,
+                        order.ClaimedByName
+                    ))
+                    .Distinct(),
+            ],
+            WithUnresolvedIssueCount: orders.Count(order => order.HasIssue),
+            StartedCount: started,
+            FinishedCount: finished
+        );
     }
 
-    public async Task<DeleteAllCounts> DeleteAllAsync(
+    public async Task<OrderDeletion> DeleteAsync(
+        IReadOnlyCollection<int> orderIds,
         int actorEmployeeId,
         DateTimeOffset now,
         DateTimeOffset asOf,
-        bool allowTouched,
         CancellationToken cancellationToken
     )
     {
+        // Sorted, so two managers deleting the same orders ask for them in the same order. That
+        // makes a deadlock unlikely; SQL Server decides the order it locks them in.
+        int[] ids = [.. orderIds.Order()];
+
         await using var transaction = await context.Database.BeginTransactionAsync(
             cancellationToken
         );
 
         var deletedCount = await context
-            .Orders.Deletable(allowTouched)
-            .Where(order => order.ImportedAt <= asOf)
+            .Orders.Where(order =>
+                ids.Contains(order.Id)
+                && (
+                    order.ClaimedByEmployeeId == null
+                    || order.ClaimedAt == null
+                    || order.ClaimedAt <= asOf
+                )
+            )
             .ExecuteUpdateAsync(
                 setters =>
                     setters
@@ -96,57 +103,24 @@ public sealed class OrderDeletionRepository(LootSinglesDbContext context) : IOrd
                 cancellationToken
             );
 
-        // Exactly the orders the update above marked (research R7).
+        // Still visible, so the update left them: claimed after the manager was told.
+        var kept = await context
+            .Orders.Where(order => ids.Contains(order.Id))
+            .OrderBy(order => order.Id)
+            .Select(order => new KeptOrder(
+                order.Id,
+                order.TcgplayerOrderId,
+                order.ClaimedByEmployee!.DisplayName
+            ))
+            .ToListAsync(cancellationToken);
+
+        int[] keptIds = [.. kept.Select(order => order.OrderId)];
         await context
-            .OrderPackingSlips.Where(slip =>
-                context
-                    .Orders.IgnoreQueryFilters()
-                    .Any(order =>
-                        order.Id == slip.OrderId
-                        && order.DeletedAt == now
-                        && order.DeletedByEmployeeId == actorEmployeeId
-                    )
-            )
+            .OrderPackingSlips.IgnoreQueryFilters()
+            .Where(slip => ids.Contains(slip.OrderId) && !keptIds.Contains(slip.OrderId))
             .ExecuteDeleteAsync(cancellationToken);
 
-        // Visible orders in scope that the update left: the ones the rule keeps.
-        var keptCount = await context.Orders.CountAsync(
-            order => order.ImportedAt <= asOf,
-            cancellationToken
-        );
-
         await transaction.CommitAsync(cancellationToken);
-        return new DeleteAllCounts(deletedCount, keptCount);
-    }
-
-    public async Task<OrderDeletionCounts> GetSummaryAsync(
-        DateTimeOffset now,
-        bool allowTouched,
-        CancellationToken cancellationToken
-    )
-    {
-        var visible = context.Orders.AsNoTracking().Where(order => order.ImportedAt <= now);
-        var deletable = context
-            .Orders.Deletable(allowTouched)
-            .AsNoTracking()
-            .Where(order => order.ImportedAt <= now);
-
-        var visibleCount = await visible.CountAsync(cancellationToken);
-        var deletableCount = await deletable.CountAsync(cancellationToken);
-        var claimedCount = await deletable.CountAsync(
-            order => order.ClaimedByEmployeeId != null,
-            cancellationToken
-        );
-        var withUnresolvedIssueCount = await deletable.CountAsync(
-            order => order.OrderLines.Any(line => line.PickOutcome == PickOutcome.HasIssue),
-            cancellationToken
-        );
-
-        return new OrderDeletionCounts(
-            deletableCount,
-            visibleCount - deletableCount,
-            claimedCount,
-            withUnresolvedIssueCount
-        );
+        return new OrderDeletion(deletedCount, kept);
     }
 }

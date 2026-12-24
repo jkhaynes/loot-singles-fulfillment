@@ -30,11 +30,7 @@ public sealed class SqlServerQueryTranslationTests(SqlServerContainerFixture fix
         var (context, commands) = CreateObservedContext(lease);
         await using (context)
         {
-            var result = await new OrderRepository(context).GetAllAsync(
-                true,
-                false,
-                CancellationToken.None
-            );
+            var result = await new OrderRepository(context).GetAllAsync(CancellationToken.None);
             Assert.Equal(["C", "A", "B"], result.Select(row => row.TcgplayerOrderId));
         }
 

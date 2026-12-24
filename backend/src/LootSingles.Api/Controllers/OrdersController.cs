@@ -1,6 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
-using System.Text.Json;
 using LootSingles.Application.Orders;
 using LootSingles.Application.Packing;
 using LootSingles.Application.Picking;
@@ -19,7 +18,6 @@ public sealed class OrdersController(
     OrderClaimService orderClaimService,
     PickingService pickingService,
     OrderDeletionService orderDeletionService,
-    OrderDeletionOptions orderDeletionOptions,
     IPackingRepository packingRepository,
     ILogger<OrdersController> logger
 ) : ControllerBase
@@ -344,11 +342,7 @@ public sealed class OrdersController(
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
-        var orders = await ordersService.GetAllAsync(
-            User.IsInRole(nameof(EmployeeRole.ManagerAdmin)),
-            orderDeletionOptions.AllowTouchedOrders,
-            cancellationToken
-        );
+        var orders = await ordersService.GetAllAsync(cancellationToken);
 
         return Ok(
             orders
@@ -360,74 +354,45 @@ public sealed class OrdersController(
                     order.CardCount,
                     order.OrderedAt,
                     order.ClaimedByEmployeeId,
-                    order.ClaimedByEmployeeName,
-                    order.CanDelete,
-                    order.DeleteBlockedReason
+                    order.ClaimedByEmployeeName
                 ))
                 .ToList()
         );
     }
 
-    [HttpDelete("{orderId:int}")]
+    /// <summary>What deleting these orders would interrupt, for the confirmation (023).</summary>
+    [HttpPost("deletion-check")]
     [Authorize(Roles = nameof(EmployeeRole.ManagerAdmin))]
-    public async Task<IActionResult> Delete(int orderId, CancellationToken cancellationToken)
+    public async Task<IActionResult> CheckDeletion(
+        [FromBody] DeletionCheckRequest request,
+        CancellationToken cancellationToken
+    ) =>
+        request.OrderIds is { Count: > 0 } orderIds
+            ? Ok(await orderDeletionService.CheckAsync(orderIds, cancellationToken))
+            : BadRequest(new { error = "no_orders_given" });
+
+    [HttpPost("delete")]
+    [Authorize(Roles = nameof(EmployeeRole.ManagerAdmin))]
+    public async Task<IActionResult> Delete(
+        [FromBody] DeleteOrdersRequest request,
+        CancellationToken cancellationToken
+    )
     {
-        var result = await orderDeletionService.DeleteAsync(
-            orderId,
-            ActorEmployeeId(),
-            cancellationToken
-        );
-
-        return result.Outcome switch
+        if (request.OrderIds is not { Count: > 0 } orderIds)
         {
-            OrderDeletionOutcome.Deleted => NoContent(),
-            OrderDeletionOutcome.NotFound => NotFound(new { error = "order_not_found" }),
-            OrderDeletionOutcome.AlreadyDeleted => NotFound(
-                new { error = "order_already_deleted" }
-            ),
-            OrderDeletionOutcome.ClaimedBefore => Conflict(new { error = "order_claimed_before" }),
-            _ => throw new InvalidOperationException(
-                $"Unexpected outcome {result.Outcome} for Delete."
-            ),
-        };
-    }
+            return BadRequest(new { error = "no_orders_given" });
+        }
 
-    [HttpGet("deletion-summary")]
-    [Authorize(Roles = nameof(EmployeeRole.ManagerAdmin))]
-    public async Task<IActionResult> DeletionSummary(CancellationToken cancellationToken) =>
-        Ok(await orderDeletionService.GetSummaryAsync(cancellationToken));
-
-    [HttpPost("delete-all")]
-    [Authorize(Roles = nameof(EmployeeRole.ManagerAdmin))]
-    public async Task<IActionResult> DeleteAll(CancellationToken cancellationToken)
-    {
-        // The body is read here rather than model-bound so that a missing, null or unreadable asOf
-        // gets the contract's { "error": "invalid_as_of" } and not the default ProblemDetails.
-        DeleteAllRequest? request = null;
-        try
-        {
-            request = await JsonSerializer.DeserializeAsync<DeleteAllRequest>(
-                Request.Body,
-                JsonSerializerOptions.Web,
+        var deletion = request.AsOf is { } asOf
+            ? await orderDeletionService.DeleteAsync(
+                orderIds,
+                ActorEmployeeId(),
+                asOf,
                 cancellationToken
-            );
-        }
-        catch (JsonException) { }
+            )
+            : null;
 
-        if (request?.AsOf is not { } asOf)
-        {
-            return BadRequest(new { error = "invalid_as_of" });
-        }
-
-        var result = await orderDeletionService.DeleteAllAsync(
-            ActorEmployeeId(),
-            asOf,
-            cancellationToken
-        );
-
-        return result.Outcome == OrderDeleteAllOutcome.Done
-            ? Ok(new { deletedCount = result.DeletedCount, keptCount = result.KeptCount })
-            : BadRequest(new { error = "invalid_as_of" });
+        return deletion is null ? BadRequest(new { error = "invalid_as_of" }) : Ok(deletion);
     }
 
     [HttpGet("{orderId:int}")]
@@ -489,12 +454,13 @@ public sealed record OrderResponse(
     int CardCount,
     DateTimeOffset? OrderedAt,
     int? ClaimedByEmployeeId,
-    string? ClaimedByEmployeeName,
-    bool CanDelete,
-    string? DeleteBlockedReason
+    string? ClaimedByEmployeeName
 );
 
-public sealed record DeleteAllRequest(DateTimeOffset? AsOf);
+public sealed record DeletionCheckRequest(IReadOnlyList<int>? OrderIds);
+
+/// <summary><c>AsOf</c> is the time the deletion check gave.</summary>
+public sealed record DeleteOrdersRequest(IReadOnlyList<int>? OrderIds, DateTimeOffset? AsOf);
 
 public sealed record OrderDetailResponse(
     int OrderId,

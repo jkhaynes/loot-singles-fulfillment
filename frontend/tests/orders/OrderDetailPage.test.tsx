@@ -8,6 +8,8 @@ import { AuthProvider } from '../../src/features/auth/AuthContext'
 import * as authApi from '../../src/features/auth/authApi'
 import { buildIssueLine, buildLine, buildMultiGameLines } from '../support/orderBuilders'
 import { installMatchMedia } from '../support/matchMedia'
+import { buildDeletionCheck } from '../support/deletion'
+import * as deletionApi from '../../src/features/orders/deletionApi'
 import { buildLabel } from '../support/labels'
 import { readyCounts } from '../support/dashboard'
 import * as dashboardApi from '../../src/features/dashboard/dashboardApi'
@@ -22,6 +24,11 @@ vi.mock('../../src/features/orders/ordersApi', async (original) => ({
   forceReleaseOrder: vi.fn(),
   getOrderLabel: vi.fn(),
   pickNextOrder: vi.fn(),
+}))
+
+vi.mock('../../src/features/orders/deletionApi', () => ({
+  checkDeletion: vi.fn(),
+  deleteOrders: vi.fn(),
 }))
 
 vi.mock('../../src/features/dashboard/dashboardApi', () => ({ getDashboard: vi.fn() }))
@@ -1590,6 +1597,69 @@ describe('OrderDetailPage — API-imported lines', () => {
 
     const card = await screen.findByRole('article', { name: /Triple/i })
     expect(card.querySelector('[data-emphasis="high"]')).toHaveTextContent('3')
+  })
+
+  // 023: a computer deletes from the list, where several can be ticked.
+  describe('deleting from the page', () => {
+    let media: ReturnType<typeof installMatchMedia>
+    beforeEach(() => {
+      media = installMatchMedia(390)
+      vi.mocked(authApi.me).mockResolvedValue({
+        employeeId: 9,
+        displayName: 'Robin',
+        role: 'ManagerAdmin',
+      })
+      vi.mocked(deletionApi.checkDeletion).mockResolvedValue(
+        buildDeletionCheck({
+          claimedCount: 1,
+          pickers: [{ employeeId: 1, displayName: 'Test Picker' }],
+        }),
+      )
+      vi.mocked(deletionApi.deleteOrders).mockResolvedValue({ deletedCount: 1, kept: [] })
+      vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
+        claimedOrder([line(1, 'Pikachu', null)]),
+      )
+    })
+    afterEach(() => media.restore())
+
+    it('lets a manager on a phone delete any order, then goes to the list', async () => {
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete order' }))
+
+      const dialog = await screen.findByRole('alertdialog')
+      expect(dialog).toHaveTextContent('Delete order ORDER-DETAIL-42?')
+      expect(dialog).toHaveTextContent('Test Picker is picking this order right now.')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete order' }))
+
+      expect(deletionApi.deleteOrders).toHaveBeenCalledWith([42], buildDeletionCheck().asOf)
+      expect(await screen.findByText('Browse Orders list')).toBeInTheDocument()
+    })
+
+    it('stays on the order and says so when the delete fails', async () => {
+      vi.mocked(deletionApi.checkDeletion).mockRejectedValue(new Error('down'))
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete order' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't delete. Try again.")
+      expect(screen.getByRole('heading', { name: 'ORDER-DETAIL-42' })).toBeInTheDocument()
+    })
+
+    it('is not offered to a picker, or on a computer', async () => {
+      media.setWidth(1280)
+      const { unmount } = renderPage()
+      await screen.findByRole('heading', { name: 'ORDER-DETAIL-42' })
+      expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+      unmount()
+
+      media.setWidth(390)
+      vi.mocked(authApi.me).mockResolvedValue({
+        employeeId: 2,
+        displayName: 'Alex',
+        role: 'Picker',
+      })
+      renderPage()
+      await screen.findByRole('heading', { name: 'ORDER-DETAIL-42' })
+      expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+    })
   })
 
   // 021 FR-018 / US4 scenario 6: an order deleted while a picker has it open must say so, not

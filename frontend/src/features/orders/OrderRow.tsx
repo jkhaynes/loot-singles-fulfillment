@@ -11,7 +11,7 @@ interface OrderRowProps {
   /** One claim at a time: true while any order is being claimed. */
   isClaimDisabled: boolean
   onClaim: () => void
-  /** Further actions, after Claim or Resume. */
+  /** Before the order: its tick box, when orders can be selected. */
   children?: ReactNode
 }
 
@@ -33,6 +33,7 @@ export function OrderRow({
 
   return (
     <article className="order" aria-label={`Order ${order.tcgplayerOrderId}`}>
+      {children}
       <div className="order__main">
         <p className="order__id">
           <Link className="link" to={`/orders/${order.orderId}`}>
@@ -64,7 +65,6 @@ export function OrderRow({
             {isClaiming ? 'Claiming…' : 'Claim'}
           </button>
         )}
-        {children}
       </div>
     </article>
   )

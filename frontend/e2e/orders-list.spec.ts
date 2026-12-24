@@ -11,8 +11,6 @@ const orders = Array.from({ length: 140 }, (_, i) => ({
   orderedAt: '2026-12-20T15:00:00Z',
   claimedByEmployeeId: i === 1 ? 999 : null,
   claimedByEmployeeName: i === 1 ? 'Bartholomew Featherstonehaugh-Cholmondeley' : null,
-  canDelete: true,
-  deleteBlockedReason: null,
 }))
 
 for (const width of [320, 390, 1280]) {

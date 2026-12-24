@@ -25,6 +25,7 @@ import { useIsPhone } from '../../components/useIsPhone'
 import { FinishButton } from './FinishButton'
 import { FocusedPickView } from './FocusedPickView'
 import { formatOrderTime } from './orderTime'
+import { useOrderDeletion } from './useOrderDeletion'
 import { FulfillmentTypeTag } from './FulfillmentTypeTag'
 import { PickEnding } from './PickEnding'
 import { PrintLabelButton } from '../labels/PrintLabelButton'
@@ -347,6 +348,11 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   // pushed the record button below the fold. Until the order is this
   // person's to pick, a phone shows the whole of it, as a computer always does (023).
   const isFocused = isPhone && loadState === 'loaded' && canRecordOutcome
+  // A computer deletes from the list, where several orders can be ticked (023).
+  const canDelete = isPhone && order !== null && employee?.role === 'ManagerAdmin'
+  const deletion = useOrderDeletion((result) =>
+    navigate('/orders', { state: { deletion: result } }),
+  )
 
   return (
     <main className={`page order-page${isFocused ? ' order-page--focused' : ''}`}>
@@ -426,6 +432,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           <p>{actionError}</p>
         </div>
       )}
+
+      {deletion.problem}
 
       {ending !== null ? (
         // The pick has ended. The picking view is gone deliberately: there is nothing left to
@@ -622,18 +630,31 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         </div>
       )}
 
-      {canClaim && !isFocused && ending === null && loadState === 'loaded' && (
+      {(canClaim || canDelete) && !isFocused && ending === null && loadState === 'loaded' && (
         <div className="dock">
-          <button
-            type="button"
-            className="btn btn--primary btn--large btn--block"
-            onClick={handleClaim}
-            disabled={isClaiming}
-          >
-            {isClaiming ? 'Claiming…' : 'Claim'}
-          </button>
+          {canClaim && (
+            <button
+              type="button"
+              className="btn btn--primary btn--large btn--block"
+              onClick={handleClaim}
+              disabled={isClaiming}
+            >
+              {isClaiming ? 'Claiming…' : 'Claim'}
+            </button>
+          )}
+          {canDelete && (
+            <button
+              type="button"
+              className="btn btn--quiet"
+              onClick={() => void deletion.ask([order])}
+              disabled={deletion.isChecking || isClaiming}
+            >
+              Delete order
+            </button>
+          )}
         </div>
       )}
+      {deletion.dialog}
     </main>
   )
 }

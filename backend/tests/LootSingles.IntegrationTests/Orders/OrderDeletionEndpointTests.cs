@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using LootSingles.Api.Controllers;
 using LootSingles.Domain.Employees;
@@ -22,233 +21,175 @@ namespace LootSingles.IntegrationTests.Orders;
 public sealed class OrderDeletionEndpointTests
 {
     [Fact]
-    public async Task Delete_an_unclaimed_order_returns_204_and_hides_it_from_the_list()
+    public async Task Check_then_delete_removes_the_orders_from_the_list()
     {
         await using var factory = new AuthWebApplicationFactory();
         var manager = await LoginAsync(factory, "delmanager1", EmployeeRole.ManagerAdmin);
-        var order = await SeedOrderAsync(factory, "DEL-OK");
+        var free = await SeedOrderAsync(factory, "DEL-FREE");
+        // 023: production used to refuse this one.
+        var claimed = await SeedOrderAsync(factory, "DEL-CLAIMED", claimedBy: manager.Employee);
+        await SeedOrderAsync(factory, "DEL-OTHER");
+        int[] orderIds = [free.Id, claimed.Id];
 
-        var response = await manager.Client.DeleteAsync($"/api/orders/{order.Id}");
+        var checkResponse = await manager.Client.PostAsJsonAsync(
+            "/api/orders/deletion-check",
+            new { orderIds }
+        );
+        var check = await checkResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var response = await manager.Client.PostAsJsonAsync(
+            "/api/orders/delete",
+            new { orderIds, asOf = check.GetProperty("asOf").GetDateTimeOffset() }
+        );
 
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.DoesNotContain("DEL-OK", await ListedOrderIdsAsync(manager.Client));
+        Assert.Equal(HttpStatusCode.OK, checkResponse.StatusCode);
+        Assert.Equal(2, check.GetProperty("orderCounts").GetProperty("shipping").GetInt32());
+        Assert.Equal(0, check.GetProperty("orderCounts").GetProperty("inStorePickup").GetInt32());
+        Assert.False(check.GetProperty("isEveryOrder").GetBoolean());
+        Assert.Equal(1, check.GetProperty("claimedCount").GetInt32());
+        Assert.Equal(
+            manager.Employee.DisplayName,
+            Assert
+                .Single(check.GetProperty("pickers").EnumerateArray())
+                .GetProperty("displayName")
+                .GetString()
+        );
+        Assert.Equal(0, check.GetProperty("withUnresolvedIssueCount").GetInt32());
+        Assert.Equal(0, check.GetProperty("startedCount").GetInt32());
+        Assert.Equal(0, check.GetProperty("finishedCount").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, body.GetProperty("deletedCount").GetInt32());
+        Assert.Empty(body.GetProperty("kept").EnumerateArray());
+        Assert.Equal(["DEL-OTHER"], await ListedOrderIdsAsync(manager.Client));
     }
 
     [Fact]
-    public async Task Delete_a_missing_order_returns_404_order_not_found()
+    public async Task An_order_claimed_after_the_check_is_kept_and_reported()
     {
         await using var factory = new AuthWebApplicationFactory();
         var manager = await LoginAsync(factory, "delmanager2", EmployeeRole.ManagerAdmin);
+        var picker = await LoginAsync(factory, "delpicker2", EmployeeRole.Picker);
+        var order = await SeedOrderAsync(factory, "DEL-RACED");
+        var checkResponse = await manager.Client.PostAsJsonAsync(
+            "/api/orders/deletion-check",
+            new { orderIds = new[] { order.Id } }
+        );
+        var check = await checkResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var claim = await picker.Client.PostAsync($"/api/orders/{order.Id}/claim", null);
+        Assert.Equal(HttpStatusCode.OK, claim.StatusCode);
 
-        var response = await manager.Client.DeleteAsync("/api/orders/2147483647");
+        var response = await manager.Client.PostAsJsonAsync(
+            "/api/orders/delete",
+            new
+            {
+                orderIds = new[] { order.Id },
+                asOf = check.GetProperty("asOf").GetDateTimeOffset(),
+            }
+        );
 
-        await AssertErrorAsync(response, HttpStatusCode.NotFound, "order_not_found");
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var kept = Assert.Single(body.GetProperty("kept").EnumerateArray());
+        Assert.Equal(order.Id, kept.GetProperty("orderId").GetInt32());
+        Assert.Equal("DEL-RACED", kept.GetProperty("tcgplayerOrderId").GetString());
+        Assert.Equal(
+            picker.Employee.DisplayName,
+            kept.GetProperty("claimedByEmployeeName").GetString()
+        );
+        Assert.Contains("DEL-RACED", await ListedOrderIdsAsync(manager.Client));
     }
 
     [Fact]
-    public async Task Delete_an_already_deleted_order_returns_404_order_already_deleted()
+    public async Task The_picker_of_a_deleted_order_is_told_it_is_gone_and_can_claim_another()
     {
         await using var factory = new AuthWebApplicationFactory();
         var manager = await LoginAsync(factory, "delmanager3", EmployeeRole.ManagerAdmin);
-        var order = await SeedOrderAsync(factory, "DEL-TWICE");
-        Assert.Equal(
-            HttpStatusCode.NoContent,
-            (await manager.Client.DeleteAsync($"/api/orders/{order.Id}")).StatusCode
+        var picker = await LoginAsync(factory, "delpicker3", EmployeeRole.Picker);
+        var order = await SeedOrderAsync(factory, "DEL-HELD");
+        var next = await SeedOrderAsync(factory, "DEL-NEXT");
+        await picker.Client.PostAsync($"/api/orders/{order.Id}/claim", null);
+
+        await DeleteAsync(manager.Client, order.Id);
+
+        await AssertErrorAsync(
+            await picker.Client.PostAsync($"/api/orders/{order.Id}/release", null),
+            HttpStatusCode.NotFound,
+            "order_not_found"
         );
-
-        var response = await manager.Client.DeleteAsync($"/api/orders/{order.Id}");
-
-        await AssertErrorAsync(response, HttpStatusCode.NotFound, "order_already_deleted");
+        var claim = await picker.Client.PostAsync($"/api/orders/{next.Id}/claim", null);
+        Assert.Equal(HttpStatusCode.OK, claim.StatusCode);
     }
 
     [Fact]
-    public async Task Delete_a_claimed_before_order_under_the_production_rule_returns_409()
+    public async Task No_orders_or_a_time_that_did_not_come_from_the_check_is_refused()
     {
         await using var factory = new AuthWebApplicationFactory();
-        var manager = await LoginAsync(factory, "delmanager4", EmployeeRole.ManagerAdmin);
-        var order = await SeedOrderAsync(factory, "DEL-TOUCHED", touchedBy: manager.Employee);
+        var manager = await LoginAsync(factory, "badrequests", EmployeeRole.ManagerAdmin);
+        var order = await SeedOrderAsync(factory, "DEL-BAD");
+        int[] orderIds = [order.Id];
+        var asOf = DateTimeOffset.UtcNow;
 
-        var response = await manager.Client.DeleteAsync($"/api/orders/{order.Id}");
+        Task<HttpResponseMessage> Post(string action, object body) =>
+            manager.Client.PostAsJsonAsync($"/api/orders/{action}", body);
 
-        await AssertErrorAsync(response, HttpStatusCode.Conflict, "order_claimed_before");
-    }
-
-    [Fact]
-    public async Task Delete_a_claimed_before_order_where_touched_orders_are_allowed_returns_204()
-    {
-        await using var root = new AuthWebApplicationFactory();
-        await using var factory = WithAllowTouched(root, true);
-        var manager = await LoginAsync(factory, "delmanager5", EmployeeRole.ManagerAdmin);
-        var order = await SeedOrderAsync(factory, "DEL-TOUCHED-OK", touchedBy: manager.Employee);
-
-        var response = await manager.Client.DeleteAsync($"/api/orders/{order.Id}");
-
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Deletion_summary_returns_its_shape()
-    {
-        await using var factory = new AuthWebApplicationFactory();
-        var manager = await LoginAsync(factory, "summarymanager", EmployeeRole.ManagerAdmin);
-        await SeedOrderAsync(factory, "SUM-FREE-1");
-        await SeedOrderAsync(factory, "SUM-FREE-2");
-        await SeedOrderAsync(factory, "SUM-TOUCHED", touchedBy: manager.Employee);
-
-        var response = await manager.Client.GetAsync("/api/orders/deletion-summary");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var body = document.RootElement;
-        Assert.True(body.GetProperty("asOf").GetDateTimeOffset() <= DateTimeOffset.UtcNow);
-        Assert.Equal(2, body.GetProperty("deletableCount").GetInt32());
-        Assert.Equal(1, body.GetProperty("keptCount").GetInt32());
-        Assert.Equal(0, body.GetProperty("claimedCount").GetInt32());
-        Assert.Equal(0, body.GetProperty("withUnresolvedIssueCount").GetInt32());
-    }
-
-    [Fact]
-    public async Task Delete_all_returns_the_counts_and_keeps_the_claimed_before_order()
-    {
-        await using var factory = new AuthWebApplicationFactory();
-        var manager = await LoginAsync(factory, "deleteallmanager", EmployeeRole.ManagerAdmin);
-        await SeedOrderAsync(factory, "ALL-FREE-1");
-        await SeedOrderAsync(factory, "ALL-FREE-2");
-        await SeedOrderAsync(factory, "ALL-TOUCHED", touchedBy: manager.Employee);
-        var summary = await manager.Client.GetFromJsonAsync<JsonElement>(
-            "/api/orders/deletion-summary"
+        await AssertErrorAsync(
+            await Post("deletion-check", new { orderIds = Array.Empty<int>() }),
+            HttpStatusCode.BadRequest,
+            "no_orders_given"
         );
-
-        var response = await manager.Client.PostAsJsonAsync(
-            "/api/orders/delete-all",
-            new { asOf = summary.GetProperty("asOf").GetDateTimeOffset() }
+        await AssertErrorAsync(
+            await Post("delete", new { asOf }),
+            HttpStatusCode.BadRequest,
+            "no_orders_given"
         );
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(2, document.RootElement.GetProperty("deletedCount").GetInt32());
-        Assert.Equal(1, document.RootElement.GetProperty("keptCount").GetInt32());
-        Assert.Equal(["ALL-TOUCHED"], await ListedOrderIdsAsync(manager.Client));
+        await AssertErrorAsync(
+            await Post("delete", new { orderIds }),
+            HttpStatusCode.BadRequest,
+            "invalid_as_of"
+        );
+        await AssertErrorAsync(
+            await Post("delete", new { orderIds, asOf = asOf.AddHours(1) }),
+            HttpStatusCode.BadRequest,
+            "invalid_as_of"
+        );
+        Assert.Contains("DEL-BAD", await ListedOrderIdsAsync(manager.Client));
     }
 
     [Fact]
-    public async Task Delete_all_with_asOf_in_the_future_returns_400_invalid_as_of()
+    public async Task A_picker_gets_403_and_nothing_is_deleted()
     {
         await using var factory = new AuthWebApplicationFactory();
-        var manager = await LoginAsync(factory, "futuremanager", EmployeeRole.ManagerAdmin);
-
-        var response = await manager.Client.PostAsJsonAsync(
-            "/api/orders/delete-all",
-            new { asOf = DateTimeOffset.UtcNow.AddHours(1) }
-        );
-
-        await AssertErrorAsync(response, HttpStatusCode.BadRequest, "invalid_as_of");
-    }
-
-    [Theory]
-    [InlineData("{}")]
-    [InlineData("")]
-    [InlineData("{\"asOf\":null}")]
-    [InlineData("{\"asOf\":\"not a date\"}")]
-    public async Task Delete_all_with_asOf_missing_or_unreadable_returns_400_invalid_as_of(
-        string json
-    )
-    {
-        await using var factory = new AuthWebApplicationFactory();
-        var manager = await LoginAsync(factory, "missingmanager", EmployeeRole.ManagerAdmin);
-        await SeedOrderAsync(factory, "MISSING-ASOF");
-
-        var response = await manager.Client.PostAsync(
-            "/api/orders/delete-all",
-            new StringContent(json, Encoding.UTF8, "application/json")
-        );
-
-        await AssertErrorAsync(response, HttpStatusCode.BadRequest, "invalid_as_of");
-        Assert.Contains("MISSING-ASOF", await ListedOrderIdsAsync(manager.Client));
-    }
-
-    [Fact]
-    public async Task A_picker_gets_403_on_all_three_endpoints_and_nothing_is_deleted()
-    {
-        await using var factory = new AuthWebApplicationFactory();
-        var manager = await LoginAsync(factory, "scopemanager", EmployeeRole.ManagerAdmin);
         var picker = await LoginAsync(factory, "scopepicker", EmployeeRole.Picker);
         var order = await SeedOrderAsync(factory, "PICKER-CANT");
+        int[] orderIds = [order.Id];
 
-        var delete = await picker.Client.DeleteAsync($"/api/orders/{order.Id}");
-        var summary = await picker.Client.GetAsync("/api/orders/deletion-summary");
-        var deleteAll = await picker.Client.PostAsJsonAsync(
+        var check = await picker.Client.PostAsJsonAsync(
+            "/api/orders/deletion-check",
+            new { orderIds }
+        );
+        var delete = await picker.Client.PostAsJsonAsync(
+            "/api/orders/delete",
+            new { orderIds, asOf = DateTimeOffset.UtcNow }
+        );
+
+        Assert.Equal(HttpStatusCode.Forbidden, check.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
+        Assert.Contains("PICKER-CANT", await ListedOrderIdsAsync(picker.Client));
+    }
+
+    [Fact]
+    public async Task The_operations_this_replaces_are_gone()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var manager = await LoginAsync(factory, "oldmanager", EmployeeRole.ManagerAdmin);
+        var order = await SeedOrderAsync(factory, "DEL-OLD");
+
+        await manager.Client.DeleteAsync($"/api/orders/{order.Id}");
+        await manager.Client.PostAsJsonAsync(
             "/api/orders/delete-all",
             new { asOf = DateTimeOffset.UtcNow }
         );
 
-        Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, summary.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, deleteAll.StatusCode);
-        Assert.Contains("PICKER-CANT", await ListedOrderIdsAsync(manager.Client));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task The_list_tells_a_manager_what_can_be_deleted_under_each_setting(
-        bool allowTouched
-    )
-    {
-        await using var root = new AuthWebApplicationFactory();
-        await using var factory = WithAllowTouched(root, allowTouched);
-        var manager = await LoginAsync(factory, "listmanager", EmployeeRole.ManagerAdmin);
-        await SeedOrderAsync(factory, "LIST-FREE");
-        await SeedOrderAsync(factory, "LIST-CLAIMED", touchedBy: manager.Employee);
-        // Claimed once, then released: nobody holds it now, but it was touched.
-        await SeedOrderAsync(
-            factory,
-            "LIST-RELEASED",
-            touchedBy: manager.Employee,
-            stillClaimed: false
-        );
-
-        var items = await ListAsync(manager.Client);
-
-        AssertItem(items["LIST-FREE"], canDelete: true, reason: null);
-        var reason = allowTouched ? null : "claimed_before";
-        AssertItem(items["LIST-CLAIMED"], canDelete: allowTouched, reason);
-        AssertItem(items["LIST-RELEASED"], canDelete: allowTouched, reason);
-    }
-
-    [Fact]
-    public async Task The_list_never_offers_a_picker_deletion()
-    {
-        await using var root = new AuthWebApplicationFactory();
-        await using var factory = WithAllowTouched(root, true);
-        var picker = await LoginAsync(factory, "listpicker", EmployeeRole.Picker);
-        await SeedOrderAsync(factory, "PICK-LIST-FREE");
-
-        var items = await ListAsync(picker.Client);
-
-        AssertItem(items["PICK-LIST-FREE"], canDelete: false, reason: null);
-    }
-
-    [Fact]
-    public async Task The_list_and_delete_agree_on_which_orders_can_be_deleted()
-    {
-        await using var factory = new AuthWebApplicationFactory();
-        var manager = await LoginAsync(factory, "agreemanager", EmployeeRole.ManagerAdmin);
-        var free = await SeedOrderAsync(factory, "AGREE-FREE");
-        var touched = await SeedOrderAsync(factory, "AGREE-TOUCHED", touchedBy: manager.Employee);
-        var items = await ListAsync(manager.Client);
-
-        var freeResult = await manager.Client.DeleteAsync($"/api/orders/{free.Id}");
-        var touchedResult = await manager.Client.DeleteAsync($"/api/orders/{touched.Id}");
-
-        Assert.Equal(
-            items["AGREE-FREE"].canDelete,
-            freeResult.StatusCode == HttpStatusCode.NoContent
-        );
-        Assert.Equal(
-            items["AGREE-TOUCHED"].canDelete,
-            touchedResult.StatusCode == HttpStatusCode.NoContent
-        );
+        Assert.Contains("DEL-OLD", await ListedOrderIdsAsync(manager.Client));
     }
 
     [Fact]
@@ -258,10 +199,7 @@ public sealed class OrderDeletionEndpointTests
         var manager = await LoginAsync(factory, "pdfreimport", EmployeeRole.ManagerAdmin);
         await ImportUiTestSupport.PostFixtureAsync(manager.Client, "valid-multi-order-batch.pdf");
         var (deletedId, tcgplayerOrderId) = await FirstVisibleOrderAsync(factory);
-        Assert.Equal(
-            HttpStatusCode.NoContent,
-            (await manager.Client.DeleteAsync($"/api/orders/{deletedId}")).StatusCode
-        );
+        await DeleteAsync(manager.Client, deletedId);
         var before = await DeletedRowAsync(factory, deletedId);
 
         var lines = await ImportUiTestSupport.PostFixtureAsync(
@@ -288,10 +226,7 @@ public sealed class OrderDeletionEndpointTests
         var manager = await LoginAsync(factory, "apireimport", EmployeeRole.ManagerAdmin);
         await ImportUiTestSupport.PostTcgplayerAsync(manager.Client);
         var (deletedId, tcgplayerOrderId) = await FirstVisibleOrderAsync(factory);
-        Assert.Equal(
-            HttpStatusCode.NoContent,
-            (await manager.Client.DeleteAsync($"/api/orders/{deletedId}")).StatusCode
-        );
+        await DeleteAsync(manager.Client, deletedId);
         var before = await DeletedRowAsync(factory, deletedId);
 
         await ImportUiTestSupport.PostTcgplayerAsync(manager.Client);
@@ -346,13 +281,14 @@ public sealed class OrderDeletionEndpointTests
         return (row.DeletedAt, row.DeletedByEmployeeId);
     }
 
-    private static WebApplicationFactory<Program> WithAllowTouched(
-        WebApplicationFactory<Program> root,
-        bool allowTouched
-    ) =>
-        root.WithWebHostBuilder(builder =>
-            builder.UseSetting("OrderDeletion:AllowTouchedOrders", allowTouched ? "true" : "false")
+    private static async Task DeleteAsync(HttpClient client, int orderId)
+    {
+        var response = await client.PostAsJsonAsync(
+            "/api/orders/delete",
+            new { orderIds = new[] { orderId }, asOf = DateTimeOffset.UtcNow }
         );
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 
     private static async Task AssertErrorAsync(
         HttpResponseMessage response,
@@ -365,41 +301,20 @@ public sealed class OrderDeletionEndpointTests
         Assert.Equal(error, document.RootElement.GetProperty("error").GetString());
     }
 
-    private static void AssertItem(
-        (int orderId, bool canDelete, string? reason) item,
-        bool canDelete,
-        string? reason
-    )
-    {
-        Assert.Equal(canDelete, item.canDelete);
-        Assert.Equal(reason, item.reason);
-    }
-
-    private static async Task<List<string>> ListedOrderIdsAsync(HttpClient client) =>
-        [.. (await ListAsync(client)).Keys];
-
-    private static async Task<
-        Dictionary<string, (int orderId, bool canDelete, string? reason)>
-    > ListAsync(HttpClient client)
+    private static async Task<List<string>> ListedOrderIdsAsync(HttpClient client)
     {
         var body = await client.GetFromJsonAsync<JsonElement>("/api/orders");
-        return body.EnumerateArray()
-            .ToDictionary(
-                item => item.GetProperty("tcgplayerOrderId").GetString()!,
-                item =>
-                    (
-                        item.GetProperty("orderId").GetInt32(),
-                        item.GetProperty("canDelete").GetBoolean(),
-                        item.GetProperty("deleteBlockedReason").GetString()
-                    )
-            );
+        return
+        [
+            .. body.EnumerateArray()
+                .Select(item => item.GetProperty("tcgplayerOrderId").GetString()!),
+        ];
     }
 
     private static async Task<Order> SeedOrderAsync(
         WebApplicationFactory<Program> factory,
         string tcgplayerOrderId,
-        Employee? touchedBy = null,
-        bool stillClaimed = true
+        Employee? claimedBy = null
     )
     {
         var order = new Order
@@ -409,15 +324,12 @@ public sealed class OrderDeletionEndpointTests
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
         };
-        if (touchedBy is not null)
+        if (claimedBy is not null)
         {
-            order.FirstClaimedAt = DateTimeOffset.UtcNow.AddMinutes(-4);
-            if (stillClaimed)
-            {
-                order.Status = OrderStatus.InProgress;
-                order.ClaimedByEmployeeId = touchedBy.Id;
-                order.ClaimedAt = order.FirstClaimedAt;
-            }
+            order.Status = OrderStatus.InProgress;
+            order.ClaimedByEmployeeId = claimedBy.Id;
+            order.ClaimedAt = DateTimeOffset.UtcNow.AddMinutes(-4);
+            order.FirstClaimedAt = order.ClaimedAt;
         }
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
