@@ -9,8 +9,10 @@ export const fulfillmentTypeNames: Record<FulfillmentType, string> = {
 export interface OrderListItem {
   orderId: number
   tcgplayerOrderId: string
-  status: string
+  status: OrderStatus
   fulfillmentType: FulfillmentType
+  /** Every copy of every card. */
+  cardCount: number
   /** When the customer ordered; null when it isn't known. */
   orderedAt: string | null
   claimedByEmployeeId: number | null
@@ -21,20 +23,26 @@ export interface OrderListItem {
 
 export type PickOutcome = 'picked' | 'hasIssue'
 
+/** The design system's `data-type` value, which gives each type its color. */
+export const fulfillmentTypeColors: Record<FulfillmentType, string> = {
+  inStorePickup: 'pickup',
+  shipping: 'shipping',
+}
+
+export type OrderStatus = 'ready' | 'inProgress' | 'needsAttention' | 'picked' | 'packed'
+
+/** Every order status by name, in the order screens list them. */
+export const orderStatusNames: Record<OrderStatus, string> = {
+  ready: 'Ready',
+  inProgress: 'In Progress',
+  needsAttention: 'Needs Attention',
+  picked: 'Picked',
+  packed: 'Packed',
+}
+
 /** Human-readable label for an order status, so no screen renders the raw enum value. */
 export function orderStatusLabel(status: string): string {
-  switch (status) {
-    case 'ready':
-      return 'Ready'
-    case 'inProgress':
-      return 'In Progress'
-    case 'picked':
-      return 'Picked'
-    case 'needsAttention':
-      return 'Needs Attention'
-    default:
-      return status
-  }
+  return orderStatusNames[status as OrderStatus] ?? status
 }
 
 export type PickingIssueType =

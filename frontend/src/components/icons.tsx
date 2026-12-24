@@ -41,6 +41,14 @@ export function AlertTriangleIcon(props: IconProps) {
   )
 }
 
+export function CheckIcon(props: IconProps) {
+  return (
+    <svg {...shared} {...props}>
+      <path d="m5 12 5 5 9-10" />
+    </svg>
+  )
+}
+
 export function CheckCircleIcon(props: IconProps) {
   return (
     <svg {...shared} {...props}>

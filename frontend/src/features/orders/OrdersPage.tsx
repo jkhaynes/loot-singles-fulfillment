@@ -1,32 +1,78 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   getOrders,
   claimOrder,
   deleteOrder,
   getDeletionSummary,
   deleteAllOrders,
-  orderStatusLabel,
+  fulfillmentTypeNames,
+  orderStatusNames,
   OrderAlreadyClaimedError,
   OrderAlreadyDeletedError,
   OrderClaimedBeforeError,
   EmployeeHasActiveClaimError,
 } from './ordersApi'
-import type { DeletionSummary, OrderListItem } from './ordersApi'
+import type { DeletionSummary, OrderListItem, OrderStatus } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog'
+import { OrderRow } from './OrderRow'
 import { OrderRowMenu } from './OrderRowMenu'
+import { OrderTypeTabs } from './OrderTypeTabs'
+import { ordersOfType, ordersWithStatus } from './orderFilters'
+import type { OrderTypeTab, StatusChoice } from './orderFilters'
+import { StatusFilterButton, StatusFilterChips } from './StatusFilter'
 import { LoadError, Loading } from '../../components/LoadState'
 import { PageHeader } from '../../components/PageHeader'
+import { useIsPhone } from '../../components/useIsPhone'
 import { useLoad } from '../../components/useLoad'
 import { useWorkCounts } from '../navigation/workCounts'
-import { formatOrderTime } from './orderTime'
-import { FulfillmentTypeTag } from './FulfillmentTypeTag'
 import './OrdersPage.css'
 
 function countOf(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`
+}
+
+const typePlurals: Record<OrderTypeTab, string> = {
+  all: 'orders',
+  inStorePickup: 'pickups',
+  shipping: 'shipping orders',
+}
+
+// Finishes "No pickups are …".
+const statusPhrases: Record<OrderStatus, string> = {
+  ready: 'ready',
+  inProgress: 'in progress',
+  needsAttention: 'waiting for attention',
+  picked: 'picked',
+  packed: 'packed',
+}
+
+/** The tab and status in the address, so going back to the list shows it as it was left. */
+function useListChoice(onChange: () => void) {
+  const [params, setParams] = useSearchParams()
+  const type = params.get('type') ?? ''
+  const status = params.get('status') ?? ''
+
+  function choose(name: 'type' | 'status', value: string, everything: string) {
+    onChange()
+    setParams(
+      (current) => {
+        if (value === everything) current.delete(name)
+        else current.set(name, value)
+        return current
+      },
+      { replace: true },
+    )
+  }
+
+  return {
+    tab: (Object.hasOwn(typePlurals, type) ? type : 'all') as OrderTypeTab,
+    setTab: (tab: OrderTypeTab) => choose('type', tab, 'all'),
+    status: (Object.hasOwn(orderStatusNames, status) ? status : 'any') as StatusChoice,
+    setStatus: (next: StatusChoice) => choose('status', next, 'any'),
+  }
 }
 
 /** The delete-all warning line: how many deletable orders are claimed or have an open issue (FR-014). */
@@ -52,6 +98,12 @@ export function OrdersPage() {
   const [claimingOrderId, setClaimingOrderId] = useState<number | null>(null)
   const [claimError, setClaimError] = useState<ReactNode | null>(null)
   const { employee } = useAuth()
+  const isPhone = useIsPhone()
+  // A message about the list as it was says nothing about the one now chosen.
+  const { tab, setTab, status, setStatus } = useListChoice(() => {
+    setClaimError(null)
+    clearDeletionMessages()
+  })
   const isManagerAdmin = employee?.role === 'ManagerAdmin'
   const [orderToDelete, setOrderToDelete] = useState<OrderListItem | null>(null)
   const [deletionSummary, setDeletionSummary] = useState<DeletionSummary | null>(null)
@@ -59,7 +111,7 @@ export function OrdersPage() {
   const [deletionNotice, setDeletionNotice] = useState<string | null>(null)
   const [deletionError, setDeletionError] = useState<string | null>(null)
 
-  async function handleClaim(orderId: number) {
+  async function handleClaim({ orderId, tcgplayerOrderId }: OrderListItem) {
     setClaimingOrderId(orderId)
     setClaimError(null)
     try {
@@ -68,23 +120,34 @@ export function OrdersPage() {
     } catch (error) {
       if (error instanceof OrderAlreadyClaimedError) {
         setClaimError(
-          error.claimedByEmployeeName
-            ? `This order is already claimed by ${error.claimedByEmployeeName}.`
-            : 'This order is already claimed.',
+          <>
+            <p>
+              {error.claimedByEmployeeName ?? 'Someone else'} just started {tcgplayerOrderId}.
+            </p>
+            <p>Choose another order.</p>
+          </>,
         )
+        reload()
       } else if (error instanceof EmployeeHasActiveClaimError) {
+        const held = orders?.find((order) => order.orderId === error.claimedOrderId)
         setClaimError(
-          error.claimedOrderId !== null ? (
-            <>
-              You already have <Link to={`/orders/${error.claimedOrderId}`}>an order claimed</Link>{' '}
-              — release it before claiming another.
-            </>
-          ) : (
-            'You already have an order claimed. Release it before claiming another.'
-          ),
+          <>
+            <p>
+              You're already picking{' '}
+              {error.claimedOrderId === null ? (
+                'another order'
+              ) : (
+                <Link className="link" to={`/orders/${error.claimedOrderId}`}>
+                  {held?.tcgplayerOrderId ?? 'another order'}
+                </Link>
+              )}
+              .
+            </p>
+            <p>Finish or release it first.</p>
+          </>,
         )
       } else {
-        setClaimError("Couldn't claim this order. Try again.")
+        setClaimError(<p>Couldn't claim {tcgplayerOrderId}. Try again.</p>)
       }
       setClaimingOrderId(null)
     }
@@ -155,19 +218,15 @@ export function OrdersPage() {
     }
   }
 
-  return (
-    <main className="page">
-      <PageHeader title="Orders">
-        {isManagerAdmin && (
-          <button type="button" className="btn btn--quiet" onClick={startDeleteAll}>
-            Delete orders…
-          </button>
-        )}
-      </PageHeader>
+  const inTab = ordersOfType(orders ?? [], tab)
+  const shown = ordersWithStatus(inTab, status)
+  const hasOrders = !hasError && orders !== null && orders.length > 0
 
+  const messages = (
+    <>
       {claimError && (
-        <div role="alert" className="alert alert--danger">
-          <p>{claimError}</p>
+        <div role="alert" className="alert alert--warning">
+          {claimError}
         </div>
       )}
       {deletionError && (
@@ -180,7 +239,32 @@ export function OrdersPage() {
           <p>{deletionNotice}</p>
         </div>
       )}
+    </>
+  )
 
+  return (
+    <main className="page">
+      <PageHeader
+        title="Orders"
+        sub={hasOrders && 'Oldest customer order first, picked and packed orders last.'}
+        pinned={hasOrders}
+      >
+        {isManagerAdmin && !isPhone && (
+          <button type="button" className="btn btn--quiet" onClick={startDeleteAll}>
+            Delete orders…
+          </button>
+        )}
+        {hasOrders && isPhone && (
+          <StatusFilterButton
+            listName={tab === 'all' ? 'Orders' : fulfillmentTypeNames[tab]}
+            orders={inTab}
+            value={status}
+            onChange={setStatus}
+          />
+        )}
+      </PageHeader>
+
+      {!hasOrders && messages}
       {hasError ? (
         <LoadError what="orders" onRetry={reload} />
       ) : orders === null ? (
@@ -194,73 +278,58 @@ export function OrdersPage() {
           </Link>
         </div>
       ) : (
-        <section className="card orders-list" aria-label="Imported orders">
-          <div className="orders-list__head" aria-hidden="true">
-            <span>Order</span>
-            <span>Type</span>
-            <span>Ordered</span>
-            <span>Status</span>
-            <span>Actions</span>
+        <div>
+          <div className="sticky stack">
+            <OrderTypeTabs orders={orders} value={tab} onChange={setTab} />
+            {!isPhone && <StatusFilterChips value={status} onChange={setStatus} />}
+            {messages}
           </div>
-          {orders.map((order) => (
-            <article
-              key={order.orderId}
-              className="order-list-item"
-              aria-label={`Order ${order.tcgplayerOrderId}`}
-            >
-              <div>
-                <span className="order-list-item__label">Order</span>
-                <Link className="link" to={`/orders/${order.orderId}`}>
-                  <strong>{order.tcgplayerOrderId}</strong>
-                </Link>
+          {shown.length > 0 ? (
+            <div className={`orders--columns${isManagerAdmin ? ' orders--menu' : ''}`}>
+              <div className="orders__head" aria-hidden="true">
+                <span>Order</span>
+                <span>Type</span>
+                <span>Cards</span>
+                <span>Ordered</span>
+                <span>Status</span>
               </div>
-              <div>
-                <span className="order-list-item__label">Type</span>
-                <FulfillmentTypeTag type={order.fulfillmentType} />
-              </div>
-              <div>
-                {order.orderedAt && (
-                  <>
-                    <span className="order-list-item__label">Ordered</span>
-                    <time dateTime={order.orderedAt}>{formatOrderTime(order.orderedAt)}</time>
-                  </>
-                )}
-              </div>
-              <div>
-                <span className="order-list-item__label">Status</span>
-                <span className="status" data-status={order.status}>
-                  {/* A claimed order names its claimant whatever its status: a Picked order keeps
-                      its claim, so the status alone would hide who is holding it. */}
-                  {order.claimedByEmployeeName
-                    ? `${orderStatusLabel(order.status)} · Picking by ${order.claimedByEmployeeName}`
-                    : orderStatusLabel(order.status)}
-                </span>
-              </div>
-              <div>
-                <span className="order-list-item__label">Actions</span>
-                {order.claimedByEmployeeId === null && (
-                  <button
-                    type="button"
-                    className="btn btn--small"
-                    onClick={() => handleClaim(order.orderId)}
-                    disabled={claimingOrderId === order.orderId}
-                  >
-                    {claimingOrderId === order.orderId ? 'Claiming…' : 'Claim'}
-                  </button>
-                )}
-                {isManagerAdmin && (
-                  <OrderRowMenu
+              <div className="orders">
+                {shown.map((order) => (
+                  <OrderRow
+                    key={order.orderId}
                     order={order}
-                    onDelete={() => {
-                      clearDeletionMessages()
-                      setOrderToDelete(order)
-                    }}
-                  />
-                )}
+                    isMine={order.claimedByEmployeeId === employee?.employeeId}
+                    isClaiming={claimingOrderId === order.orderId}
+                    isClaimDisabled={claimingOrderId !== null}
+                    onClaim={() => void handleClaim(order)}
+                  >
+                    {isManagerAdmin && !isPhone && (
+                      <OrderRowMenu
+                        order={order}
+                        onDelete={() => {
+                          clearDeletionMessages()
+                          setOrderToDelete(order)
+                        }}
+                      />
+                    )}
+                  </OrderRow>
+                ))}
               </div>
-            </article>
-          ))}
-        </section>
+            </div>
+          ) : (
+            <div className="empty">
+              <p className="empty__title">
+                No {typePlurals[tab]}
+                {status !== 'any' && ` are ${statusPhrases[status]}`}
+              </p>
+              {status !== 'any' && (
+                <button type="button" className="btn" onClick={() => setStatus('any')}>
+                  Show any status
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {orderToDelete && (

@@ -112,10 +112,15 @@ for (const viewport of [
       name: /PARTIAL-BATCH-VALID-1/i,
     })
     await expect(importedOrder).toContainText('Ready')
-    await expect(importedOrder).toContainText('Shipping')
+    // Words on a computer, an icon on a phone.
+    await expect(
+      importedOrder.getByText('Shipping').or(importedOrder.getByTitle('Shipping')),
+    ).toBeVisible()
     // A packing slip has no order time, so none is shown.
     await expect(importedOrder.getByRole('time')).toHaveCount(0)
-    await expect(page.getByText(/customer|shipping address/i)).toHaveCount(0)
+    await expect(
+      page.getByRole('article').filter({ hasText: /customer|shipping address/i }),
+    ).toHaveCount(0)
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

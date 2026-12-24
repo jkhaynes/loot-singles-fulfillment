@@ -7,6 +7,7 @@ public sealed record OrderListItem(
     string TcgplayerOrderId,
     OrderStatus Status,
     FulfillmentType FulfillmentType,
+    int CardCount,
     DateTimeOffset? OrderedAt,
     int? ClaimedByEmployeeId = null,
     string? ClaimedByEmployeeName = null,

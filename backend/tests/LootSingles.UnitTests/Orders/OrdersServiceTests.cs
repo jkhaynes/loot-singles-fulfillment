@@ -27,6 +27,7 @@ public sealed class OrdersServiceTests
                 "ORDER-2",
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
+                4,
                 DateTimeOffset.Parse("2026-08-22T12:00:00Z")
             ),
             new(
@@ -34,6 +35,7 @@ public sealed class OrdersServiceTests
                 "ORDER-1",
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
+                4,
                 DateTimeOffset.Parse("2026-08-21T12:00:00Z")
             ),
         ];
@@ -54,6 +56,7 @@ public sealed class OrdersServiceTests
                 "ORDER-1",
                 OrderStatus.InProgress,
                 FulfillmentType.Shipping,
+                4,
                 DateTimeOffset.Parse("2026-08-21T12:00:00Z"),
                 ClaimedByEmployeeId: 7,
                 ClaimedByEmployeeName: "Sam"
@@ -63,6 +66,7 @@ public sealed class OrdersServiceTests
                 "ORDER-2",
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
+                4,
                 DateTimeOffset.Parse("2026-08-22T12:00:00Z")
             ),
         ];

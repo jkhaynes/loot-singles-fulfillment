@@ -229,13 +229,13 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
 
         return await context
             .Orders.AsNoTracking()
-            .OrderByDescending(order => order.ImportedAt)
-            .ThenBy(order => order.TcgplayerOrderId)
+            .OldestFirstFinishedLast()
             .Select(order => new OrderListItem(
                 order.Id,
                 order.TcgplayerOrderId,
                 order.Status,
                 order.FulfillmentType,
+                order.OrderLines.Sum(line => line.Quantity),
                 order.OrderedAt,
                 order.ClaimedByEmployeeId,
                 order.ClaimedByEmployee != null ? order.ClaimedByEmployee.DisplayName : null,

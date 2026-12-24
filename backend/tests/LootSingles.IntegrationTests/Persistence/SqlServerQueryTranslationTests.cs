@@ -35,7 +35,7 @@ public sealed class SqlServerQueryTranslationTests(SqlServerContainerFixture fix
                 false,
                 CancellationToken.None
             );
-            Assert.Equal(["A", "B", "C"], result.Select(row => row.TcgplayerOrderId));
+            Assert.Equal(["C", "A", "B"], result.Select(row => row.TcgplayerOrderId));
         }
 
         Assert.Contains("ORDER BY", commands.Single(), StringComparison.OrdinalIgnoreCase);

@@ -29,7 +29,7 @@ test('Pick Next Order claims exclusively, is visible to another employee, and ca
 
   await managerPage.goto('/orders')
   const row = managerPage.getByRole('article', { name: /E2E-ORDER-00002/i })
-  await expect(row).toContainText(/in progress.*picking by e2e picker/i)
+  await expect(row).toContainText('E2E Picker is picking')
   await expect(row.getByRole('button', { name: /claim/i })).toHaveCount(0)
 
   await pickerPage.getByRole('button', { name: /^release$/i }).click()
@@ -37,7 +37,7 @@ test('Pick Next Order claims exclusively, is visible to another employee, and ca
   // they just released — other specs run in parallel and their orders may read "In Progress".
   await expect(pickerPage).toHaveURL(/\/orders$/)
   const releasedRow = pickerPage.getByRole('article', { name: /E2E-ORDER-00002/i })
-  await expect(releasedRow).not.toContainText(/in progress/i)
+  await expect(releasedRow).not.toContainText(/picking/i)
   await expect(releasedRow.getByRole('button', { name: /claim/i })).toBeVisible()
 
   await managerPage.reload()

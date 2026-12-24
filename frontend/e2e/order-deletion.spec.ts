@@ -25,7 +25,7 @@ test('a claimed order cannot be deleted on production', async ({ browser }) => {
   await managerPage.goto('/orders')
 
   const row = managerPage.getByRole('article', { name: /E2E-DELETE-00002/i })
-  await expect(row).toContainText(/picking by e2e picker seventeen/i)
+  await expect(row).toContainText('E2E Picker Seventeen is picking')
   await row.getByRole('button', { name: /actions for order E2E-DELETE-00002/i }).click()
 
   await expect(managerPage.getByText(/can't delete on production/i)).toBeVisible()

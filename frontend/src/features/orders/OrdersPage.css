@@ -1,87 +1,13 @@
-.orders-list {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.orders-list__head {
-  display: none;
-}
-
-.order-list-item {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-small);
-  background: var(--color-surface-elevated);
-}
-
-.order-list-item > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.order-list-item > div:last-child {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.order-list-item > div:last-child > .order-list-item__label {
-  flex-basis: 100%;
-}
-
-.order-list-item__label {
-  display: block;
-  margin-bottom: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-/* No order time leaves nothing behind on a phone. */
-.order-list-item > div:empty {
-  display: none;
-}
-
-/* The claimant's name can be long, so this status may wrap. */
-.order-list-item .status {
-  white-space: normal;
-}
-
-.order-list-item time {
-  color: var(--color-text-secondary);
-}
-
 .order-row-menu__reason {
   padding: var(--space-2) var(--space-3);
 }
 
+/* Room for the manager's row menu beside Claim. Goes away with the menu. */
 @media (min-width: 700px) {
-  .orders-list__head,
-  .order-list-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(
-        0,
-        0.8fr
-      );
-    align-items: center;
-    gap: var(--space-4);
-  }
-
-  .orders-list__head {
-    padding: 0 var(--space-4);
-    color: var(--color-text-muted);
-    font-size: var(--font-size-body-small);
-    font-weight: var(--font-weight-semibold);
-  }
-
-  .order-list-item__label {
-    display: none;
-  }
-
-  .order-list-item > div:empty {
-    display: block;
+  .orders--menu .order,
+  .orders--menu .orders__head {
+    grid-template-columns:
+      minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 1.2fr) minmax(0, 1.4fr)
+      160px;
   }
 }

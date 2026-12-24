@@ -32,6 +32,7 @@ function order(overrides: Partial<OrderListItem> = {}): OrderListItem {
     tcgplayerOrderId: 'SYN-0001',
     status: 'ready',
     fulfillmentType: 'shipping',
+    cardCount: 4,
     orderedAt: '2026-10-01T15:00:00Z',
     claimedByEmployeeId: null,
     claimedByEmployeeName: null,
