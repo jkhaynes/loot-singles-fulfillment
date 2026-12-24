@@ -54,7 +54,12 @@ public sealed record LabelContent(
     /// whether there is a label to print: a held order is never <c>Picked</c> and must still print
     /// one (FR-009).
     /// </summary>
-    bool HasStarted
+    bool HasStarted,
+    /// <summary>
+    /// Whether TCGplayer finished or cancelled the order (023). Its cards go back, so it gets no
+    /// label.
+    /// </summary>
+    bool IsClosed
 )
 {
     /// <param name="employeeDisplayNames">
@@ -106,7 +111,8 @@ public sealed record LabelContent(
                 .ToList(),
             SetAsideCount: null,
             ShipsShort: false,
-            HasStarted: lines.Any(line => line.PickOutcome is not null)
+            HasStarted: lines.Any(line => line.PickOutcome is not null),
+            IsClosed: order.ClosedAt is not null
         );
     }
 }

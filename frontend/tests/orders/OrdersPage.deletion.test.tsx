@@ -311,6 +311,12 @@ describe('OrdersPage: selecting and deleting', () => {
     expect(screen.queryByText(/deleted/)).not.toBeInTheDocument()
   })
 
+  it('says a closed order was taken off the list after it was released on its own page', async () => {
+    await renderPage({ takenOff: 'SYN-9' })
+
+    expect(screen.getByRole('status')).toHaveTextContent('SYN-9 released and taken off the list')
+  })
+
   it('counts an order someone else already deleted as done', async () => {
     vi.mocked(deletionApi.checkDeletion).mockResolvedValue(
       buildDeletionCheck({ orderCounts: { inStorePickup: 0, shipping: 0 } }),

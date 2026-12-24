@@ -130,6 +130,11 @@ public sealed class OrdersController(
             return NotFound(new { error = "order_not_found" });
         }
 
+        if (label.IsClosed)
+        {
+            return Conflict(new { error = "order_closed" });
+        }
+
         // The guard is whether picking has happened, not whether the order reached Picked status:
         // a held order is NeedsAttention and must still print a hold label (FR-013).
         if (!label.HasStarted)
@@ -212,6 +217,7 @@ public sealed class OrdersController(
             // Distinct from not_your_claim: the picker may well hold the claim, but the order has
             // been packed and its lines are no longer workable (FR-031).
             PickingOutcome.OrderAlreadyPacked => Conflict(new { error = "order_already_packed" }),
+            PickingOutcome.OrderClosed => Conflict(new { error = "order_closed" }),
             PickingOutcome.InvalidIssueType => BadRequest(new { error = "invalid_issue_type" }),
             PickingOutcome.InvalidIssueDetails => BadRequest(
                 new { error = "invalid_issue_details" }
@@ -334,7 +340,8 @@ public sealed class OrdersController(
             order.TcgplayerOrderId,
             order.Status,
             order.ClaimedByEmployeeId,
-            order.ClaimedByEmployee?.DisplayName
+            order.ClaimedByEmployee?.DisplayName,
+            order.CloseReason
         );
 
     private int ActorEmployeeId() => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -442,7 +449,8 @@ public sealed class OrdersController(
                 ))
                 .ToList(),
             order.ClaimedByEmployeeId,
-            order.ClaimedByEmployeeName
+            order.ClaimedByEmployeeName,
+            order.CloseReason
         );
 }
 
@@ -470,15 +478,18 @@ public sealed record OrderDetailResponse(
     DateTimeOffset? OrderedAt,
     IReadOnlyList<OrderLineDetailResponse> Lines,
     int? ClaimedByEmployeeId,
-    string? ClaimedByEmployeeName
+    string? ClaimedByEmployeeName,
+    CloseReason? CloseReason
 );
 
+/// <summary>A <c>CloseReason</c> after a release means the order has left the lists.</summary>
 public sealed record OrderClaimResponse(
     int OrderId,
     string TcgplayerOrderId,
     OrderStatus Status,
     int? ClaimedByEmployeeId,
-    string? ClaimedByEmployeeName
+    string? ClaimedByEmployeeName,
+    CloseReason? CloseReason
 );
 
 public sealed record OrderLineDetailResponse(

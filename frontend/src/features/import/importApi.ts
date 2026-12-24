@@ -1,4 +1,4 @@
-import type { FulfillmentType } from '../orders/ordersApi'
+import type { CloseReason, FulfillmentType } from '../orders/ordersApi'
 
 export type ImportStatus = 'inProgress' | 'completed' | 'failed' | 'interrupted' | 'cancelled'
 // Per-order codes the UI knows by name. PDF imports carry further codes, so any string is allowed.
@@ -28,7 +28,7 @@ export const isAlreadyImported = (result: ImportOrderResult) =>
 export interface ClosedOrder {
   orderId: number
   tcgplayerOrderId: string
-  reason: 'finished' | 'cancelled'
+  reason: CloseReason
   /** The type it had here, so where its cards were put. */
   fulfillmentType: FulfillmentType
   wasPicked: boolean

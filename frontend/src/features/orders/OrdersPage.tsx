@@ -12,6 +12,7 @@ import { ClaimProblemAlert } from './ClaimProblemAlert'
 import { useClaim } from './useClaim'
 import { OrderRow } from './OrderRow'
 import { SelectBox } from './SelectBox'
+import { Toast } from '../../components/Toast'
 import { DeletedToast, KeptOrdersAlert } from './DeletionResult'
 import type { OrderDeletion } from './deletionApi'
 import { useOrderDeletion } from './useOrderDeletion'
@@ -65,21 +66,25 @@ function useListChoice() {
   }
 }
 
-/** What came of deleting an order on its own page, which opens this list when it is done. */
-function useArrivingDeletion() {
+/** What an order's own page did before it opened this list. */
+interface Arrival {
+  deletion?: OrderDeletion
+  /** The number of an order closed on TCGplayer, which its release took off the list. */
+  takenOff?: string
+}
+
+function useArrival() {
   const location = useLocation()
   const navigate = useNavigate()
-  const [arriving] = useState(
-    () => (location.state as { deletion?: OrderDeletion } | null)?.deletion ?? null,
-  )
+  const [arrival] = useState(() => location.state as Arrival | null)
 
   // Said once: the browser would keep it for a refresh or a step back.
   useEffect(() => {
-    if (arriving) navigate({ search: location.search }, { replace: true, state: null })
+    if (arrival) navigate({ search: location.search }, { replace: true, state: null })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  return arriving
+  return arrival
 }
 
 export function OrdersPage() {
@@ -89,7 +94,10 @@ export function OrdersPage() {
   const { employee } = useAuth()
   const isPhone = useIsPhone()
   const [tickedIds, setTickedIds] = useState<ReadonlySet<number>>(new Set())
-  const [deletion, setDeletion] = useState(useArrivingDeletion())
+  const arrival = useArrival()
+  const [deletion, setDeletion] = useState(arrival?.deletion ?? null)
+  const [takenOff, setTakenOff] = useState(arrival?.takenOff ?? null)
+  const clearTakenOff = useCallback(() => setTakenOff(null), [])
   const clearDeletedCount = useCallback(
     () => setDeletion((current) => current && { ...current, deletedCount: 0 }),
     [],
@@ -273,6 +281,7 @@ export function OrdersPage() {
       )}
 
       {deletionDialog}
+      {takenOff && <Toast onDone={clearTakenOff}>{takenOff} released and taken off the list</Toast>}
       {deletion && deletion.deletedCount > 0 && (
         <DeletedToast count={deletion.deletedCount} onDone={clearDeletedCount} />
       )}

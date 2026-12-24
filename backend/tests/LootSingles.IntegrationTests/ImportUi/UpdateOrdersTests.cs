@@ -18,7 +18,7 @@ namespace LootSingles.IntegrationTests.ImportUi;
 /// 023, "Updating from TCGplayer": one press takes off the orders finished or cancelled there, then
 /// brings in new ones. Over the real API, SQL Server and the synthetic TCGplayer source.
 /// </summary>
-public sealed class UpdateOrdersTests
+public sealed partial class UpdateOrdersTests
 {
     // The fixture manifest's ids.
     private const int Shipped = 3;
@@ -578,6 +578,10 @@ public sealed class UpdateOrdersTests
             );
             return store;
         }
+
+        /// <summary>Signs in a picker, beside the manager who updates.</summary>
+        public Task<HttpClient> LoginAsync(string username) =>
+            ImportUiTestSupport.LoginAsync(_factory, EmployeeRole.Picker, username);
 
         public async ValueTask DisposeAsync()
         {

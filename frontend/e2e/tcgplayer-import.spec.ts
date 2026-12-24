@@ -57,8 +57,14 @@ test('A manager chooses what is imported, and Update orders brings in exactly th
   await expect(page.getByText('Ready To Ship, Processing')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Change what gets imported' })).toHaveCount(0)
 
-  // Two seeded orders are finished on TCGplayer: a shipping order that was delivered and a pickup
-  // that was collected.
+  // Two seeded orders are finished on TCGplayer: a shipping order that was delivered, which someone
+  // has open and is still picking, and a pickup that was collected.
+  const heldOrder = finishedOrders[0]
+  const pickerPage = await (await browser.newContext()).newPage()
+  await login(pickerPage, 'e2epickernineteen')
+  await pickerPage.goto('/orders')
+  await pickerPage.getByRole('link', { name: heldOrder, exact: true }).click()
+  await expect(pickerPage.getByRole('button', { name: /^Finish picking/ })).toBeVisible()
   await page.goto('/orders')
   for (const order of finishedOrders) {
     await expect(page.getByRole('link', { name: order, exact: true })).toBeVisible()
@@ -70,8 +76,11 @@ test('A manager chooses what is imported, and Update orders brings in exactly th
   await expect(page.getByText(/^[1-9] of 10 orders checked$/)).toBeVisible()
   await expect(page.getByText('10 new orders')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('1 pickup, 9 shipping orders')).toBeVisible()
-  await expect(page.getByText('2 orders finished on TCGplayer')).toBeVisible()
+  await expect(page.getByText('1 order finished on TCGplayer')).toBeVisible()
   await expect(page.getByText('Taken off the list.')).toBeVisible()
+  await expect(
+    page.getByText(`${heldOrder} is finished on TCGplayer, but E2E Picker Nineteen is picking it`),
+  ).toBeVisible()
   await expect(page.getByText(/not imported/i)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Update orders' })).toBeEnabled()
 
@@ -79,6 +88,15 @@ test('A manager chooses what is imported, and Update orders brings in exactly th
   await page.getByRole('button', { name: 'Update orders' }).click()
   await expect(page.getByText('Nothing has changed.')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('10 already here')).toBeVisible()
+
+  // The held one stays until its picker, whose next pick is refused, lets it go.
+  await pickerPage.getByRole('button', { name: 'Picked', exact: true }).click()
+  await expect(pickerPage.getByRole('alert')).toContainText(
+    'This order is already finished on TCGplayer.',
+  )
+  await pickerPage.getByRole('button', { name: 'Release order' }).click()
+  await expect(pickerPage.getByText(`${heldOrder} released and taken off the list`)).toBeVisible()
+  await expect(pickerPage.getByRole('link', { name: heldOrder, exact: true })).toHaveCount(0)
 
   // The Orders list has the new orders.
   await page.getByRole('link', { name: /^orders/i }).click()

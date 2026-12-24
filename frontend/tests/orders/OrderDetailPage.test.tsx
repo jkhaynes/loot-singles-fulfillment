@@ -6,7 +6,12 @@ import { OrderDetailPage } from '../../src/features/orders/OrderDetailPage'
 import * as ordersApi from '../../src/features/orders/ordersApi'
 import { AuthProvider } from '../../src/features/auth/AuthContext'
 import * as authApi from '../../src/features/auth/authApi'
-import { buildIssueLine, buildLine, buildMultiGameLines } from '../support/orderBuilders'
+import {
+  buildIssueLine,
+  buildLine,
+  buildMultiGameLines,
+  buildReleased,
+} from '../support/orderBuilders'
 import { installMatchMedia } from '../support/matchMedia'
 import { buildDeletionCheck } from '../support/deletion'
 import * as deletionApi from '../../src/features/orders/deletionApi'
@@ -979,7 +984,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
       claimedOrder([buildLine({ productName: 'Only Card', pickOutcome: 'picked' })]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
+    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
     vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
 
     renderPage()
@@ -1012,7 +1017,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
       orderId,
       tcgplayerOrderId: `ORDER-DETAIL-${orderId}`,
     }))
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
+    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
     vi.mocked(ordersApi.getOrderLabel).mockImplementation(async (orderId: number) =>
       buildLabel({ orderId, tcgplayerOrderId: `ORDER-DETAIL-${orderId}` }),
     )
@@ -1058,7 +1063,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
           }
         }),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
+    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
     // Answers the way the server would: held only once the report has been committed.
     vi.mocked(ordersApi.getOrderLabel).mockImplementation(async () =>
       buildLabel({
@@ -1146,7 +1151,7 @@ describe('OrderDetailPage on a computer — finishing', () => {
         buildLine({ id: 2, productName: 'Skipped Card', quantity: 2 }),
       ]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
+    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
     vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
 
     renderPage()
@@ -1167,7 +1172,7 @@ describe('OrderDetailPage on a computer — finishing', () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
       claimedOrder([buildLine({ productName: 'First Card', pickOutcome: 'picked' })]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
+    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(buildReleased())
     vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: /finish picking/i }))

@@ -13,7 +13,9 @@ public sealed record OrderDetail(
     FulfillmentType FulfillmentType,
     DateTimeOffset? OrderedAt,
     int? ClaimedByEmployeeId = null,
-    string? ClaimedByEmployeeName = null
+    string? ClaimedByEmployeeName = null,
+    /// <summary>Set when TCGplayer finished or cancelled an order someone still holds (023).</summary>
+    CloseReason? CloseReason = null
 );
 
 public sealed record OrderLineDetail(

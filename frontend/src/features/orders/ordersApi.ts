@@ -121,6 +121,9 @@ export interface OrderLineDetail {
   language: string | null
 }
 
+/** Why TCGplayer closed an order. */
+export type CloseReason = 'finished' | 'cancelled'
+
 export interface OrderDetail {
   orderId: number
   tcgplayerOrderId: string
@@ -131,6 +134,8 @@ export interface OrderDetail {
   lines: OrderLineDetail[]
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null
+  /** Set when the order was closed on TCGplayer while someone still holds it. */
+  closeReason: CloseReason | null
 }
 
 export interface OrderClaimUpdate {
@@ -139,6 +144,8 @@ export interface OrderClaimUpdate {
   status: string
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null
+  /** Set after releasing an order that was closed on TCGplayer: it has left the list. */
+  closeReason: CloseReason | null
 }
 
 /** One employee who recorded a pick outcome on the order (FR-041). */
@@ -181,6 +188,14 @@ export class OrderNotStartedError extends Error {
   constructor() {
     super('Nothing has been picked on this order yet')
     this.name = 'OrderNotStartedError'
+  }
+}
+
+/** TCGplayer finished or cancelled the order while it was being picked. It can only be released. */
+export class OrderClosedError extends Error {
+  constructor() {
+    super('This order was closed on TCGplayer')
+    this.name = 'OrderClosedError'
   }
 }
 
@@ -268,6 +283,10 @@ export async function getOrderDetail(orderId: number): Promise<OrderDetail> {
   return (await response.json()) as OrderDetail
 }
 
+async function isOrderClosed(conflict: Response): Promise<boolean> {
+  return ((await conflict.json()) as { error: string }).error === 'order_closed'
+}
+
 export async function recordPicked(orderId: number, lineId: number): Promise<OrderDetail> {
   const response = await fetch(`/api/orders/${orderId}/lines/${lineId}/pick`, {
     method: 'POST',
@@ -279,7 +298,7 @@ export async function recordPicked(orderId: number, lineId: number): Promise<Ord
   }
 
   if (response.status === 409) {
-    throw new NotYourClaimError()
+    throw (await isOrderClosed(response)) ? new OrderClosedError() : new NotYourClaimError()
   }
 
   if (!response.ok) {
@@ -306,7 +325,7 @@ export async function reportIssue(
   }
 
   if (response.status === 409) {
-    throw new NotYourClaimError()
+    throw (await isOrderClosed(response)) ? new OrderClosedError() : new NotYourClaimError()
   }
 
   if (!response.ok) {
@@ -356,7 +375,7 @@ export async function getOrderLabel(orderId: number): Promise<LabelContent> {
   }
 
   if (response.status === 409) {
-    throw new OrderNotStartedError()
+    throw (await isOrderClosed(response)) ? new OrderClosedError() : new OrderNotStartedError()
   }
 
   if (!response.ok) {

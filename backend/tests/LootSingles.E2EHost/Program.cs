@@ -523,15 +523,28 @@ static async Task SeedAsync(IServiceProvider services)
             ],
         }
     );
-    // 023: two orders that TCGplayer says are finished, for "Update orders" to take off. Neither is
-    // ready to pick or waiting to be packed, so no other spec's order or count changes with them.
+    // 023: two orders that TCGplayer says are finished, for "Update orders" to take off. The first
+    // is held by a picker of its own, so it stays until that picker releases it. Neither is ready
+    // to pick or waiting to be packed, so no other spec's order or count changes with them.
+    var closedOrderPicker = new Employee
+    {
+        Username = "e2epickernineteen",
+        NormalizedUsername = "E2EPICKERNINETEEN",
+        DisplayName = "E2E Picker Nineteen",
+        PinHash = pinHasher.Hash("1234"),
+        Role = EmployeeRole.Picker,
+        CreatedAt = DateTimeOffset.UtcNow,
+    };
+    context.Employees.Add(closedOrderPicker);
     context.Orders.Add(
         new Order
         {
             TcgplayerOrderId = SyntheticTcgplayerHandler.OrderNumber(11),
             FulfillmentType = FulfillmentType.Shipping,
-            Status = OrderStatus.Packed,
-            PackedAt = DateTimeOffset.UtcNow,
+            Status = OrderStatus.InProgress,
+            ClaimedByEmployee = closedOrderPicker,
+            ClaimedAt = DateTimeOffset.UtcNow,
+            FirstClaimedAt = DateTimeOffset.UtcNow,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(30),
             OrderLines = [SetAwareLine("Pokemon", "Finished Set", "Finished Card", "#001/050", 1)],
         }

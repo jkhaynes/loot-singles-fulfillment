@@ -1,6 +1,7 @@
 using LootSingles.Application.Orders;
 using LootSingles.Application.Persistence;
 using LootSingles.Domain.Orders;
+using LootSingles.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 
 namespace LootSingles.Infrastructure.Persistence;
@@ -205,8 +206,13 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
             );
         }
 
-        var currentOrder = await context
-            .Orders.AsNoTracking()
+        // Releasing a closed order is what hides it, and the caller still has to see what it did.
+        var orders =
+            rowsAffected == 1
+                ? context.Orders.IgnoreQueryFilters([OrderConfiguration.ClosedFilter])
+                : context.Orders;
+        var currentOrder = await orders
+            .AsNoTracking()
             .Include(order => order.ClaimedByEmployee)
             .SingleOrDefaultAsync(order => order.Id == orderId, cancellationToken);
 

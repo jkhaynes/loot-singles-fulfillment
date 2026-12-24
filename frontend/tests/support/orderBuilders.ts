@@ -1,4 +1,6 @@
 import type {
+  CloseReason,
+  OrderClaimUpdate,
   OrderDetail,
   OrderLineDetail,
   PickOutcome,
@@ -97,6 +99,19 @@ export function buildOrder(options: OrderOptions = {}): OrderDetail {
       options.claimedByEmployeeId === undefined ? 1 : options.claimedByEmployeeId,
     claimedByEmployeeName:
       options.claimedByEmployeeName === undefined ? 'Sam' : options.claimedByEmployeeName,
+    closeReason: null,
+  }
+}
+
+/** What a release answers. With a reason, the order was closed on TCGplayer and is off the list. */
+export function buildReleased(closeReason: CloseReason | null = null): OrderClaimUpdate {
+  return {
+    orderId: 1,
+    tcgplayerOrderId: 'SYN-1',
+    status: 'ready',
+    claimedByEmployeeId: null,
+    claimedByEmployeeName: null,
+    closeReason,
   }
 }
 

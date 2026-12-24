@@ -16,12 +16,14 @@ import {
   nonEnglishLanguage,
   pullLabel,
   OrderNotFoundError,
+  OrderClosedError,
 } from './ordersApi'
-import type { OrderDetail, ReportIssueRequest } from './ordersApi'
+import type { OrderClaimUpdate, OrderDetail, ReportIssueRequest } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
 import { computeProgress, groupOrderLines, pulledCardCount } from './orderGrouping'
 import { countOf } from '../../components/countOf'
 import { useIsPhone } from '../../components/useIsPhone'
+import { ClosedOrderAlert } from './ClosedOrderAlert'
 import { FinishButton } from './FinishButton'
 import { FocusedPickView } from './FocusedPickView'
 import { formatOrderTime } from './orderTime'
@@ -102,6 +104,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       })
       .catch((error: unknown) => {
         if (!cancelled) {
+          // Also after a second read: nothing of the first one may stay beside the message.
+          setOrder(null)
           setLoadState(error instanceof OrderNotFoundError ? 'not-found' : 'error')
         }
       })
@@ -117,29 +121,39 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   }
 
   /**
-   * An order deleted while this page is open is gone for good (FR-018): drop the stale lines for
-   * the not-found state rather than leave the picker acting on them behind a generic error.
-   * Returns whether the error was that.
+   * The order changed while this page was open, and what it shows is no longer true. Returns
+   * whether the error was that. A deleted order is gone for good (FR-018): the stale lines make
+   * way for the not-found state. A closed one is read again, to say why it was closed (023).
    */
-  function showIfDeleted(error: unknown): boolean {
+  function showIfGoneOrClosed(error: unknown): boolean {
+    if (error instanceof OrderClosedError) {
+      retry()
+      return true
+    }
     if (!(error instanceof OrderNotFoundError)) return false
     setOrder(null)
     setLoadState('not-found')
     return true
   }
 
-  /** Giving up an order without finishing it. Unchanged since feature 013. */
+  /** The list, which says so when the release took the order off it. */
+  function openList(released: OrderClaimUpdate) {
+    navigate('/orders', {
+      state: released.closeReason ? { takenOff: released.tcgplayerOrderId } : null,
+    })
+  }
+
+  /** Giving up an order without finishing it. */
   async function handleRelease() {
     if (!order) return
 
     setIsReleasing(true)
     setActionError(null)
     try {
-      await releaseOrder(order.orderId)
       // Back to the list so the picker can claim the next order (PO decision 2026-09-19).
-      navigate('/orders')
+      openList(await releaseOrder(order.orderId))
     } catch (error) {
-      if (showIfDeleted(error)) return
+      if (showIfGoneOrClosed(error)) return
       setActionError("Couldn't release this order. Try refreshing the page.")
     } finally {
       setIsReleasing(false)
@@ -172,13 +186,18 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
 
     try {
       const label = await getOrderLabel(order.orderId)
-      await releaseOrder(order.orderId)
+      const released = await releaseOrder(order.orderId)
+      if (released.closeReason) {
+        // Closed in between: the cards go back, so there is no sleeve to label.
+        openList(released)
+        return
+      }
       setEnding(label)
       // Left set on success: the picking view is gone, and nothing should finish it again.
     } catch (error) {
       hasFinishBegun.current = false
       setIsFinishing(false)
-      if (showIfDeleted(error)) return
+      if (showIfGoneOrClosed(error)) return
       setActionError(
         error instanceof OrderNotStartedError
           ? 'Nothing has been picked on this order yet. To give it up, release it.'
@@ -206,7 +225,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         claimedByEmployeeName: claimed.claimedByEmployeeName,
       })
     } catch (error) {
-      if (showIfDeleted(error)) return
+      if (showIfGoneOrClosed(error)) return
       if (error instanceof OrderAlreadyClaimedError) {
         setActionError(
           error.claimedByEmployeeName !== null
@@ -240,6 +259,10 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     setActionError(null)
     try {
       const updated = await forceReleaseOrder(order.orderId)
+      if (updated.closeReason) {
+        openList(updated)
+        return
+      }
       setOrder({
         ...order,
         status: updated.status,
@@ -247,7 +270,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         claimedByEmployeeName: updated.claimedByEmployeeName,
       })
     } catch (error) {
-      if (showIfDeleted(error)) return
+      if (showIfGoneOrClosed(error)) return
       setActionError("Couldn't force-release this order. Try refreshing the page.")
     } finally {
       setIsForceReleasing(false)
@@ -287,7 +310,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       setOrder(withLoadedImages(await tracked(recordPicked(order.orderId, lineId)), order))
       setIssueFormLineId(null)
     } catch (error) {
-      if (showIfDeleted(error)) return
+      if (showIfGoneOrClosed(error)) return
       setActionError("Couldn't record that pick. Try refreshing the page.")
     } finally {
       setRecordingLineId(null)
@@ -303,7 +326,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       setOrder(withLoadedImages(await tracked(reportIssue(order.orderId, lineId, request)), order))
       setIssueFormLineId(null)
     } catch (error) {
-      if (showIfDeleted(error)) return
+      if (showIfGoneOrClosed(error)) return
       setActionError("Couldn't report that issue. Try refreshing the page.")
     } finally {
       setRecordingLineId(null)
@@ -311,7 +334,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   }
 
   // Once the pick has ended the claim is gone, whatever this page loaded earlier.
-  const canRelease =
+  const isMine =
     ending === null &&
     order !== null &&
     employee !== null &&
@@ -322,7 +345,9 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     employee.role === 'ManagerAdmin' &&
     order.claimedByEmployeeId !== null &&
     order.claimedByEmployeeId !== employee.employeeId
-  const canRecordOutcome = canRelease
+  // Closed on TCGplayer: its picker reads why, and can only let it go (023).
+  const closeReason = isMine ? order.closeReason : null
+  const canRecordOutcome = isMine && !closeReason
   // Offered only when the order is free: claiming one someone else holds is refused by the
   // server anyway, and offering a button known to fail is the dead end FR-027 removes.
   // Whether picking has produced anything to print. Deliberately not "is the order Picked":
@@ -370,7 +395,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         {order && <FulfillmentTypeTag type={order.fulfillmentType} />}
         {/* Claiming is THE action on an unclaimed order, so it lives in the dock. Releasing is
               rare and deliberate, so a small control up here is the right weight. */}
-        {canRelease && (
+        {canRecordOutcome && (
           <button
             type="button"
             className="btn btn--quiet btn--small"
@@ -393,11 +418,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         {/* A label that jammed, misprinted or fell off needs replacing without re-picking
               the order. Offered once picking has produced something to print, held orders
               included — theirs is the label most likely to be needed twice (FR-016). */}
-        {isPhone && hasStartedPicking && ending === null && (
+        {isPhone && hasStartedPicking && ending === null && !order!.closeReason && (
           <PrintLabelButton
             orderId={order!.orderId}
             className="btn btn--quiet btn--small"
-            onOrderGone={() => showIfDeleted(new OrderNotFoundError())}
+            onOrderGone={() => showIfGoneOrClosed(new OrderNotFoundError())}
+            onOrderClosed={retry}
           />
         )}
       </div>
@@ -434,6 +460,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       )}
 
       {deletion.problem}
+
+      {closeReason && <ClosedOrderAlert reason={closeReason} />}
 
       {ending !== null ? (
         // The pick has ended. The picking view is gone deliberately: there is nothing left to
@@ -630,30 +658,47 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         </div>
       )}
 
-      {(canClaim || canDelete) && !isFocused && ending === null && loadState === 'loaded' && (
+      {closeReason && (
         <div className="dock">
-          {canClaim && (
-            <button
-              type="button"
-              className="btn btn--primary btn--large btn--block"
-              onClick={handleClaim}
-              disabled={isClaiming}
-            >
-              {isClaiming ? 'Claiming…' : 'Claim'}
-            </button>
-          )}
-          {canDelete && (
-            <button
-              type="button"
-              className="btn btn--quiet"
-              onClick={() => void deletion.ask([order])}
-              disabled={deletion.isChecking || isClaiming}
-            >
-              Delete order
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn--primary btn--large btn--block"
+            onClick={handleRelease}
+            disabled={isReleasing}
+          >
+            {isReleasing ? 'Releasing…' : 'Release order'}
+          </button>
         </div>
       )}
+
+      {(canClaim || canDelete) &&
+        !closeReason &&
+        !isFocused &&
+        ending === null &&
+        loadState === 'loaded' && (
+          <div className="dock">
+            {canClaim && (
+              <button
+                type="button"
+                className="btn btn--primary btn--large btn--block"
+                onClick={handleClaim}
+                disabled={isClaiming}
+              >
+                {isClaiming ? 'Claiming…' : 'Claim'}
+              </button>
+            )}
+            {canDelete && (
+              <button
+                type="button"
+                className="btn btn--quiet"
+                onClick={() => void deletion.ask([order])}
+                disabled={deletion.isChecking || isClaiming}
+              >
+                Delete order
+              </button>
+            )}
+          </div>
+        )}
       {deletion.dialog}
     </main>
   )
