@@ -262,6 +262,7 @@ public sealed class OrderClaimServiceTests
         {
             Id = id,
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
         };

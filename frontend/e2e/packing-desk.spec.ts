@@ -185,6 +185,7 @@ test('prints the stored packing slip for an order that was imported', async ({ p
   await login(page, 'e2emanager')
   await page.getByRole('link', { name: 'Import', exact: true }).click()
   await page.getByLabel(/packing slip/i).setInputFiles(importedBatchFixture)
+  await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
   await expect(page.getByText(/13 of 13 orders processed/i)).toBeVisible({ timeout: 30_000 })
 

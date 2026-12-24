@@ -32,6 +32,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
             .Property(order => order.ImportSource)
             .HasDefaultValue(OrderImportSource.PackingSlipPdf);
 
+        // Order.FulfillmentType has no default here on purpose, so a forgotten type can't turn into
+        // Shipping. The column itself has one, for the app version before it (see the migration
+        // AddOrderFulfillmentType). Don't drop that while such a version can still be restored.
+
         // Enforces at most one active claim per employee (013-order-claiming FR-009,
         // research.md §3) as a database-level backstop alongside the conditional
         // ExecuteUpdateAsync compare-and-swap that primarily guards each claim attempt.

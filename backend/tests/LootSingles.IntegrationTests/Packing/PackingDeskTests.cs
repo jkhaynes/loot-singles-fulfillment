@@ -546,6 +546,7 @@ public sealed class PackingDeskTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = status,
             ImportedAt = DateTimeOffset.Parse("2026-09-21T08:00:00Z"),
         };

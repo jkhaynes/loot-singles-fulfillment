@@ -42,13 +42,14 @@ describe('OrdersPage', () => {
     })
   })
 
-  it('renders every returned order with identifier, actual status, and import time', async () => {
+  it('renders every returned order with identifier, actual status, type, and order time', async () => {
     vi.mocked(ordersApi.getOrders).mockResolvedValue([
       {
         orderId: 1,
         tcgplayerOrderId: 'ORDER-100',
         status: 'ready',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: null,
         claimedByEmployeeName: null,
       },
@@ -56,7 +57,8 @@ describe('OrdersPage', () => {
         orderId: 2,
         tcgplayerOrderId: 'ORDER-200',
         status: 'picked',
-        importedAt: '2026-08-21T14:30:00Z',
+        fulfillmentType: 'inStorePickup',
+        orderedAt: null,
         claimedByEmployeeId: null,
         claimedByEmployeeName: null,
       },
@@ -66,9 +68,14 @@ describe('OrdersPage', () => {
 
     const firstOrder = await screen.findByRole('article', { name: /ORDER-100/i })
     expect(within(firstOrder).getByText('Ready')).toBeInTheDocument()
-    expect(within(firstOrder).getByText(/Aug/)).toBeInTheDocument()
+    expect(within(firstOrder).getByText(/Aug 22/)).toBeInTheDocument()
+    expect(within(firstOrder).getByText('Shipping')).toBeInTheDocument()
     const secondOrder = screen.getByRole('article', { name: /ORDER-200/i })
     expect(within(secondOrder).getByText('Picked')).toBeInTheDocument()
+    expect(within(secondOrder).getByText('In-store pickup')).toBeInTheDocument()
+    // No known order time means no time, never the import time (023).
+    expect(secondOrder.querySelector('time')).toBeNull()
+    expect(screen.queryByText('Imported')).not.toBeInTheDocument()
   })
 
   // 015-pick-completion T044: a claimed Needs Attention order must not read as plain In Progress
@@ -79,7 +86,8 @@ describe('OrdersPage', () => {
         orderId: 1,
         tcgplayerOrderId: 'FLAGGED-ORDER',
         status: 'needsAttention',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: 7,
         claimedByEmployeeName: 'Sam',
       },
@@ -87,7 +95,8 @@ describe('OrdersPage', () => {
         orderId: 2,
         tcgplayerOrderId: 'WORKING-ORDER',
         status: 'inProgress',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: 7,
         claimedByEmployeeName: 'Sam',
       },
@@ -109,7 +118,8 @@ describe('OrdersPage', () => {
         orderId: 1,
         tcgplayerOrderId: 'RELEASED-FLAGGED',
         status: 'needsAttention',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: null,
         claimedByEmployeeName: null,
       },
@@ -131,7 +141,8 @@ describe('OrdersPage', () => {
         orderId: 1,
         tcgplayerOrderId: 'PICKED-CLAIMED',
         status: 'picked',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: 7,
         claimedByEmployeeName: 'Sam',
       },
@@ -139,7 +150,8 @@ describe('OrdersPage', () => {
         orderId: 2,
         tcgplayerOrderId: 'FLAGGED-CLAIMED',
         status: 'needsAttention',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: 7,
         claimedByEmployeeName: 'Sam',
       },
@@ -147,7 +159,8 @@ describe('OrdersPage', () => {
         orderId: 3,
         tcgplayerOrderId: 'PICKED-RELEASED',
         status: 'picked',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: null,
         claimedByEmployeeName: null,
       },
@@ -172,7 +185,8 @@ describe('OrdersPage', () => {
         orderId: 17,
         tcgplayerOrderId: 'ORDER-100',
         status: 'ready',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: null,
         claimedByEmployeeName: null,
       },
@@ -180,7 +194,8 @@ describe('OrdersPage', () => {
         orderId: 29,
         tcgplayerOrderId: 'ORDER-200',
         status: 'ready',
-        importedAt: '2026-08-21T14:30:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-21T14:30:00Z',
         claimedByEmployeeId: null,
         claimedByEmployeeName: null,
       },
@@ -230,7 +245,8 @@ describe('OrdersPage', () => {
         orderId: 5,
         tcgplayerOrderId: 'ORDER-CLAIMABLE',
         status: 'ready',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: null,
         claimedByEmployeeName: null,
       },
@@ -258,7 +274,8 @@ describe('OrdersPage', () => {
         orderId: 6,
         tcgplayerOrderId: 'ORDER-ALREADY-CLAIMED',
         status: 'inProgress',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: 9,
         claimedByEmployeeName: 'Someone Else',
       },
@@ -276,7 +293,8 @@ describe('OrdersPage', () => {
         orderId: 7,
         tcgplayerOrderId: 'ORDER-RACE-LOSS',
         status: 'ready',
-        importedAt: '2026-08-22T15:00:00Z',
+        fulfillmentType: 'shipping',
+        orderedAt: '2026-08-22T15:00:00Z',
         claimedByEmployeeId: null,
         claimedByEmployeeName: null,
       },

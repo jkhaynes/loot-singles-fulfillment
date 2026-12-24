@@ -630,6 +630,7 @@ public sealed class OrdersControllerClaimingTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = importedAt,
         };

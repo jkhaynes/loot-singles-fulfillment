@@ -58,6 +58,7 @@ public sealed class OrderDeletionConfigurationTests
         var order = new Order
         {
             TcgplayerOrderId = "DEV-DELETE-CLAIMED",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.InProgress,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(-1),
         };

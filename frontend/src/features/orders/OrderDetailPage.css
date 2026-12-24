@@ -459,3 +459,14 @@
   grid-column: 3;
   color: var(--color-text-secondary);
 }
+
+/* On the narrowest phones the type tag would squeeze the order's code out of the bar. */
+@media (max-width: 359px) {
+  .order-page .appbar .btn {
+    padding-inline: var(--space-2);
+  }
+
+  .order-page .appbar .type .icon {
+    display: none;
+  }
+}

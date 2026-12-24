@@ -19,6 +19,11 @@ public static class OrderCandidateValidator
                 "An order page is missing its order identifier."
             );
         var orderId = candidate.SourceOrderIdentifier;
+        if (candidate.FulfillmentType is null)
+            return (
+                FailureType.MissingFulfillmentType,
+                $"Order '{orderId}' doesn't say whether it is an in-store pickup or a shipping order."
+            );
         if (candidate.Lines.Count == 0)
             return (FailureType.NoProductLines, $"Order '{orderId}' contains no product lines.");
 

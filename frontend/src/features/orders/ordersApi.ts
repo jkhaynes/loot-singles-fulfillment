@@ -1,8 +1,18 @@
+/** How an order reaches its customer. Every order is one or the other. */
+export type FulfillmentType = 'inStorePickup' | 'shipping'
+
+export const fulfillmentTypeNames: Record<FulfillmentType, string> = {
+  inStorePickup: 'In-store pickup',
+  shipping: 'Shipping',
+}
+
 export interface OrderListItem {
   orderId: number
   tcgplayerOrderId: string
   status: string
-  importedAt: string
+  fulfillmentType: FulfillmentType
+  /** When the customer ordered; null when it isn't known. */
+  orderedAt: string | null
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null
   canDelete: boolean
@@ -98,6 +108,9 @@ export interface OrderDetail {
   orderId: number
   tcgplayerOrderId: string
   status: string
+  fulfillmentType: FulfillmentType
+  /** When the customer ordered; null when it isn't known. */
+  orderedAt: string | null
   lines: OrderLineDetail[]
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null

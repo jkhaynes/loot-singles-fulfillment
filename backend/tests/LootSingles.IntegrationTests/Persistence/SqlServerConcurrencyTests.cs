@@ -73,6 +73,7 @@ public sealed class SqlServerConcurrencyTests(SqlServerContainerFixture fixture)
         new()
         {
             TcgplayerOrderId = identifier,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
         };

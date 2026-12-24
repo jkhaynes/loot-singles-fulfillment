@@ -4,19 +4,19 @@
 
 **Blocked by:** 01: New look and navigation
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec:** user stories 12, 13, 14, 33 in [`spec.md`](../spec.md)
 **Prototype:** import/packing-slip ([`mockup.md`](../mockup.md))
 
-- [ ] An order cannot be created without a type, by any import path; there are exactly two types and no "unknown"
-- [ ] In code, this type is named for how the order is fulfilled, so it can't be confused with TCGplayer's Normal/Direct order type
-- [ ] Orders from TCGplayer get their type from the delivery type; an order without one is rejected alone, with its specific reason, as today
-- [ ] Orders from TCGplayer store the customer order time from the order details, with no extra API call; a missing or unusable date still imports the order, without a time
-- [ ] The time zone conversion is in one place, and the assumption it makes is written down for the person who checks it
-- [ ] Uploading a PDF needs a type: Import orders stays disabled until a file and a type are chosen, and the server refuses an upload without one and creates nothing
-- [ ] Orders already in the database become shipping, with no order time
-- [ ] No screen shows the import time as an order's time; an order with no known time shows none
-- [ ] The synthetic TCGplayer source includes order dates, a missing date and a missing delivery type, built only from the published format
-- [ ] Cancelling, slow imports and TCGplayer being down work as before
-- [ ] Behaviour is written test-first at the web API, with browser and page tests where the spec asks for them; all existing tests pass
+- [x] An order cannot be created without a type, by any import path; there are exactly two types and no "unknown"
+- [x] In code, this type is named for how the order is fulfilled, so it can't be confused with TCGplayer's Normal/Direct order type
+- [x] Orders from TCGplayer get their type from the delivery type; an order without one is rejected alone, with its specific reason, as today
+- [x] Orders from TCGplayer store the customer order time from the order details, with no extra API call; a missing or unusable date still imports the order, without a time
+- [x] The time zone conversion is in one place, and the assumption it makes is written down for the person who checks it
+- [x] Uploading a PDF needs a type: Import orders stays disabled until a file and a type are chosen, and the server refuses an upload without one and creates nothing
+- [x] Orders already in the database become shipping, with no order time
+- [x] No screen shows the import time as an order's time; an order with no known time shows none
+- [x] The synthetic TCGplayer source includes order dates, a missing date and a missing delivery type, built only from the published format
+- [x] Cancelling, slow imports and TCGplayer being down work as before
+- [x] Behaviour is written test-first at the web API, with browser and page tests where the spec asks for them; all existing tests pass

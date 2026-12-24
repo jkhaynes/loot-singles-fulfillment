@@ -405,6 +405,7 @@ public sealed class OrderDeletionEndpointTests
         var order = new Order
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
         };

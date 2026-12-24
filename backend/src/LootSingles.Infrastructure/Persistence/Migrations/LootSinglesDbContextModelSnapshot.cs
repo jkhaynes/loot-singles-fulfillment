@@ -17,7 +17,7 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -188,12 +188,18 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("FirstClaimedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("FulfillmentType")
+                        .HasColumnType("int");
+
                     b.Property<int>("ImportSource")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
                     b.Property<DateTimeOffset>("ImportedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("OrderedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset?>("PackedAt")

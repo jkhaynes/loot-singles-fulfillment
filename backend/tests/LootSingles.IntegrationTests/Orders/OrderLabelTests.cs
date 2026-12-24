@@ -247,6 +247,7 @@ public sealed class OrderLabelTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = At("08:00"),
         };

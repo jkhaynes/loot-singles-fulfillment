@@ -598,6 +598,7 @@ public sealed class OrderDeletionRepositoryTests(
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = status,
             ImportedAt = importedAt,
         };

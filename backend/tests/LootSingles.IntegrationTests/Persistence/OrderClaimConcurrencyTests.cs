@@ -169,6 +169,7 @@ public sealed class OrderClaimConcurrencyTests(SqlServerContainerFixture fixture
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
         };

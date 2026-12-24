@@ -20,6 +20,7 @@ describe('importPackingSlip', () => {
     const consume = async () => {
       for await (const _ of importPackingSlip(
         new File(['pdf'], 'orders.pdf', { type: 'application/pdf' }),
+        'shipping',
         controller.signal,
       ))
         void _
@@ -70,6 +71,7 @@ describe('importPackingSlip', () => {
     const seen = []
     for await (const snapshot of importPackingSlip(
       new File(['pdf'], 'orders.pdf', { type: 'application/pdf' }),
+      'shipping',
     ))
       seen.push(snapshot)
     expect(seen.map((item) => item.ordersProcessed)).toEqual([1, 2])
@@ -94,6 +96,7 @@ describe('importPackingSlip', () => {
     const seen = []
     for await (const snapshot of importPackingSlip(
       new File(['pdf'], 'orders.pdf', { type: 'application/pdf' }),
+      'shipping',
     ))
       seen.push(snapshot)
     expect(seen.at(-1)).toMatchObject({
@@ -103,7 +106,7 @@ describe('importPackingSlip', () => {
   })
 
   it.each([
-    [400, 'valid PDF'],
+    [400, 'which kind of orders'],
     [401, 'log in'],
     [413, '25 MB'],
     [415, 'PDF'],
@@ -111,7 +114,7 @@ describe('importPackingSlip', () => {
   ])('maps HTTP %s to a distinguishable message', async (status, message) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response('{}', status)))
     const consume = async () => {
-      for await (const _ of importPackingSlip(new File([], 'x.pdf'))) void _
+      for await (const _ of importPackingSlip(new File([], 'x.pdf'), 'shipping')) void _
     }
     await expect(consume()).rejects.toThrow(message)
   })

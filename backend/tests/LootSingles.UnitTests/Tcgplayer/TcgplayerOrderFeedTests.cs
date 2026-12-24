@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 using LootSingles.Infrastructure.Tcgplayer;
 using LootSingles.Infrastructure.Tcgplayer.Synthetic;
 using LootSingles.UnitTests.CardCatalog;
@@ -160,7 +161,8 @@ public sealed class TcgplayerOrderFeedTests
         Assert.All(orders, order => Assert.Null(order.RejectedBySource));
         Assert.Equal([1, 2], orders.Select(o => o.Lines.Count));
         Assert.Equal(
-            ["details", "items", "items", "skus", "products"],
+            // The manifest names the in-store pickup delivery type; an import has read it already.
+            ["manifest", "details", "items", "items", "skus", "products"],
             harness.Requests.Select(request => Classify(request.RequestUri!.AbsolutePath))
         );
         Assert.Equal(2, orders[1].Lines[1].Quantity);
@@ -216,6 +218,45 @@ public sealed class TcgplayerOrderFeedTests
 
         Assert.Empty(orders);
         Assert.Empty(harness.Requests);
+    }
+
+    // ---- Fulfillment type and customer order time (023) ----
+
+    [Theory]
+    [InlineData(InStorePickup, FulfillmentType.InStorePickup)]
+    [InlineData(1, FulfillmentType.Shipping)]
+    [InlineData(2, FulfillmentType.Shipping)]
+    public async Task The_delivery_type_decides_the_fulfillment_type(
+        int deliveryType,
+        FulfillmentType expected
+    )
+    {
+        var harness = new Harness();
+        harness.Override(
+            "details",
+            request => Json(DetailsWithDeliveryType(request, OrderNumber(1), deliveryType))
+        );
+
+        var order = Assert.Single(
+            await harness.Feed.GetOrdersAsync([OrderNumber(1)], CancellationToken.None)
+        );
+
+        Assert.Equal(expected, order.FulfillmentType);
+    }
+
+    [Fact]
+    public async Task Listing_and_fetching_orders_read_the_manifest_once()
+    {
+        var harness = new Harness();
+
+        await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
+        await harness.Feed.GetOrdersAsync([OrderNumber(1)], CancellationToken.None);
+        await harness.Feed.GetOrdersAsync([OrderNumber(2)], CancellationToken.None);
+
+        Assert.Single(
+            harness.Requests,
+            request => Classify(request.RequestUri!.AbsolutePath) == "manifest"
+        );
     }
 
     // ---- Per-order data problems ----

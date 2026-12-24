@@ -21,12 +21,9 @@ import { LoadError, Loading } from '../../components/LoadState'
 import { PageHeader } from '../../components/PageHeader'
 import { useLoad } from '../../components/useLoad'
 import { useWorkCounts } from '../navigation/workCounts'
+import { formatOrderTime } from './orderTime'
+import { FulfillmentTypeTag } from './FulfillmentTypeTag'
 import './OrdersPage.css'
-
-const importTimeFormatter = new Intl.DateTimeFormat('en-US', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
 
 function countOf(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`
@@ -200,8 +197,9 @@ export function OrdersPage() {
         <section className="card orders-list" aria-label="Imported orders">
           <div className="orders-list__head" aria-hidden="true">
             <span>Order</span>
+            <span>Type</span>
+            <span>Ordered</span>
             <span>Status</span>
-            <span>Imported</span>
             <span>Actions</span>
           </div>
           {orders.map((order) => (
@@ -217,6 +215,18 @@ export function OrdersPage() {
                 </Link>
               </div>
               <div>
+                <span className="order-list-item__label">Type</span>
+                <FulfillmentTypeTag type={order.fulfillmentType} />
+              </div>
+              <div>
+                {order.orderedAt && (
+                  <>
+                    <span className="order-list-item__label">Ordered</span>
+                    <time dateTime={order.orderedAt}>{formatOrderTime(order.orderedAt)}</time>
+                  </>
+                )}
+              </div>
+              <div>
                 <span className="order-list-item__label">Status</span>
                 <span className="status" data-status={order.status}>
                   {/* A claimed order names its claimant whatever its status: a Picked order keeps
@@ -225,12 +235,6 @@ export function OrdersPage() {
                     ? `${orderStatusLabel(order.status)} · Picking by ${order.claimedByEmployeeName}`
                     : orderStatusLabel(order.status)}
                 </span>
-              </div>
-              <div>
-                <span className="order-list-item__label">Imported</span>
-                <time dateTime={order.importedAt}>
-                  {importTimeFormatter.format(new Date(order.importedAt))}
-                </time>
               </div>
               <div>
                 <span className="order-list-item__label">Actions</span>

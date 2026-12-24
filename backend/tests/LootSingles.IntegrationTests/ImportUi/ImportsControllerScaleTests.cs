@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 using LootSingles.Infrastructure.Persistence;
 using LootSingles.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Hosting;
@@ -119,6 +120,7 @@ public sealed class ImportsControllerScaleTests
     {
         public async IAsyncEnumerable<ImportProgressUpdate> ImportAsync(
             Stream packingSlipPdf,
+            FulfillmentType fulfillmentType,
             [EnumeratorCancellation] CancellationToken cancellationToken = default
         )
         {

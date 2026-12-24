@@ -14,6 +14,9 @@ public sealed class TcgplayerOrderTranslatorTests
 {
     private static readonly TcgplayerOptions Options = new();
 
+    // The fixture manifest's id for the InStorePickup delivery type.
+    private const int InStorePickup = 4;
+
     // ---- Fixture loading -------------------------------------------------------------------
 
     private static (List<T> Results, int? TotalItems) LoadEnvelope<T>(string file)
@@ -51,6 +54,7 @@ public sealed class TcgplayerOrderTranslatorTests
 
         return TcgplayerOrderTranslator.Translate(
             Details(orderNumber),
+            InStorePickup,
             items,
             totalItems!.Value,
             Skus,
@@ -92,7 +96,13 @@ public sealed class TcgplayerOrderTranslatorTests
         TcgplayerOptions? options = null
     ) =>
         TcgplayerOrderTranslator.Translate(
-            new TcgplayerOrderDetails { OrderNumber = "SYN-9000-A1", ProductCount = item.Quantity },
+            new TcgplayerOrderDetails
+            {
+                OrderNumber = "SYN-9000-A1",
+                OrderDeliveryTypeId = 1,
+                ProductCount = item.Quantity,
+            },
+            InStorePickup,
             [item],
             1,
             Skus,
@@ -451,6 +461,7 @@ public sealed class TcgplayerOrderTranslatorTests
 
         var candidate = TcgplayerOrderTranslator.Translate(
             new TcgplayerOrderDetails { OrderNumber = "SYN-9004-A1", ProductCount = 1 },
+            InStorePickup,
             [Item(productImageUrl: null, rarity: null)],
             1,
             skus,
@@ -536,6 +547,7 @@ public sealed class TcgplayerOrderTranslatorTests
 
         var candidate = TcgplayerOrderTranslator.Translate(
             new TcgplayerOrderDetails { OrderNumber = "SYN-9001-A1", ProductCount = 2 },
+            InStorePickup,
             items,
             1,
             Skus,
@@ -566,6 +578,7 @@ public sealed class TcgplayerOrderTranslatorTests
     {
         var candidate = TcgplayerOrderTranslator.Translate(
             new TcgplayerOrderDetails { OrderNumber = "SYN-9002-A1", ProductCount = null },
+            InStorePickup,
             [Item()],
             1,
             Skus,
@@ -586,7 +599,13 @@ public sealed class TcgplayerOrderTranslatorTests
     public void Missing_quantity_is_left_to_the_validator()
     {
         var candidate = TcgplayerOrderTranslator.Translate(
-            new TcgplayerOrderDetails { OrderNumber = "SYN-9003-A1", ProductCount = 1 },
+            new TcgplayerOrderDetails
+            {
+                OrderNumber = "SYN-9003-A1",
+                OrderDeliveryTypeId = 1,
+                ProductCount = 1,
+            },
+            InStorePickup,
             [Item(quantity: null)],
             1,
             Skus,
@@ -620,6 +639,7 @@ public sealed class TcgplayerOrderTranslatorTests
     {
         var candidate = TcgplayerOrderTranslator.Translate(
             new TcgplayerOrderDetails { OrderNumber = null, ProductCount = 5 },
+            InStorePickup,
             [Item()],
             1,
             Skus,

@@ -42,6 +42,12 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
     public static string InStorePickupOrderNumber { get; } = OrderNumber(14);
 
     /// <summary>
+    /// An open order whose details have no delivery type, so the import must reject it alone. Not
+    /// in <see cref="OpenOrderNumbers"/> by default. It has details but no items.
+    /// </summary>
+    public static string NoDeliveryTypeOrderNumber { get; } = OrderNumber(15);
+
+    /// <summary>
     /// Runs before the fixtures for every non-token request; a non-null response is returned
     /// instead. It may await (the concurrency test uses that to hold requests).
     /// </summary>

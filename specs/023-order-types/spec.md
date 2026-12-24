@@ -281,7 +281,7 @@ Nobody has to delete and re-import. The first "Update orders" after the release 
 Agents must not call TCGplayer or see its responses, so a person checks these with Loot's own account and reports only yes or no:
 
 - Pickups come in, with their cards, and none that were already collected.
-- The order time matches the seller portal.
+- The order time matches the seller portal. The app reads TCGplayer's date as UTC, because the documentation doesn't say. If the times differ by whole hours, that assumption is wrong and one method changes (`TcgplayerOrderTime`).
 - An order marked Shipped, one marked Ready for Pickup and one that was cancelled each leave the list after an update.
 - With pickups turned off, none come in; with shipping turned off, none come in.
 

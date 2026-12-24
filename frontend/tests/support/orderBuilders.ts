@@ -90,6 +90,8 @@ export function buildOrder(options: OrderOptions = {}): OrderDetail {
     orderId: options.orderId ?? 1,
     tcgplayerOrderId: options.tcgplayerOrderId ?? 'F8433182-7B9B3B-BC75E',
     status: options.status ?? 'inProgress',
+    fulfillmentType: 'shipping',
+    orderedAt: null,
     lines: options.lines ?? [buildLine()],
     claimedByEmployeeId:
       options.claimedByEmployeeId === undefined ? 1 : options.claimedByEmployeeId,

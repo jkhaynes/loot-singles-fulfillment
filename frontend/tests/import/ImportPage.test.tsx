@@ -51,6 +51,7 @@ function renderImportPageInStrictMode() {
 function pendingImport() {
   return vi.mocked(importApi.importPackingSlip).mockImplementation(async function* (
     _file: File,
+    _fulfillmentType: unknown,
     signal?: AbortSignal,
   ) {
     yield { ...base, status: 'inProgress', ordersProcessed: 1 }
@@ -102,6 +103,7 @@ describe('ImportPage', () => {
       screen.getByLabelText(/packing slip/i),
       new File(['pdf'], 'orders.pdf', { type: 'application/pdf' }),
     )
+    await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
     await userEvent.click(screen.getByRole('button', { name: /import/i }))
     expect(await screen.findByText('A-1')).toBeInTheDocument()
     expect(screen.getByText(/Quantity must be positive/)).toBeInTheDocument()
@@ -112,6 +114,7 @@ describe('ImportPage', () => {
     vi.mocked(importApi.importPackingSlip).mockReturnValue(snapshots(base))
     renderImportPageInStrictMode()
     await userEvent.upload(screen.getByLabelText(/packing slip/i), new File(['x'], 'x.pdf'))
+    await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
     await userEvent.click(screen.getByRole('button', { name: /import orders/i }))
 
     expect(await screen.findByText(/2 of 2/)).toBeInTheDocument()
@@ -131,6 +134,7 @@ describe('ImportPage', () => {
     )
     renderImportPage()
     await userEvent.upload(screen.getByLabelText(/packing slip/i), new File(['x'], 'x.pdf'))
+    await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
     await userEvent.click(screen.getByRole('button', { name: /import/i }))
     expect(await screen.findByText(new RegExp(text, 'i'))).toBeInTheDocument()
   })
@@ -147,6 +151,7 @@ describe('ImportPage', () => {
     )
     renderImportPage()
     await userEvent.upload(screen.getByLabelText(/packing slip/i), new File(['x'], 'x.pdf'))
+    await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
     await userEvent.click(screen.getByRole('button', { name: /import/i }))
     expect(await screen.findByText(new RegExp(text, 'i'))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
@@ -156,6 +161,7 @@ describe('ImportPage', () => {
     const importMock = pendingImport()
     renderImportPage()
     await userEvent.upload(screen.getByLabelText(/packing slip/i), new File(['x'], 'x.pdf'))
+    await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
     await userEvent.click(screen.getByRole('button', { name: /import orders/i }))
     expect(await screen.findByText(/1 of 2/)).toBeInTheDocument()
 
@@ -163,7 +169,7 @@ describe('ImportPage', () => {
     expect(screen.getByRole('alertdialog')).toHaveTextContent(/completed orders remain imported/i)
     await userEvent.click(screen.getByRole('button', { name: /keep importing/i }))
     expect(screen.getByRole('button', { name: /cancel import/i })).toBeInTheDocument()
-    expect(importMock.mock.calls[0][1]?.aborted).toBe(false)
+    expect(importMock.mock.calls[0][2]?.aborted).toBe(false)
 
     await userEvent.click(screen.getByRole('button', { name: /cancel import/i }))
     await userEvent.click(screen.getByRole('button', { name: /stop import/i }))
@@ -174,19 +180,20 @@ describe('ImportPage', () => {
     expect(screen.queryByText(/press get new orders to try again/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/connection lost/i)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
-    expect(importMock.mock.calls[0][1]?.aborted).toBe(true)
+    expect(importMock.mock.calls[0][2]?.aborted).toBe(true)
   })
 
   it('shows Cancel Import with the packing-slip progress during a PDF import, not under Get new orders', async () => {
     pendingImport()
     renderImportPage()
     await userEvent.upload(screen.getByLabelText(/packing slip/i), new File(['x'], 'x.pdf'))
+    await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
     await userEvent.click(screen.getByRole('button', { name: /import orders/i }))
     const progress = await screen.findByText(/1 of 2 orders processed/)
 
     const cancel = screen.getByRole('button', { name: /cancel import/i })
     const fallbackSection = screen
-      .getByRole('heading', { name: /tcgplayer not working\? upload a packing slip instead\./i })
+      .getByRole('heading', { name: /tcgplayer not working\?/i })
       .closest('section')
     expect(fallbackSection).toContainElement(cancel)
     expect(fallbackSection).toContainElement(progress)
@@ -203,6 +210,7 @@ describe('ImportPage', () => {
     const importMock = pendingImport()
     renderImportPage()
     await userEvent.upload(screen.getByLabelText(/packing slip/i), new File(['x'], 'x.pdf'))
+    await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
     await userEvent.click(screen.getByRole('button', { name: /import orders/i }))
     await screen.findByText(/1 of 2/)
 
@@ -210,15 +218,15 @@ describe('ImportPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /stay and continue/i }))
     expect(
       screen.getByRole('heading', {
-        name: /tcgplayer not working\? upload a packing slip instead\./i,
+        name: /tcgplayer not working\?/i,
       }),
     ).toBeInTheDocument()
-    expect(importMock.mock.calls[0][1]?.aborted).toBe(false)
+    expect(importMock.mock.calls[0][2]?.aborted).toBe(false)
 
     await userEvent.click(screen.getByRole('link', { name: 'Home' }))
     await userEvent.click(screen.getByRole('button', { name: /leave and stop/i }))
     expect(await screen.findByText(/dashboard destination/i)).toBeInTheDocument()
-    expect(importMock.mock.calls[0][1]?.aborted).toBe(true)
+    expect(importMock.mock.calls[0][2]?.aborted).toBe(true)
   })
 
   it('guards browser-history navigation and registers beforeunload only while running', async () => {
@@ -229,6 +237,7 @@ describe('ImportPage', () => {
     expect(beforeRunning.defaultPrevented).toBe(false)
 
     await userEvent.upload(screen.getByLabelText(/packing slip/i), new File(['x'], 'x.pdf'))
+    await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
     await userEvent.click(screen.getByRole('button', { name: /import orders/i }))
     await screen.findByText(/1 of 2/)
 
@@ -240,7 +249,7 @@ describe('ImportPage', () => {
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /leave and stop/i }))
     expect(await screen.findByText(/dashboard destination/i)).toBeInTheDocument()
-    expect(importMock.mock.calls[0][1]?.aborted).toBe(true)
+    expect(importMock.mock.calls[0][2]?.aborted).toBe(true)
   })
 
   describe('Get new orders from TCGplayer', () => {
@@ -271,7 +280,7 @@ describe('ImportPage', () => {
       renderImportPage()
       const primary = screen.getByRole('button', { name: /get new orders/i })
       const fallbackHeading = screen.getByRole('heading', {
-        name: /tcgplayer not working\? upload a packing slip instead\./i,
+        name: /tcgplayer not working\?/i,
       })
       expect(primary.compareDocumentPosition(fallbackHeading)).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING,
@@ -287,7 +296,7 @@ describe('ImportPage', () => {
       const progress = await screen.findByText(/2 of 2 orders processed/)
       const primary = screen.getByRole('button', { name: /get new orders/i })
       const fallbackHeading = screen.getByRole('heading', {
-        name: /tcgplayer not working\? upload a packing slip instead\./i,
+        name: /tcgplayer not working\?/i,
       })
       expect(primary.compareDocumentPosition(progress)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
       expect(progress.compareDocumentPosition(fallbackHeading)).toBe(
@@ -299,16 +308,56 @@ describe('ImportPage', () => {
       vi.mocked(importApi.importPackingSlip).mockReturnValue(snapshots(base))
       renderImportPage()
       await userEvent.upload(screen.getByLabelText(/packing slip/i), new File(['x'], 'x.pdf'))
+      await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
       await userEvent.click(screen.getByRole('button', { name: /^import orders$/i }))
       const progress = await screen.findByText(/2 of 2 orders processed/)
       const fallbackHeading = screen.getByRole('heading', {
-        name: /tcgplayer not working\? upload a packing slip instead\./i,
+        name: /tcgplayer not working\?/i,
       })
       const pdfButton = screen.getByRole('button', { name: /^import orders$/i })
       expect(fallbackHeading.compareDocumentPosition(progress)).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING,
       )
       expect(pdfButton.compareDocumentPosition(progress)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+
+    // 023: a PDF doesn't say which type it holds, and there is no "unknown" order.
+    it('waits for a file and a type, and sends the type chosen', async () => {
+      vi.mocked(importApi.importPackingSlip).mockReturnValue(snapshots(base))
+      renderImportPage()
+      const importOrders = screen.getByRole('button', { name: 'Import orders' })
+      expect(importOrders).toBeDisabled()
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+
+      const file = new File(['x'], 'pickups.pdf')
+      await userEvent.upload(screen.getByLabelText(/packing slip/i), file)
+      expect(importOrders).toBeDisabled()
+      expect(
+        screen.getByRole('group', { name: 'What kind of orders are in it?' }),
+      ).toBeInTheDocument()
+      for (const type of screen.getAllByRole('radio')) expect(type).not.toBeChecked()
+
+      await userEvent.click(screen.getByRole('radio', { name: 'In-store pickup' }))
+      await userEvent.click(importOrders)
+
+      expect(importApi.importPackingSlip).toHaveBeenCalledWith(
+        file,
+        'inStorePickup',
+        expect.any(AbortSignal),
+      )
+    })
+
+    it('asks for the type again when another file is chosen', async () => {
+      vi.mocked(importApi.importPackingSlip).mockReturnValue(snapshots(base))
+      renderImportPage()
+      const input = screen.getByLabelText(/packing slip/i)
+      await userEvent.upload(input, new File(['x'], 'shipping.pdf'))
+      await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
+
+      await userEvent.upload(input, new File(['y'], 'pickups.pdf'))
+
+      for (const type of screen.getAllByRole('radio')) expect(type).not.toBeChecked()
+      expect(screen.getByRole('button', { name: 'Import orders' })).toBeDisabled()
     })
 
     it('shows No file chosen until a packing slip is picked, then the file name', async () => {
@@ -318,6 +367,7 @@ describe('ImportPage', () => {
         screen.getByLabelText(/packing slip/i),
         new File(['pdf'], 'orders.pdf', { type: 'application/pdf' }),
       )
+      await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
       expect(screen.getByText('orders.pdf')).toBeInTheDocument()
       expect(screen.queryByText('No file chosen')).not.toBeInTheDocument()
     })
@@ -417,6 +467,7 @@ describe('ImportPage', () => {
         screen.getByLabelText(/packing slip/i),
         new File(['pdf'], 'orders.pdf', { type: 'application/pdf' }),
       )
+      await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
       await userEvent.click(screen.getByRole('button', { name: /^import orders$/i }))
       expect(await screen.findByText('D-1')).toBeInTheDocument()
       expect(screen.getByText('D-2')).toBeInTheDocument()
@@ -456,6 +507,7 @@ describe('ImportPage', () => {
           screen.getByLabelText(/packing slip/i),
           new File(['pdf'], 'orders.pdf', { type: 'application/pdf' }),
         )
+        await userEvent.click(screen.getByRole('radio', { name: 'Shipping' }))
         await userEvent.click(screen.getByRole('button', { name: /^import orders$/i }))
         expect(await screen.findByText(progress)).toBeInTheDocument()
         expect(screen.queryByText(/no new orders/i)).not.toBeInTheDocument()
@@ -593,7 +645,7 @@ describe('ImportPage', () => {
 
       const cancel = screen.getByRole('button', { name: /cancel import/i })
       const fallbackSection = screen
-        .getByRole('heading', { name: /tcgplayer not working\? upload a packing slip instead\./i })
+        .getByRole('heading', { name: /tcgplayer not working\?/i })
         .closest('section')
       expect(fallbackSection).not.toContainElement(cancel)
       expect(

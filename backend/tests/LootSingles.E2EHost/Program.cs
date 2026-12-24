@@ -279,6 +279,8 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00001",
+            FulfillmentType = FulfillmentType.Shipping,
+            OrderedAt = DateTimeOffset.UtcNow,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
             OrderLines =
@@ -331,6 +333,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00002",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             // Deliberately older than E2E-ORDER-00001 so "Pick Next Order" (FIFO-oldest) always
             // prefers this order first and never disturbs E2E-ORDER-00001, which order-detail.spec.ts
@@ -355,6 +358,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00003",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             // Older than E2E-ORDER-00001 but newer than E2E-ORDER-00002 — see the comment there.
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(-5),
@@ -401,6 +405,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00004",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(10),
             OrderLines = [PickCompletionLine("Charizard", 2), PickCompletionLine("Blastoise", 1)],
@@ -410,6 +415,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00005",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(15),
             OrderLines = [PickCompletionLine("Venusaur", 1), PickCompletionLine("Mewtwo", 1)],
@@ -434,6 +440,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00007",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(25),
             OrderLines =
@@ -481,6 +488,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00008",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             // Newer than every other seeded order so "Pick Next Order" never selects it.
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(30),
@@ -503,6 +511,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00006",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(20),
             OrderLines =
@@ -525,6 +534,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00009",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(35),
             OrderLines =
@@ -538,6 +548,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00010",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(40),
             OrderLines =
@@ -552,6 +563,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00011",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(45),
             OrderLines = [SetAwareLine("Pokemon", "Desk Set", "Desk Packable", "#001/050", 2)],
@@ -561,6 +573,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00012",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(50),
             OrderLines = [SetAwareLine("Pokemon", "Desk Set", "Desk Blocker", "#002/050", 1)],
@@ -572,6 +585,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00013",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(55),
             OrderLines = [SetAwareLine("Pokemon", "Reprint Set", "Reprint Card", "#003/050", 1)],
@@ -583,6 +597,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00014",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(60),
             OrderLines = [SetAwareLine("Pokemon", "Second Set", "Second Sleeve", "#004/050", 1)],
@@ -593,6 +608,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00015",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(65),
             OrderLines =
@@ -609,6 +625,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00016",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(70),
             OrderLines =
@@ -624,6 +641,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00017",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(75),
             OrderLines =
@@ -641,6 +659,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-ORDER-00018",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportSource = OrderImportSource.TcgplayerApi,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(80),
@@ -677,6 +696,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-DELETE-00001",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(85),
             OrderLines = [SetAwareLine("Pokemon", "Delete Set", "Deletable Card", "#001/050", 1)],
@@ -686,6 +706,7 @@ static async Task SeedAsync(IServiceProvider services)
         new Order
         {
             TcgplayerOrderId = "E2E-DELETE-00002",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.InProgress,
             ImportedAt = DateTimeOffset.UtcNow.AddMinutes(86),
             ClaimedByEmployee = deletionPicker,
@@ -749,12 +770,13 @@ internal sealed class ObservableProgressImportService(PackingSlipImportService i
 {
     public async IAsyncEnumerable<ImportProgressUpdate> ImportAsync(
         Stream packingSlipPdf,
+        FulfillmentType fulfillmentType,
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     )
     {
         await foreach (
             var update in inner
-                .ImportAsync(packingSlipPdf, cancellationToken)
+                .ImportAsync(packingSlipPdf, fulfillmentType, cancellationToken)
                 .WithCancellation(cancellationToken)
         )
         {

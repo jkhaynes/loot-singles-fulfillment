@@ -108,6 +108,74 @@ public sealed class TcgplayerImportControllerTests
     }
 
     [Fact]
+    public async Task Imported_orders_are_shipping_and_carry_the_customer_order_time_when_known()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        await using var factory = ImportUiTestSupport.WithTcgplayerStub(
+            root,
+            new SyntheticTcgplayerHandler()
+        );
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        using var list = JsonDocument.Parse(await client.GetStringAsync("/api/orders"));
+        var orders = list
+            .RootElement.EnumerateArray()
+            .ToDictionary(order => order.GetProperty("tcgplayerOrderId").GetString()!);
+        Assert.All(
+            orders.Values,
+            order =>
+            {
+                Assert.Equal("shipping", order.GetProperty("fulfillmentType").GetString());
+                Assert.False(order.TryGetProperty("importedAt", out _));
+            }
+        );
+        Assert.Equal(
+            new DateTimeOffset(2026, 10, 5, 14, 30, 0, TimeSpan.Zero),
+            orders["SYN-0001-A1"].GetProperty("orderedAt").GetDateTimeOffset()
+        );
+        // SYN-0003 has no date and SYN-0004 has a broken one: both still import, without a time.
+        Assert.Equal(JsonValueKind.Null, orders["SYN-0003-A1"].GetProperty("orderedAt").ValueKind);
+        Assert.Equal(JsonValueKind.Null, orders["SYN-0004-A1"].GetProperty("orderedAt").ValueKind);
+
+        // The order page says the same.
+        var orderId = orders["SYN-0001-A1"].GetProperty("orderId").GetInt32();
+        using var detail = JsonDocument.Parse(
+            await client.GetStringAsync($"/api/orders/{orderId}")
+        );
+        Assert.Equal("shipping", detail.RootElement.GetProperty("fulfillmentType").GetString());
+        Assert.Equal(
+            new DateTimeOffset(2026, 10, 5, 14, 30, 0, TimeSpan.Zero),
+            detail.RootElement.GetProperty("orderedAt").GetDateTimeOffset()
+        );
+    }
+
+    [Fact]
+    public async Task An_order_without_a_delivery_type_is_rejected_alone_with_its_reason()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var noDeliveryType = SyntheticTcgplayerHandler.NoDeliveryTypeOrderNumber;
+        var stub = new SyntheticTcgplayerHandler
+        {
+            OpenOrderNumbers = [SyntheticTcgplayerHandler.OrderNumber(1), noDeliveryType],
+        };
+        await using var factory = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        using var terminal = JsonDocument.Parse(lines[^1]);
+        Assert.Equal(1, terminal.RootElement.GetProperty("succeededCount").GetInt32());
+        var rejected = Assert.Single(
+            terminal.RootElement.GetProperty("results").EnumerateArray(),
+            result => result.GetProperty("outcome").GetString() == "rejected"
+        );
+        Assert.Equal(noDeliveryType, rejected.GetProperty("sourceOrderIdentifier").GetString());
+        Assert.Contains("no delivery type", rejected.GetProperty("failureMessage").GetString());
+    }
+
+    [Fact]
     public async Task Orders_that_are_not_open_are_never_reported_imported_or_fetched_for_items()
     {
         var logs = new ImportTestSupport.CapturingLoggerProvider();

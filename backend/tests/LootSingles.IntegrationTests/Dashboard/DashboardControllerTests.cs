@@ -154,6 +154,7 @@ public class DashboardControllerTests
         var order = new Order
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
             OrderLines = Enumerable.Range(1, lineCount).Select(_ => NewLine(1)).ToList(),
@@ -208,6 +209,7 @@ public class DashboardControllerTests
                 new Order
                 {
                     TcgplayerOrderId = tcgplayerOrderId,
+                    FulfillmentType = FulfillmentType.Shipping,
                     Status = OrderStatus.Ready,
                     ImportedAt = DateTimeOffset.UtcNow,
                     OrderLines = quantities.Select(NewLine).ToList(),

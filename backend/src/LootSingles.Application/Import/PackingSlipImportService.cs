@@ -18,6 +18,7 @@ public sealed class PackingSlipImportService(
 
     public async IAsyncEnumerable<ImportProgressUpdate> ImportAsync(
         Stream packingSlipPdf,
+        FulfillmentType fulfillmentType,
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     )
     {
@@ -109,7 +110,10 @@ public sealed class PackingSlipImportService(
         foreach (var block in parsed.OrderBlocks)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var candidate = OrderLineExtractor.Extract(block);
+            var candidate = OrderLineExtractor.Extract(block) with
+            {
+                FulfillmentType = fulfillmentType,
+            };
             var result = await orderImporter.ImportAsync(
                 attempt,
                 candidate,

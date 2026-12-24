@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using LootSingles.Api.Controllers;
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 using LootSingles.IntegrationTests.Auth;
 using LootSingles.IntegrationTests.Import;
 using Microsoft.AspNetCore.Hosting;
@@ -113,6 +114,7 @@ public sealed class ImportsControllerFailureTests
     {
         public async IAsyncEnumerable<ImportProgressUpdate> ImportAsync(
             Stream stream,
+            FulfillmentType fulfillmentType,
             [EnumeratorCancellation] CancellationToken token = default
         )
         {
@@ -136,6 +138,7 @@ public sealed class ImportsControllerFailureTests
     {
         public async IAsyncEnumerable<ImportProgressUpdate> ImportAsync(
             Stream stream,
+            FulfillmentType fulfillmentType,
             [EnumeratorCancellation] CancellationToken token = default
         )
         {

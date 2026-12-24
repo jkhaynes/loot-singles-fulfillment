@@ -5,13 +5,18 @@ import { ConfirmationDialog } from '../../components/ConfirmationDialog'
 import { getNewOrdersFromTcgplayer, importPackingSlip } from './importApi'
 import type { ImportSnapshot } from './importApi'
 import { PageHeader } from '../../components/PageHeader'
+import { fulfillmentTypeNames } from '../orders/ordersApi'
+import type { FulfillmentType } from '../orders/ordersApi'
 import { useWorkCounts } from '../navigation/workCounts'
 import './ImportPage.css'
 
 type ImportSource = 'tcgplayer' | 'pdf'
 
+const fulfillmentTypes: FulfillmentType[] = ['inStorePickup', 'shipping']
+
 export function ImportPage() {
   const [file, setFile] = useState<File | null>(null)
+  const [fulfillmentType, setFulfillmentType] = useState<FulfillmentType | null>(null)
   const [snapshot, setSnapshot] = useState<ImportSnapshot | null>(null)
   const [error, setError] = useState('')
   const [running, setRunning] = useState(false)
@@ -47,7 +52,7 @@ export function ImportPage() {
   }, [])
 
   async function run(next: ImportSource) {
-    if (next === 'pdf' && !file) return
+    if (next === 'pdf' && (!file || !fulfillmentType)) return
     setError('')
     setSource(next)
     setRunning(true)
@@ -58,7 +63,7 @@ export function ImportPage() {
       const stream =
         next === 'tcgplayer'
           ? getNewOrdersFromTcgplayer(controller.signal)
-          : importPackingSlip(file as File, controller.signal)
+          : importPackingSlip(file as File, fulfillmentType as FulfillmentType, controller.signal)
       for await (const update of stream) setSnapshot(update)
     } catch (caught) {
       if (controller.signal.aborted) {
@@ -272,8 +277,10 @@ export function ImportPage() {
           {renderStatus('tcgplayer')}
         </div>
         <section className="stack">
-          <h2>TCGplayer not working? Upload a packing slip instead.</h2>
-          <p className="secondary">One TCGplayer packing-slip PDF, 25 MB maximum.</p>
+          <h2>TCGplayer not working?</h2>
+          <p className="secondary">
+            Upload one packing slip PDF, 25 MB maximum. Every order in it must be the same type.
+          </p>
           <form className="import-upload" onSubmit={submit}>
             <div className="import-file-picker">
               <input
@@ -281,14 +288,37 @@ export function ImportPage() {
                 className="import-file-picker__input"
                 type="file"
                 accept="application/pdf,.pdf"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null)
+                  // The last file's type says nothing about this one.
+                  setFulfillmentType(null)
+                }}
               />
               <label htmlFor="packing-slip" className="btn">
                 Choose packing slip PDF
               </label>
               <span className="secondary small">{file?.name ?? 'No file chosen'}</span>
             </div>
-            <button className="btn" disabled={!file || running}>
+            {file && (
+              <fieldset className="import-types">
+                <legend className="field__label">What kind of orders are in it?</legend>
+                {fulfillmentTypes.map((type) => (
+                  <label key={type} className="choice">
+                    <input
+                      type="radio"
+                      name="fulfillmentType"
+                      checked={fulfillmentType === type}
+                      disabled={running}
+                      onChange={() => setFulfillmentType(type)}
+                    />
+                    <span className="choice__text">
+                      <span>{fulfillmentTypeNames[type]}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <button className="btn" disabled={!file || !fulfillmentType || running}>
               {running && source === 'pdf' ? 'Importing…' : 'Import orders'}
             </button>
           </form>

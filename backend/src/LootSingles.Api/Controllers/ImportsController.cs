@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
@@ -81,16 +82,31 @@ public sealed class ImportsController(
             return;
         }
 
+        if (ReadFulfillmentType(form) is not { } fulfillmentType)
+        {
+            await WriteProblemAsync(
+                StatusCodes.Status400BadRequest,
+                "Say whether the PDF holds in-store pickups or shipping orders."
+            );
+            return;
+        }
+
         Response.StatusCode = StatusCodes.Status200OK;
         Response.ContentType = "application/x-ndjson";
 
         await using var stream = file.OpenReadStream();
         await StreamSnapshotsAsync(
-            importService.ImportAsync(stream, HttpContext.RequestAborted),
+            importService.ImportAsync(stream, fulfillmentType, HttpContext.RequestAborted),
             attemptFailureEndsFailed: false,
             HttpContext.RequestAborted
         );
     }
+
+    private static FulfillmentType? ReadFulfillmentType(IFormCollection form) =>
+        Enum.TryParse<FulfillmentType>(form["fulfillmentType"], ignoreCase: true, out var type)
+        && Enum.IsDefined(type)
+            ? type
+            : null;
 
     /// <summary>
     /// "Get new orders" (feature 020, contracts/import-api.md): imports the store's open TCGplayer

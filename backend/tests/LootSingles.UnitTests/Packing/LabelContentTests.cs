@@ -246,6 +246,7 @@ public sealed class LabelContentTests
         {
             Id = 121,
             TcgplayerOrderId = "F8433182-7B9B3B-BC75E",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.InProgress,
             ImportedAt = At("08:00"),
             OrderLines = lines,

@@ -166,6 +166,7 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
   await expect(outage).not.toContainText('You can still upload a packing slip below.')
 
   await page.getByLabel(/packing slip/i).setInputFiles(fallbackSlip)
+  await page.getByRole('radio', { name: 'In-store pickup' }).check()
   await page.getByRole('button', { name: 'Import orders', exact: true }).click()
   await expect(
     page.locator('[data-outcome="succeeded"]').filter({ hasText: fallbackSlipOrder }),
@@ -178,4 +179,12 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
     has: page.getByRole('heading', { name: 'Available Orders' }),
   })
   await expect(available.getByRole('link', { name: fallbackSlipOrder, exact: true })).toBeVisible()
+
+  // It has the type chosen for the upload, in the list and while it is picked.
+  await page.getByRole('link', { name: /^orders/i }).click()
+  await expect(page.getByRole('article', { name: fallbackSlipOrder })).toContainText(
+    'In-store pickup',
+  )
+  await page.getByRole('link', { name: fallbackSlipOrder, exact: true }).click()
+  await expect(page.getByText('In-store pickup', { exact: true })).toBeVisible()
 })

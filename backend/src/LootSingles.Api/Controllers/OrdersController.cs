@@ -347,7 +347,8 @@ public sealed class OrdersController(
                     order.OrderId,
                     order.TcgplayerOrderId,
                     order.Status,
-                    order.ImportedAt,
+                    order.FulfillmentType,
+                    order.OrderedAt,
                     order.ClaimedByEmployeeId,
                     order.ClaimedByEmployeeName,
                     order.CanDelete,
@@ -437,6 +438,8 @@ public sealed class OrdersController(
             order.OrderId,
             order.TcgplayerOrderId,
             order.Status,
+            order.FulfillmentType,
+            order.OrderedAt,
             order
                 .Lines.Select(line => new OrderLineDetailResponse(
                     line.Id,
@@ -472,7 +475,8 @@ public sealed record OrderResponse(
     int OrderId,
     string TcgplayerOrderId,
     OrderStatus Status,
-    DateTimeOffset ImportedAt,
+    FulfillmentType FulfillmentType,
+    DateTimeOffset? OrderedAt,
     int? ClaimedByEmployeeId,
     string? ClaimedByEmployeeName,
     bool CanDelete,
@@ -485,6 +489,8 @@ public sealed record OrderDetailResponse(
     int OrderId,
     string TcgplayerOrderId,
     OrderStatus Status,
+    FulfillmentType FulfillmentType,
+    DateTimeOffset? OrderedAt,
     IReadOnlyList<OrderLineDetailResponse> Lines,
     int? ClaimedByEmployeeId,
     string? ClaimedByEmployeeName

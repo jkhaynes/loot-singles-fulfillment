@@ -338,6 +338,7 @@ public sealed class ClearDevOrdersTests(SqlServerContainerFixture fixture)
         new()
         {
             TcgplayerOrderId = identifier,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
             ImportSource = source,

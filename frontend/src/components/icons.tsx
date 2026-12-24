@@ -86,3 +86,24 @@ export function MoreIcon(props: IconProps) {
     </svg>
   )
 }
+
+export function StoreIcon(props: IconProps) {
+  return (
+    <svg {...shared} {...props}>
+      <path d="M4 10v10h16V10" />
+      <path d="M3 10 5 4h14l2 6H3Z" />
+      <path d="M10 20v-6h4v6" />
+    </svg>
+  )
+}
+
+export function TruckIcon(props: IconProps) {
+  return (
+    <svg {...shared} {...props}>
+      <path d="M2 6h12v11H2z" />
+      <path d="M14 10h4l4 4v3h-8" />
+      <circle cx="7" cy="18" r="2" />
+      <circle cx="18" cy="18" r="2" />
+    </svg>
+  )
+}

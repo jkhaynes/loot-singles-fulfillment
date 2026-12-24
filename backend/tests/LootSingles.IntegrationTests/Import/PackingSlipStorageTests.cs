@@ -125,7 +125,7 @@ public sealed class PackingSlipStorageTests(SqlServerContainerFixture fixture)
     private static async Task RunImportAsync(PackingSlipImportService service, string fixture)
     {
         await using var stream = File.OpenRead(FixturePath(fixture));
-        await foreach (var _ in service.ImportAsync(stream)) { }
+        await foreach (var _ in service.ImportAsync(stream, FulfillmentType.Shipping)) { }
     }
 
     private static string FixturePath(string name) =>

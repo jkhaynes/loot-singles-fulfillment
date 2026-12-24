@@ -46,7 +46,7 @@ public class PiiRetentionTests
         await using var context = ImportTestSupport.CreateDatabaseContext();
         var service = ImportTestSupport.CreateService(context);
         await using var source = new MemoryStream(sourceBytes, writable: false);
-        await foreach (var _ in service.ImportAsync(source)) { }
+        await foreach (var _ in service.ImportAsync(source, FulfillmentType.Shipping)) { }
 
         var matchesAfter = FindFilesWithHash(Path.GetTempPath(), sourceBytes.Length, sourceHash);
         Assert.Empty(matchesAfter.Except(matchesBefore, StringComparer.OrdinalIgnoreCase));

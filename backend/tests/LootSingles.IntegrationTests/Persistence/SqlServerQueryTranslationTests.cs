@@ -116,6 +116,7 @@ public sealed class SqlServerQueryTranslationTests(SqlServerContainerFixture fix
         new()
         {
             TcgplayerOrderId = identifier,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = importedAt,
             OrderLines = [CreateLine()],

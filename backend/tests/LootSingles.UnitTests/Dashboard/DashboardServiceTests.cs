@@ -70,6 +70,7 @@ public class DashboardServiceTests
         {
             Id = id,
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = status,
             ImportedAt = DateTimeOffset.UtcNow,
         };

@@ -386,7 +386,9 @@ public class ImportLoggingTests
 
         await Assert.ThrowsAsync<OperationCanceledException>(async () =>
         {
-            await foreach (var _ in service.ImportAsync(Stream.Null, cts.Token))
+            await foreach (
+                var _ in service.ImportAsync(Stream.Null, FulfillmentType.Shipping, cts.Token)
+            )
             {
                 cts.Cancel();
             }
@@ -426,7 +428,9 @@ public class ImportLoggingTests
         );
 
         ImportProgressUpdate? final = null;
-        await foreach (var update in service.ImportAsync(new MemoryStream([0])))
+        await foreach (
+            var update in service.ImportAsync(new MemoryStream([0]), FulfillmentType.Shipping)
+        )
         {
             final = update;
         }
@@ -522,7 +526,8 @@ public class ImportLoggingTests
                                 ImageUrl: null,
                                 Quantity: 1
                             ),
-                        ]
+                        ],
+                    FulfillmentType.Shipping
                 ))
                 .ToList();
             return Task.FromResult(candidates);

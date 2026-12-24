@@ -1,3 +1,5 @@
+import type { FulfillmentType } from '../orders/ordersApi'
+
 export type ImportStatus = 'inProgress' | 'completed' | 'failed' | 'interrupted' | 'cancelled'
 // Per-order codes the UI knows by name. PDF imports carry further codes, so any string is allowed.
 export type ImportFailureCode =
@@ -28,7 +30,7 @@ export interface ImportSnapshot {
   results: ImportOrderResult[]
 }
 const errors: Record<number, string> = {
-  400: 'Select one valid PDF file.',
+  400: 'Choose one PDF file and say which kind of orders it holds.',
   401: 'Your session expired. Please log in again.',
   413: 'The PDF must be 25 MB or smaller.',
   415: 'The selected file must be a PDF.',
@@ -40,10 +42,12 @@ const tcgplayerErrors: Record<number, string> = {
 }
 export async function* importPackingSlip(
   file: File,
+  fulfillmentType: FulfillmentType,
   signal?: AbortSignal,
 ): AsyncGenerator<ImportSnapshot> {
   const form = new FormData()
   form.append('file', file)
+  form.append('fulfillmentType', fulfillmentType)
   yield* readImportStream(
     fetch('/api/imports', { method: 'POST', body: form, credentials: 'include', signal }),
     errors,

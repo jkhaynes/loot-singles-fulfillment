@@ -23,6 +23,8 @@ import { useAuth } from '../auth/AuthContext'
 import { computeProgress, groupOrderLines } from './orderGrouping'
 import { useIsPhone } from '../../components/useIsPhone'
 import { FocusedPickView } from './FocusedPickView'
+import { formatOrderTime } from './orderTime'
+import { FulfillmentTypeTag } from './FulfillmentTypeTag'
 import { PickEnding } from './PickEnding'
 import { PrintLabelButton } from '../labels/PrintLabelButton'
 import type { LabelContent } from './ordersApi'
@@ -355,6 +357,7 @@ export function OrderDetailPage() {
           <span className="order-page__code">
             {isFocused && order ? order.tcgplayerOrderId.split('-').at(-1) : ''}
           </span>
+          {order && <FulfillmentTypeTag type={order.fulfillmentType} />}
           {/* Claiming is THE action on an unclaimed order, so it lives in the dock. Releasing is
               rare and deliberate, so a small control up here is the right weight. */}
           {canRelease && (
@@ -394,6 +397,11 @@ export function OrderDetailPage() {
         <header className="order-page__header">
           <div>
             <h1>{order ? order.tcgplayerOrderId : 'Order'}</h1>
+            {order?.orderedAt && (
+              <p className="small muted">
+                Ordered <time dateTime={order.orderedAt}>{formatOrderTime(order.orderedAt)}</time>
+              </p>
+            )}
             {order && (
               <p
                 className="status"

@@ -358,8 +358,8 @@ public sealed class TcgplayerApiImportServiceTests
             IReadOnlyList<OrderCandidate> candidates = orderNumbers
                 .Select(number =>
                     Rejections.TryGetValue(number, out var rejection)
-                        ? new OrderCandidate(number, [], rejection)
-                        : new OrderCandidate(number, [Line()])
+                        ? new OrderCandidate(number, [], RejectedBySource: rejection)
+                        : new OrderCandidate(number, [Line()], FulfillmentType.Shipping)
                 )
                 .ToList();
             return Task.FromResult(candidates);

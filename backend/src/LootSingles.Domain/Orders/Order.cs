@@ -26,6 +26,18 @@ public class Order
     public OrderStatus Status { get; set; }
 
     /// <summary>
+    /// Whether the customer collects this order or it is shipped (023). Set when the order is
+    /// created.
+    /// </summary>
+    public required FulfillmentType FulfillmentType { get; set; }
+
+    /// <summary>
+    /// When the customer placed this order, if TCGplayer said (023). Null means not known; the
+    /// import time is never shown in its place.
+    /// </summary>
+    public DateTimeOffset? OrderedAt { get; set; }
+
+    /// <summary>
     /// The timestamp when this order was imported.
     /// </summary>
     public DateTimeOffset ImportedAt { get; set; }

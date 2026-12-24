@@ -22,8 +22,20 @@ public sealed class OrdersServiceTests
     {
         OrderListItem[] expected =
         [
-            new(2, "ORDER-2", OrderStatus.Ready, DateTimeOffset.Parse("2026-08-22T12:00:00Z")),
-            new(1, "ORDER-1", OrderStatus.Ready, DateTimeOffset.Parse("2026-08-21T12:00:00Z")),
+            new(
+                2,
+                "ORDER-2",
+                OrderStatus.Ready,
+                FulfillmentType.Shipping,
+                DateTimeOffset.Parse("2026-08-22T12:00:00Z")
+            ),
+            new(
+                1,
+                "ORDER-1",
+                OrderStatus.Ready,
+                FulfillmentType.Shipping,
+                DateTimeOffset.Parse("2026-08-21T12:00:00Z")
+            ),
         ];
         var service = new OrdersService(new FakeOrderRepository(expected), NewEnrichmentService());
 
@@ -41,11 +53,18 @@ public sealed class OrdersServiceTests
                 1,
                 "ORDER-1",
                 OrderStatus.InProgress,
+                FulfillmentType.Shipping,
                 DateTimeOffset.Parse("2026-08-21T12:00:00Z"),
                 ClaimedByEmployeeId: 7,
                 ClaimedByEmployeeName: "Sam"
             ),
-            new(2, "ORDER-2", OrderStatus.Ready, DateTimeOffset.Parse("2026-08-22T12:00:00Z")),
+            new(
+                2,
+                "ORDER-2",
+                OrderStatus.Ready,
+                FulfillmentType.Shipping,
+                DateTimeOffset.Parse("2026-08-22T12:00:00Z")
+            ),
         ];
         var service = new OrdersService(new FakeOrderRepository(expected), NewEnrichmentService());
 
@@ -66,6 +85,8 @@ public sealed class OrdersServiceTests
             OrderStatus.InProgress,
             [],
             OrderImportSource.PackingSlipPdf,
+            FulfillmentType.Shipping,
+            OrderedAt: null,
             ClaimedByEmployeeId: 7,
             ClaimedByEmployeeName: "Sam"
         );
@@ -89,7 +110,9 @@ public sealed class OrdersServiceTests
             "ORDER-1",
             OrderStatus.Ready,
             [],
-            OrderImportSource.PackingSlipPdf
+            OrderImportSource.PackingSlipPdf,
+            FulfillmentType.Shipping,
+            OrderedAt: null
         );
         var service = new OrdersService(
             new FakeOrderDetailRepository(unclaimedOrder),
@@ -120,7 +143,9 @@ public sealed class OrdersServiceTests
             "ORDER-1",
             OrderStatus.Ready,
             lines,
-            OrderImportSource.PackingSlipPdf
+            OrderImportSource.PackingSlipPdf,
+            FulfillmentType.Shipping,
+            OrderedAt: null
         );
         var enrichmentService = new CardImageEnrichmentService(
             [pokemonProvider, magicProvider],

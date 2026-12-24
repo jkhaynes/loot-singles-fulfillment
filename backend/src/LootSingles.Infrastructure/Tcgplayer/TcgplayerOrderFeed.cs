@@ -29,6 +29,9 @@ public sealed class TcgplayerOrderFeed(
     TcgplayerRateLimiter limiter
 ) : ITcgplayerOrderFeed
 {
+    // One feed serves one import, so its manifest is read once.
+    private TcgplayerOpenOrderIds? _ids;
+
     public long CallCount => limiter.CallCount;
 
     public int PageSize => options.PageSize;
@@ -38,7 +41,7 @@ public sealed class TcgplayerOrderFeed(
     )
     {
         ThrowIfNotConfigured();
-        var ids = await client.GetOpenOrderIdsAsync(cancellationToken);
+        var ids = await GetIdsAsync(cancellationToken);
         var searched = await client.SearchOrderNumbersAsync(ids, cancellationToken);
         var detailsByNumber = await GetDetailsByNumberAsync(searched, cancellationToken);
         return searched
@@ -60,6 +63,7 @@ public sealed class TcgplayerOrderFeed(
         if (wanted.Count == 0)
             return [];
 
+        var ids = await GetIdsAsync(cancellationToken);
         var detailsByNumber = await GetDetailsByNumberAsync(wanted, cancellationToken);
         var loaded = new List<(TcgplayerOrderDetails Details, TcgplayerOrderItems Items)>();
         var rejections = new Dictionary<string, (FailureType, string)>(StringComparer.Ordinal);
@@ -111,6 +115,7 @@ public sealed class TcgplayerOrderFeed(
             order =>
                 TcgplayerOrderTranslator.Translate(
                     order.Details,
+                    ids.InStorePickupDeliveryTypeId,
                     order.Items.Items,
                     order.Items.TotalItems,
                     skus,
@@ -123,11 +128,14 @@ public sealed class TcgplayerOrderFeed(
         return wanted
             .Select(number =>
                 rejections.TryGetValue(number, out var rejection)
-                    ? new OrderCandidate(number, [], rejection)
+                    ? new OrderCandidate(number, [], RejectedBySource: rejection)
                     : translated[number]
             )
             .ToList();
     }
+
+    private async Task<TcgplayerOpenOrderIds> GetIdsAsync(CancellationToken cancellationToken) =>
+        _ids ??= await client.GetOpenOrderIdsAsync(cancellationToken);
 
     // The client batches this at PageSize. It returns what TCGplayer sent, so an order it left out
     // is simply absent here.

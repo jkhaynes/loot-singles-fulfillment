@@ -130,6 +130,7 @@ public sealed class TcgplayerOrderImageTests
         var order = new Order
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.Parse("2026-10-10T12:00:00Z"),
             ImportSource = source,

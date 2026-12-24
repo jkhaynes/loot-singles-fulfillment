@@ -24,6 +24,7 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
   await login(page)
   await page.getByRole('link', { name: 'Import', exact: true }).click()
   await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
+  await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
   await expect(page.getByText(/1 of 3 orders processed/i)).toBeVisible()
 
@@ -52,6 +53,7 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
 
   await page.getByRole('link', { name: 'Import', exact: true }).click()
   await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
+  await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
   await expect(page.getByText(/3 of 3 orders processed/i)).toBeVisible()
   await expect(page.getByRole('button', { name: /import orders/i })).toBeEnabled({
@@ -65,6 +67,7 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
   ).toBeVisible()
 
   await page.getByLabel(/packing slip/i).setInputFiles(multiOrderFixture)
+  await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
   await expect(page.getByText(/1 of 13 orders processed/i)).toBeVisible()
   await page.getByRole('button', { name: /cancel import/i }).click()
@@ -95,6 +98,7 @@ for (const viewport of [
     await page.getByRole('link', { name: 'Import', exact: true }).click()
     await expect(page).toHaveURL(/\/import$/)
     await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
+    await page.getByRole('radio', { name: 'Shipping' }).check()
     await page.getByRole('button', { name: /import orders/i }).click()
     await expect(page.getByText(/[12] of 3 orders processed/i)).toBeVisible()
     await expect(page.getByText(/3 of 3/)).toBeVisible()
@@ -112,7 +116,9 @@ for (const viewport of [
       name: /PARTIAL-BATCH-VALID-1/i,
     })
     await expect(importedOrder).toContainText('Ready')
-    await expect(importedOrder.getByRole('time')).toBeVisible()
+    await expect(importedOrder).toContainText('Shipping')
+    // A packing slip has no order time, so none is shown.
+    await expect(importedOrder.getByRole('time')).toHaveCount(0)
     await expect(page.getByText(/customer|shipping address/i)).toHaveCount(0)
     expect(
       await page.evaluate(

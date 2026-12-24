@@ -56,13 +56,16 @@ internal static class ImportUiTestSupport
     public static MultipartFormDataContent FileForm(
         byte[] bytes,
         string contentType = "application/pdf",
-        string name = "file"
+        string name = "file",
+        string? fulfillmentType = "shipping"
     )
     {
         var form = new MultipartFormDataContent();
         var file = new ByteArrayContent(bytes);
         file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         form.Add(file, name, "orders.pdf");
+        if (fulfillmentType is not null)
+            form.Add(new StringContent(fulfillmentType), "fulfillmentType");
         return form;
     }
 

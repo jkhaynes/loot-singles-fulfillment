@@ -36,3 +36,15 @@
 .import-progress {
   font-weight: var(--font-weight-bold);
 }
+
+.import-types {
+  justify-self: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.import-types legend {
+  padding: 0;
+}

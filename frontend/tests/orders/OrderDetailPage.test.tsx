@@ -58,6 +58,8 @@ function claimedOrder(lines: ordersApi.OrderLineDetail[]): ordersApi.OrderDetail
     orderId: 42,
     tcgplayerOrderId: 'ORDER-DETAIL-42',
     status: 'inProgress',
+    fulfillmentType: 'shipping',
+    orderedAt: null,
     lines,
     claimedByEmployeeId: 1,
     claimedByEmployeeName: 'Test Picker',
@@ -92,6 +94,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Genesect ex',
@@ -144,6 +148,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Genesect ex',
@@ -187,6 +193,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Pikachu',
@@ -244,6 +252,8 @@ describe('OrderDetailPage', () => {
     vi.mocked(ordersApi.recordPicked).mockResolvedValue({
       ...order,
       status: 'picked',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [{ ...order.lines[0], pickOutcome: 'picked' }],
     })
 
@@ -303,6 +313,8 @@ describe('OrderDetailPage', () => {
     vi.mocked(ordersApi.reportIssue).mockResolvedValue({
       ...order,
       status: 'needsAttention',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           ...order.lines[0],
@@ -486,6 +498,8 @@ describe('OrderDetailPage', () => {
     vi.mocked(ordersApi.reportIssue).mockResolvedValue({
       ...order,
       status: 'needsAttention',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           ...withImage,
@@ -530,6 +544,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Genesect ex',
@@ -573,6 +589,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Genesect ex',
@@ -722,6 +740,34 @@ describe('OrderDetailPage on a phone', () => {
     expect(screen.queryByRole('link', { name: /browse orders/i })).not.toBeInTheDocument()
   })
 
+  it('says which type of order is being picked', async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...claimedOrder(buildMultiGameLines()),
+      fulfillmentType: 'inStorePickup',
+    })
+
+    renderPage()
+
+    await screen.findByRole('article')
+    expect(screen.getByText('In-store pickup')).toBeInTheDocument()
+  })
+
+  it('says when the customer ordered, and nothing when that is not known', async () => {
+    const order = { ...claimedOrder(buildMultiGameLines()), claimedByEmployeeId: 2 }
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...order,
+      orderedAt: '2026-10-05T14:30:00Z',
+    })
+    const { unmount } = renderPage()
+    expect(await screen.findByText(/^Oct 5/, { selector: 'time' })).toBeInTheDocument()
+    unmount()
+
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({ ...order, orderedAt: null })
+    renderPage()
+    expect((await screen.findAllByRole('article')).length).toBeGreaterThan(1)
+    expect(screen.queryByText(/Ordered/)).not.toBeInTheDocument()
+  })
+
   // 023: one card at a time is for picking. Until the order is yours, a phone shows all of it.
   it('shows the whole order until it is claimed, then one card at a time', async () => {
     const lines = buildMultiGameLines()
@@ -790,6 +836,8 @@ describe('OrderDetailPage — claiming', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [buildLine({ productName: 'Pikachu ex' })],
       claimedByEmployeeId: null,
       claimedByEmployeeName: null,
@@ -1160,6 +1208,8 @@ describe('OrderDetailPage — a packed order is not claimable', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'packed',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [line(1, 'Pikachu', 'picked')],
       claimedByEmployeeId: null,
       claimedByEmployeeName: null,
@@ -1176,6 +1226,8 @@ describe('OrderDetailPage — a packed order is not claimable', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'picked',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [line(1, 'Pikachu', 'picked')],
       claimedByEmployeeId: null,
       claimedByEmployeeName: null,

@@ -427,7 +427,8 @@ public sealed class OrdersControllerTests
                         "claimedByEmployeeId",
                         "claimedByEmployeeName",
                         "deleteBlockedReason",
-                        "importedAt",
+                        "fulfillmentType",
+                        "orderedAt",
                         "orderId",
                         "status",
                         "tcgplayerOrderId",
@@ -1221,6 +1222,7 @@ public sealed class OrdersControllerTests
         new()
         {
             TcgplayerOrderId = id,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = importedAt,
         };

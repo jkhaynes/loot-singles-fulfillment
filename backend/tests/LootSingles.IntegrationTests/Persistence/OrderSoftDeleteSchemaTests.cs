@@ -404,6 +404,7 @@ public sealed class OrderSoftDeleteSchemaTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = status,
             ImportedAt = DateTimeOffset.Parse(importedAt),
         };
