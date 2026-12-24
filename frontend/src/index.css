@@ -29,6 +29,10 @@
     padding-top: 0;
   }
 
+  .bottom__action:empty {
+    display: none;
+  }
+
   /* Above the bottom menu, not over it. */
   .toast {
     bottom: calc(var(--size-target-large) + var(--space-5));

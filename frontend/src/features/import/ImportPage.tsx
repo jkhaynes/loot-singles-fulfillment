@@ -14,14 +14,12 @@ import { PageHeader } from '../../components/PageHeader'
 import { useLoad } from '../../components/useLoad'
 import { ImportOutcome } from './ImportOutcome'
 import { ImportSettingsSection } from './ImportSettingsSection'
-import { fulfillmentTypeNames } from '../orders/ordersApi'
+import { fulfillmentTypeNames, fulfillmentTypes } from '../orders/ordersApi'
 import type { FulfillmentType } from '../orders/ordersApi'
 import { useWorkCounts } from '../navigation/workCounts'
 import './ImportPage.css'
 
 type ImportSource = 'tcgplayer' | 'pdf'
-
-const fulfillmentTypes: FulfillmentType[] = ['inStorePickup', 'shipping']
 
 export function ImportPage() {
   const { data: settings, setData: setSettings, hasError, reload } = useLoad(getImportSettings)

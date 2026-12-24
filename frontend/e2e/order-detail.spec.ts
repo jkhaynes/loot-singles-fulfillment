@@ -10,12 +10,13 @@ async function login(page: import('@playwright/test').Page) {
   await page.getByLabel(/username/i).fill('e2emanager')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 }
 
 test('opens an available order and shows its picking details', async ({ page }) => {
   await login(page)
 
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
 
   await expect(page).toHaveURL(/\/orders\/\d+$/)
@@ -56,6 +57,7 @@ test('falls back to the placeholder for a line whose provider fails, without an 
 }) => {
   await login(page)
 
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
 
   await expect(page).toHaveURL(/\/orders\/\d+$/)
@@ -76,6 +78,7 @@ test('falls back to the placeholder for a line whose provider fails, without an 
 test('shows a Magic card image resolved by its own provider', async ({ page }) => {
   await login(page)
 
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
 
   const line = page.getByRole('article', { name: /Lightning Bolt/i })
@@ -93,6 +96,7 @@ test('shows a Magic card image resolved by its own provider', async ({ page }) =
 test('shows a Lorcana card image resolved by its own provider', async ({ page }) => {
   await login(page)
 
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
 
   const line = page.getByRole('article', { name: /Elsa/i })
@@ -144,6 +148,7 @@ test('shows the larger TCGplayer rendition first and falls back to the stored th
   })
 
   await login(page)
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00018' }).click()
   await expect(page.getByRole('heading', { name: /E2E-ORDER-00018/i })).toBeVisible()
   const line = page.getByRole('article', { name: /Synthetic CDN Card/i })
@@ -168,6 +173,7 @@ test('shows the larger TCGplayer rendition first and falls back to the stored th
 test('groups an order by game and set, and loses no line doing it', async ({ page }) => {
   await login(page)
 
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00006' }).click()
   await expect(page.getByRole('heading', { name: /E2E-ORDER-00006/i })).toBeVisible()
 

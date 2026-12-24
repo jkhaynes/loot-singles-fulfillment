@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom'
+import { countOf } from '../../components/countOf'
+import { fulfillmentTypeNouns } from '../orders/ordersApi'
 import { isAlreadyImported } from './importApi'
 import type { ImportOrderResult } from './importApi'
-
-const countOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 /** What came in, by type, and what didn't and why. */
 export function ImportOutcome({ results }: { results: ImportOrderResult[] }) {
@@ -18,11 +18,11 @@ export function ImportOutcome({ results }: { results: ImportOrderResult[] }) {
     <>
       {imported.length > 0 && (
         <div className="alert alert--success">
-          <p>{countOf(imported.length, 'new order', 'new orders')}</p>
+          <p>{countOf(imported.length, 'new order')}</p>
           <p>
             {[
-              pickups > 0 && countOf(pickups, 'pickup', 'pickups'),
-              shipping > 0 && countOf(shipping, 'shipping order', 'shipping orders'),
+              pickups > 0 && countOf(pickups, fulfillmentTypeNouns.inStorePickup.one),
+              shipping > 0 && countOf(shipping, fulfillmentTypeNouns.shipping.one),
             ]
               .filter(Boolean)
               .join(', ')}
@@ -31,7 +31,7 @@ export function ImportOutcome({ results }: { results: ImportOrderResult[] }) {
       )}
       {notImported.length > 0 && (
         <div role="alert" className="alert alert--warning">
-          <p>{countOf(notImported.length, 'order', 'orders')} not imported</p>
+          <p>{countOf(notImported.length, 'order')} not imported</p>
           {notImported.map((result, index) => (
             <p key={`${result.sourceOrderIdentifier ?? 'unknown'}-${index}`}>
               {/* The server's message names the order. */}

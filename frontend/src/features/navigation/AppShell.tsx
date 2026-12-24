@@ -4,6 +4,7 @@ import type { AuthenticatedEmployee } from '../auth/authApi'
 import { getDashboard } from '../dashboard/dashboardApi'
 import { useIsPhone } from '../../components/useIsPhone'
 import { BottomNav } from './BottomNav'
+import { BottomActionSlotContext } from './bottomActionSlot'
 import { TopBar } from './TopBar'
 import { WorkCountsContext } from './workCounts'
 
@@ -12,6 +13,7 @@ export function AppShell({ employee }: { employee: AuthenticatedEmployee }) {
   const isPhone = useIsPhone()
   const { pathname } = useLocation()
   const [counts, setCounts] = useState<{ ready: number; packing: number } | null>(null)
+  const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null)
   const [refreshes, setRefreshes] = useState(0)
   const refresh = useCallback(() => setRefreshes((count) => count + 1), [])
 
@@ -19,7 +21,11 @@ export function AppShell({ employee }: { employee: AuthenticatedEmployee }) {
     let cancelled = false
     getDashboard()
       .then((data) => {
-        if (!cancelled) setCounts({ ready: data.ready.count, packing: data.picked.count })
+        if (!cancelled)
+          setCounts({
+            ready: data.readyToPick.inStorePickup.count + data.readyToPick.shipping.count,
+            packing: data.waitingToBePacked,
+          })
       })
       .catch(() => {
         // No number is better than an old one that looks current.
@@ -42,8 +48,10 @@ export function AppShell({ employee }: { employee: AuthenticatedEmployee }) {
   return (
     <WorkCountsContext value={workCounts}>
       {!isPhone && <TopBar employee={employee} />}
-      <Outlet />
-      {isPhone && <BottomNav />}
+      <BottomActionSlotContext value={actionSlot}>
+        <Outlet />
+      </BottomActionSlotContext>
+      {isPhone && <BottomNav actionSlotRef={setActionSlot} />}
     </WorkCountsContext>
   )
 }

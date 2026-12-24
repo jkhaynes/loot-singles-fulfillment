@@ -9,7 +9,7 @@ async function claimTheOrder(page: Page) {
   await page.getByLabel(/username/i).fill('e2epickerfive')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 
   await page.goto('/orders')
   await page
@@ -110,6 +110,7 @@ test('shows the whole order, to claim or to leave, until it is yours', async ({ 
   await page.getByLabel(/username/i).fill('e2emanager')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00006' }).click()
 
   // Viewing is safe: the order opens without claiming, and offers no way to record.

@@ -16,7 +16,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 }
 
 /** Claims an order, picks every card, and finishes — leaving a sleeve awaiting packing. */
@@ -48,14 +48,11 @@ test('scans a picked order at the desk, packs it, and refuses a second attempt',
   await login(page, 'e2epickerten')
   const orderId = await pickWholeOrder(page, 'E2E-ORDER-00011', 'Desk Packable')
 
-  // In the way a packer would: from the dashboard tile that counts the sleeves waiting for them
+  // In the way a packer would: from the Home row that counts the sleeves waiting for them
   // (T115). Every test here used to open /packing directly, which is how nobody noticed that
   // nothing in the application linked to it.
   await page.goto('/')
-  await page
-    .getByRole('article', { name: 'Awaiting Packing' })
-    .getByRole('link', { name: /awaiting packing/i })
-    .click()
+  await page.getByRole('link', { name: /^waiting to be packed/i }).click()
   await expect(page).toHaveURL(/\/packing$/)
   await expect(page.getByRole('heading', { name: 'Packing', exact: true })).toBeVisible()
 
@@ -167,10 +164,10 @@ test('reprints a label and shows the queue falling when an order is packed', asy
   await expect(order).toContainText(/already been packed/i)
   await expect(queue).not.toContainText(`Order ${orderId}`)
 
-  // The dashboard tile counts the same thing, so it is checked for its label rather than a
+  // The Home row counts the same thing, so it is checked for its label rather than a
   // number other workers are moving.
   await page.goto('/')
-  await expect(page.getByRole('article', { name: 'Awaiting Packing' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^waiting to be packed/i })).toBeVisible()
 })
 
 // T095/T096 / BR-005 — the happy path of US2's central action, end to end.

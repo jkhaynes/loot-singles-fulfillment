@@ -1,22 +1,21 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   getOrders,
-  claimOrder,
   deleteOrder,
   getDeletionSummary,
   deleteAllOrders,
   fulfillmentTypeNames,
+  fulfillmentTypeNouns,
   orderStatusNames,
-  OrderAlreadyClaimedError,
   OrderAlreadyDeletedError,
   OrderClaimedBeforeError,
-  EmployeeHasActiveClaimError,
 } from './ordersApi'
 import type { DeletionSummary, OrderListItem, OrderStatus } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog'
+import { ClaimProblemAlert } from './ClaimProblemAlert'
+import { useClaim } from './useClaim'
 import { OrderRow } from './OrderRow'
 import { OrderRowMenu } from './OrderRowMenu'
 import { OrderTypeTabs } from './OrderTypeTabs'
@@ -26,18 +25,15 @@ import { StatusFilterButton, StatusFilterChips } from './StatusFilter'
 import { LoadError, Loading } from '../../components/LoadState'
 import { PageHeader } from '../../components/PageHeader'
 import { useIsPhone } from '../../components/useIsPhone'
+import { countOf } from '../../components/countOf'
 import { useLoad } from '../../components/useLoad'
 import { useWorkCounts } from '../navigation/workCounts'
 import './OrdersPage.css'
 
-function countOf(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`
-}
-
 const typePlurals: Record<OrderTypeTab, string> = {
   all: 'orders',
-  inStorePickup: 'pickups',
-  shipping: 'shipping orders',
+  inStorePickup: fulfillmentTypeNouns.inStorePickup.many,
+  shipping: fulfillmentTypeNouns.shipping.many,
 }
 
 // Finishes "No pickups are …".
@@ -92,16 +88,14 @@ function deleteAllWarning(summary: DeletionSummary): string {
 }
 
 export function OrdersPage() {
-  const navigate = useNavigate()
   const { data: orders, setData: setOrders, hasError, reload } = useLoad(getOrders)
   const { refresh: refreshWorkCounts } = useWorkCounts()
-  const [claimingOrderId, setClaimingOrderId] = useState<number | null>(null)
-  const [claimError, setClaimError] = useState<ReactNode | null>(null)
+  const { claim, claimingOrderId, problem, clearProblem } = useClaim(reload)
   const { employee } = useAuth()
   const isPhone = useIsPhone()
   // A message about the list as it was says nothing about the one now chosen.
   const { tab, setTab, status, setStatus } = useListChoice(() => {
-    setClaimError(null)
+    clearProblem()
     clearDeletionMessages()
   })
   const isManagerAdmin = employee?.role === 'ManagerAdmin'
@@ -110,48 +104,6 @@ export function OrdersPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [deletionNotice, setDeletionNotice] = useState<string | null>(null)
   const [deletionError, setDeletionError] = useState<string | null>(null)
-
-  async function handleClaim({ orderId, tcgplayerOrderId }: OrderListItem) {
-    setClaimingOrderId(orderId)
-    setClaimError(null)
-    try {
-      await claimOrder(orderId)
-      navigate(`/orders/${orderId}`)
-    } catch (error) {
-      if (error instanceof OrderAlreadyClaimedError) {
-        setClaimError(
-          <>
-            <p>
-              {error.claimedByEmployeeName ?? 'Someone else'} just started {tcgplayerOrderId}.
-            </p>
-            <p>Choose another order.</p>
-          </>,
-        )
-        reload()
-      } else if (error instanceof EmployeeHasActiveClaimError) {
-        const held = orders?.find((order) => order.orderId === error.claimedOrderId)
-        setClaimError(
-          <>
-            <p>
-              You're already picking{' '}
-              {error.claimedOrderId === null ? (
-                'another order'
-              ) : (
-                <Link className="link" to={`/orders/${error.claimedOrderId}`}>
-                  {held?.tcgplayerOrderId ?? 'another order'}
-                </Link>
-              )}
-              .
-            </p>
-            <p>Finish or release it first.</p>
-          </>,
-        )
-      } else {
-        setClaimError(<p>Couldn't claim {tcgplayerOrderId}. Try again.</p>)
-      }
-      setClaimingOrderId(null)
-    }
-  }
 
   function removeOrder(orderId: number) {
     setOrders((current) => (current ?? []).filter((item) => item.orderId !== orderId))
@@ -206,7 +158,7 @@ export function OrdersPage() {
     setIsDeleting(true)
     try {
       const result = await deleteAllOrders(deletionSummary.asOf)
-      const deleted = `${countOf(result.deletedCount, 'order', 'orders')} deleted`
+      const deleted = `${countOf(result.deletedCount, 'order')} deleted`
       setDeletionNotice(result.keptCount > 0 ? `${deleted} · ${result.keptCount} kept` : deleted)
       reload()
     } catch {
@@ -222,12 +174,12 @@ export function OrdersPage() {
   const shown = ordersWithStatus(inTab, status)
   const hasOrders = !hasError && orders !== null && orders.length > 0
 
+  const heldOrder = orders?.find((order) => order.claimedByEmployeeId === employee?.employeeId)
+
   const messages = (
     <>
-      {claimError && (
-        <div role="alert" className="alert alert--warning">
-          {claimError}
-        </div>
+      {problem && (
+        <ClaimProblemAlert problem={problem} heldOrderNumber={heldOrder?.tcgplayerOrderId} />
       )}
       {deletionError && (
         <div role="alert" className="alert alert--danger">
@@ -280,7 +232,14 @@ export function OrdersPage() {
       ) : (
         <div>
           <div className="sticky stack">
-            <OrderTypeTabs orders={orders} value={tab} onChange={setTab} />
+            <OrderTypeTabs
+              counts={{
+                inStorePickup: ordersOfType(orders, 'inStorePickup').length,
+                shipping: ordersOfType(orders, 'shipping').length,
+              }}
+              value={tab}
+              onChange={setTab}
+            />
             {!isPhone && <StatusFilterChips value={status} onChange={setStatus} />}
             {messages}
           </div>
@@ -301,7 +260,7 @@ export function OrdersPage() {
                     isMine={order.claimedByEmployeeId === employee?.employeeId}
                     isClaiming={claimingOrderId === order.orderId}
                     isClaimDisabled={claimingOrderId !== null}
-                    onClaim={() => void handleClaim(order)}
+                    onClaim={() => void claim(order)}
                   >
                     {isManagerAdmin && !isPhone && (
                       <OrderRowMenu
@@ -353,7 +312,7 @@ export function OrdersPage() {
 
       {deletionSummary && (
         <ConfirmationDialog
-          title={`Delete ${countOf(deletionSummary.deletableCount, 'order', 'orders')}?`}
+          title={`Delete ${countOf(deletionSummary.deletableCount, 'order')}?`}
           keepLabel="Keep orders"
           confirmLabel="Delete orders"
           destructive

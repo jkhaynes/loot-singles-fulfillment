@@ -1,38 +1,35 @@
 import { useIsPhone } from '../../components/useIsPhone'
 import { fulfillmentTypeNames } from './ordersApi'
 import type { FulfillmentType } from './ordersApi'
+import { orderTypeTabs } from './orderFilters'
 import type { OrderTypeTab } from './orderFilters'
-import { ordersOfType } from './orderFilters'
 
-const tabs: { value: OrderTypeTab; name: string; phoneName?: string }[] = [
-  { value: 'all', name: 'All' },
-  { value: 'inStorePickup', name: fulfillmentTypeNames.inStorePickup, phoneName: 'Pickup' },
-  { value: 'shipping', name: fulfillmentTypeNames.shipping },
-]
+const names: Record<OrderTypeTab, string> = { all: 'All', ...fulfillmentTypeNames }
+const phoneNames = { ...names, inStorePickup: 'Pickup' }
 
 interface OrderTypeTabsProps {
-  /** Every order the tabs count, whichever tab is open. */
-  orders: { fulfillmentType: FulfillmentType }[]
+  /** How many orders of each type there are, whichever tab is open. */
+  counts: Record<FulfillmentType, number>
   value: OrderTypeTab
   onChange: (tab: OrderTypeTab) => void
 }
 
 /** All, In-store pickup and Shipping, each with how many orders it holds. */
-export function OrderTypeTabs({ orders, value, onChange }: OrderTypeTabsProps) {
+export function OrderTypeTabs({ counts, value, onChange }: OrderTypeTabsProps) {
   const isPhone = useIsPhone()
+  const countOfTab = { ...counts, all: counts.inStorePickup + counts.shipping }
   return (
     <div className="tabs" role="tablist" aria-label="Order type">
-      {tabs.map((tab) => (
+      {orderTypeTabs.map((tab) => (
         <button
-          key={tab.value}
+          key={tab}
           type="button"
           className="tab"
           role="tab"
-          aria-selected={tab.value === value}
-          onClick={() => onChange(tab.value)}
+          aria-selected={tab === value}
+          onClick={() => onChange(tab)}
         >
-          {(isPhone && tab.phoneName) || tab.name}{' '}
-          <span className="count">{ordersOfType(orders, tab.value).length}</span>
+          {(isPhone ? phoneNames : names)[tab]} <span className="count">{countOfTab[tab]}</span>
         </button>
       ))}
     </div>

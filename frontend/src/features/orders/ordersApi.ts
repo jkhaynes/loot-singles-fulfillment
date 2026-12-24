@@ -23,6 +23,14 @@ export interface OrderListItem {
 
 export type PickOutcome = 'picked' | 'hasIssue'
 
+export const fulfillmentTypes: FulfillmentType[] = ['inStorePickup', 'shipping']
+
+/** Each type as a noun: "1 pickup", "3 shipping orders". */
+export const fulfillmentTypeNouns: Record<FulfillmentType, { one: string; many: string }> = {
+  inStorePickup: { one: 'pickup', many: 'pickups' },
+  shipping: { one: 'shipping order', many: 'shipping orders' },
+}
+
 /** The design system's `data-type` value, which gives each type its color. */
 export const fulfillmentTypeColors: Record<FulfillmentType, string> = {
   inStorePickup: 'pickup',

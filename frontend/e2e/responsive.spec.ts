@@ -17,7 +17,7 @@ test('dashboard has no horizontal scroll on a mobile viewport', async ({ page })
   await page.getByLabel(/username/i).fill('e2emanager')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByText(/E2E-ORDER-00001/)).toBeVisible()
+  await expect(page.getByRole('link', { name: /^waiting to be packed/i })).toBeVisible()
 
   const hasHorizontalScroll = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -36,6 +36,7 @@ async function openFirstOrder(page: import('@playwright/test').Page) {
   await page.getByLabel(/username/i).fill('e2emanager')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
 }
 
@@ -72,10 +73,10 @@ for (const width of [320, 390, 1280]) {
     await page.getByLabel(/username/i).fill('e2emanager')
     await page.getByLabel(/pin/i).fill('1234')
     await page.getByRole('button', { name: /log in/i }).click()
-    await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 
     for (const [path, title] of [
-      ['/', /^home$|E2E/i],
+      ['/', /^home$|, E2E$/i],
       ['/orders', 'Orders'],
       ['/import', 'Import'],
       ['/packing', 'Packing'],
@@ -89,6 +90,7 @@ for (const width of [320, 390, 1280]) {
     }
 
     await page.goto('/')
+    await page.getByRole('link', { name: /^orders/i }).click()
     await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
     await expect(page.getByRole('article').first()).toBeVisible()
     expect(await hasHorizontalScroll(page), 'an open order').toBe(false)

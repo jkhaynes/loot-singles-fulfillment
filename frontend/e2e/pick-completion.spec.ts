@@ -16,7 +16,7 @@ async function newLoggedInPage(
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
   return page
 }
 
@@ -57,13 +57,12 @@ test('confirming every line takes an order to Picked without a separate complete
   await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
 
   await page.goto('/')
-  // 017 renamed this tile: it counts orders awaiting packing now, not orders ever picked.
-  // At least this test's own order: the tile is shared, and other workers pick and pack their
+  // At least this test's own order: the count is shared, and other workers pick and pack their
   // own orders throughout the run (the same reasoning as packing-desk.spec.ts).
-  const awaitingTile = page.getByRole('article', { name: 'Awaiting Packing' })
+  const waitingToBePacked = page.getByRole('link', { name: /^waiting to be packed/i })
   await expect
     .poll(async () => {
-      const text = await awaitingTile.innerText()
+      const text = await waitingToBePacked.innerText()
       return Number(/\d+/.exec(text)?.[0] ?? 0)
     })
     .toBeGreaterThanOrEqual(1)
@@ -96,11 +95,14 @@ test('a reported issue survives release and re-claim, then resolves to Picked', 
   await expect(page.getByText('1 of 2 lines confirmed')).toBeVisible()
   await expect(page.getByLabel(/Order status: Needs Attention/)).toBeVisible()
 
-  // The dashboard names the flagged product without anyone opening the order.
+  // Home says what is wrong with the oldest flagged order, and leads to all of them.
   await page.goto('/')
-  const needsAttentionTile = page.getByRole('article', { name: 'Needs Attention' })
-  await expect(needsAttentionTile).toContainText('E2E-ORDER-00005')
-  await expect(needsAttentionTile).toContainText('Venusaur')
+  const needsAttention = page.getByRole('link', { name: /^needs attention/i })
+  await expect(needsAttention).toContainText(/E2E-ORDER-\d+ · .+: .+/)
+  await needsAttention.click()
+  await expect(page.getByRole('article', { name: /E2E-ORDER-00005/ })).toContainText(
+    'Needs Attention',
+  )
 
   // Released, it stays Needs Attention rather than looking like fresh work.
   await page.goto(orderUrl)

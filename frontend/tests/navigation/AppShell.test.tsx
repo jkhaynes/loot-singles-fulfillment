@@ -47,13 +47,18 @@ const COMPUTER = 1280
 const PHONE = 390
 
 function counts(ready: number, waiting: number): dashboardApi.DashboardData {
-  const none = { count: 0, orders: [] }
   return {
-    ready: { count: ready, orders: [] },
-    inProgress: none,
-    needsAttention: none,
-    picked: { count: waiting, orders: [] },
+    hasOrders: true,
+    // The navigation counts both types together.
+    readyToPick: {
+      inStorePickup: { count: 1, next: null },
+      shipping: { count: ready - 1, next: null },
+    },
+    needsAttention: { count: 0, first: null },
+    beingPicked: { count: 0, first: [] },
+    waitingToBePacked: waiting,
     activeClaim: null,
+    importedTypes: ['inStorePickup', 'shipping'],
   }
 }
 

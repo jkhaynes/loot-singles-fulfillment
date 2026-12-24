@@ -14,7 +14,7 @@ async function login(page: import('@playwright/test').Page) {
   await page.getByLabel(/username/i).fill('e2emanager')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 }
 
 test('guards navigation and distinguishes deliberate cancellation from interruption', async ({
@@ -89,7 +89,7 @@ for (const viewport of [
 
     await page.getByRole('link', { name: 'Home', exact: true }).click()
     await expect(page).toHaveURL(/\/$/)
-    await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 
     await page.getByRole('link', { name: 'Import', exact: true }).click()
     await expect(page).toHaveURL(/\/import$/)

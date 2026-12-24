@@ -31,7 +31,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 }
 
 test('A manager chooses what is imported, and Get new orders brings in exactly that, once', async ({
@@ -68,14 +68,10 @@ test('A manager chooses what is imported, and Get new orders brings in exactly t
   await expect(page.getByText('No new orders.')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('10 already imported')).toBeVisible()
 
-  // The dashboard lists the new orders as ready to pick.
-  await page.getByRole('link', { name: 'Home', exact: true }).click()
-  await expect(page).toHaveURL(/\/$/)
-  const available = page.locator('section').filter({
-    has: page.getByRole('heading', { name: 'Available Orders' }),
-  })
+  // The Orders list has the new orders.
+  await page.getByRole('link', { name: /^orders/i }).click()
   for (const order of syntheticOrders) {
-    await expect(available.getByRole('link', { name: order, exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: order, exact: true })).toBeVisible()
   }
   for (const order of notOpenOrders) {
     await expect(page.getByText(order)).toHaveCount(0)
@@ -85,8 +81,8 @@ test('A manager chooses what is imported, and Get new orders brings in exactly t
   // The fixture orders: SYN-0009 is a sealed box (no collector number), SYN-0004 a Japanese line,
   // SYN-0002 has a line of two copies (the fixtures hold no line of three).
   async function openOrder(order: string) {
-    await page.goto('/')
-    await available.getByRole('link', { name: order, exact: true }).click()
+    await page.goto('/orders')
+    await page.getByRole('link', { name: order, exact: true }).click()
     await expect(page.getByRole('heading', { name: new RegExp(order) })).toBeVisible()
   }
 
@@ -176,13 +172,6 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
   await expect(page.getByText('1 new order')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('1 pickup', { exact: true })).toBeVisible()
   await expect(page.getByText("Couldn't reach TCGplayer")).toHaveCount(0)
-
-  // The uploaded order is on the dashboard, ready to pick.
-  await page.getByRole('link', { name: 'Home', exact: true }).click()
-  const available = page.locator('section').filter({
-    has: page.getByRole('heading', { name: 'Available Orders' }),
-  })
-  await expect(available.getByRole('link', { name: fallbackSlipOrder, exact: true })).toBeVisible()
 
   // It has the type chosen for the upload, in the list and while it is picked.
   await page.getByRole('link', { name: /^orders/i }).click()

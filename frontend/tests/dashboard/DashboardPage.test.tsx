@@ -1,11 +1,18 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { DashboardPage } from '../../src/features/dashboard/DashboardPage'
 import * as dashboardApi from '../../src/features/dashboard/dashboardApi'
+import type { DashboardData, NextOrder } from '../../src/features/dashboard/dashboardApi'
 import * as ordersApi from '../../src/features/orders/ordersApi'
-import { NoOrdersAvailableError } from '../../src/features/orders/ordersApi'
+import {
+  EmployeeHasActiveClaimError,
+  OrderAlreadyClaimedError,
+  OrderNotFoundError,
+} from '../../src/features/orders/ordersApi'
+import { installMatchMedia } from '../support/matchMedia'
+import type { MatchMediaController } from '../support/matchMedia'
 
 vi.mock('../../src/features/dashboard/dashboardApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/features/dashboard/dashboardApi')>()
@@ -14,367 +21,394 @@ vi.mock('../../src/features/dashboard/dashboardApi', async (importOriginal) => {
 
 vi.mock('../../src/features/orders/ordersApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/features/orders/ordersApi')>()
-  return { ...actual, pickNextOrder: vi.fn() }
+  return { ...actual, claimOrder: vi.fn() }
 })
 
-const employee = { employeeId: 1, displayName: 'Jamie', role: 'Picker' }
+const COMPUTER = 1280
+const PHONE = 390
 
-/** Fills in whichever sections a test doesn't care about (015-pick-completion). */
-function dashboardData(sections: Partial<dashboardApi.DashboardData>): dashboardApi.DashboardData {
+const nextPickup: NextOrder = {
+  orderId: 11,
+  tcgplayerOrderId: 'PICKUP-NEXT',
+  fulfillmentType: 'inStorePickup',
+  orderedAt: '2026-08-20T16:12:00Z',
+  cardCount: 4,
+  sets: ['Base Set', 'Jungle'],
+}
+const nextShipping: NextOrder = {
+  orderId: 12,
+  tcgplayerOrderId: 'SHIP-NEXT',
+  fulfillmentType: 'shipping',
+  orderedAt: null,
+  cardCount: 1,
+  sets: ['Alpha'],
+}
+
+function dashboard(overrides: Partial<DashboardData> = {}): DashboardData {
   return {
-    ready: { count: 0, orders: [] },
-    inProgress: { count: 0, orders: [] },
-    needsAttention: { count: 0, orders: [] },
-    picked: { count: 0, orders: [] },
-    ...sections,
+    hasOrders: true,
+    readyToPick: {
+      inStorePickup: { count: 4, next: nextPickup },
+      shipping: { count: 1, next: nextShipping },
+    },
+    needsAttention: { count: 0, first: null },
+    beingPicked: { count: 0, first: [] },
+    waitingToBePacked: 0,
+    activeClaim: null,
+    importedTypes: ['inStorePickup', 'shipping'],
+    ...overrides,
   }
 }
 
-function renderDashboard() {
-  return render(
+const nothing = { count: 0, next: null }
+const noPickups = {
+  readyToPick: { inStorePickup: nothing, shipping: { count: 1, next: nextShipping } },
+}
+
+let screenSize: MatchMediaController | undefined
+
+async function renderHome(data: DashboardData, width = COMPUTER, role = 'Picker') {
+  screenSize?.restore()
+  screenSize = installMatchMedia(width)
+  vi.mocked(dashboardApi.getDashboard).mockResolvedValue(data)
+  const view = render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
-        <Route path="/" element={<DashboardPage employee={employee} />} />
+        <Route
+          path="/"
+          element={<DashboardPage employee={{ employeeId: 1, displayName: 'Jamie Lee', role }} />}
+        />
         <Route path="/orders/:orderId" element={<p>Order detail page</p>} />
-        <Route path="/packing" element={<p>Packing desk page</p>} />
       </Routes>
     </MemoryRouter>,
   )
+  await waitFor(() => expect(screen.queryByText(/loading/i)).not.toBeInTheDocument())
+  return view
 }
 
-describe('DashboardPage', () => {
-  beforeEach(() => {
-    vi.resetAllMocks()
+const lane = (name: string) => screen.getByRole('region', { name })
+const tab = (name: RegExp) => screen.getByRole('tab', { name })
+const startButtons = () => screen.queryAllByRole('button', { name: /^Start picking/ })
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  sessionStorage.clear()
+})
+afterEach(() => screenSize?.restore())
+
+describe('Home on a computer', () => {
+  it('shows the next order of each type side by side, each ready to start', async () => {
+    await renderHome(dashboard())
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Good .+, Jamie$/)
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+
+    const pickup = lane('In-store pickup')
+    expect(pickup).toHaveTextContent('4 ready to pick')
+    expect(within(pickup).getByRole('heading', { name: 'PICKUP-NEXT' })).toBeInTheDocument()
+    expect(pickup).toHaveTextContent(/Ordered Aug 20/)
+    expect(pickup).toHaveTextContent('4 cards')
+
+    const shipping = lane('Shipping')
+    expect(shipping).toHaveTextContent('1 ready to pick')
+    expect(shipping).toHaveTextContent('1 card')
+    // A time always means when the customer ordered. No time known, none shown.
+    expect(shipping).not.toHaveTextContent('Ordered')
+    expect(startButtons()).toHaveLength(2)
   })
 
-  it('renders Ready orders from live data', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({
-        ready: {
-          count: 1,
-          orders: [
-            {
-              orderId: 42,
-              tcgplayerOrderId: 'F0000001-ABC001-00001',
-              productCount: 2,
-              totalQuantity: 5,
-            },
-          ],
-        },
-      }),
-    )
+  it('says when a type has nothing ready and still shows the other', async () => {
+    await renderHome(dashboard(noPickups))
 
-    renderDashboard()
-
-    const row = await screen.findByRole('row', { name: /F0000001-ABC001-00001/ })
-    expect(within(row).getByText('2')).toBeInTheDocument()
-    expect(within(row).getByText('5')).toBeInTheDocument()
-    expect(screen.getByText('1')).toBeInTheDocument() // Ready stat tile count
-  })
-
-  // 015-pick-completion T039: the three placeholder tiles now show live counts (US3 AC1, AC2).
-  // 017: the last tile counts orders awaiting packing rather than orders ever picked. The
-  // old number only grew; this one falls when a sleeve is posted, which is the question anyone
-  // actually has (FR-036).
-  it('shows live counts for In Progress, Needs Attention and Awaiting Packing', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({
-        ready: { count: 1, orders: [] },
-        inProgress: { count: 2, orders: [] },
-        needsAttention: {
-          count: 1,
-          orders: [
-            {
-              orderId: 77,
-              tcgplayerOrderId: 'FLAGGED-ORDER',
-              productCount: 3,
-              totalQuantity: 4,
-              flaggedProductNames: ['Lightning Bolt (Foil)'],
-            },
-          ],
-        },
-        picked: { count: 5, orders: [] },
-      }),
-    )
-
-    renderDashboard()
-
-    const inProgressTile = await screen.findByRole('article', { name: 'In Progress' })
-    expect(within(inProgressTile).getByText('2')).toBeInTheDocument()
-    const needsAttentionTile = screen.getByRole('article', { name: 'Needs Attention' })
-    expect(within(needsAttentionTile).getByText('1')).toBeInTheDocument()
-    const pickedTile = screen.getByRole('article', { name: 'Awaiting Packing' })
-    expect(within(pickedTile).getByText('5')).toBeInTheDocument()
-    expect(screen.queryByText('Not yet available')).not.toBeInTheDocument()
-  })
-
-  // 017 T113 (Product Owner decision, 2026-09-21): nothing linked to the packing desk, so a packer
-  // had no way in short of scanning a label or knowing the address. The tile that counts the
-  // sleeves waiting for them is where they look.
-  it('opens the packing desk from the Awaiting Packing tile', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ ready: { count: 0, orders: [] }, picked: { count: 3, orders: [] } }),
-    )
-    const user = userEvent.setup()
-
-    renderDashboard()
-    const tile = await screen.findByRole('article', { name: 'Awaiting Packing' })
-    expect(within(tile).getByText('3')).toBeInTheDocument()
-
-    await user.click(within(tile).getByRole('link', { name: /awaiting packing/i }))
-
-    expect(await screen.findByText('Packing desk page')).toBeInTheDocument()
-  })
-
-  it('names the flagged product on a needs-attention order', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({
-        needsAttention: {
-          count: 1,
-          orders: [
-            {
-              orderId: 77,
-              tcgplayerOrderId: 'FLAGGED-ORDER',
-              productCount: 3,
-              totalQuantity: 4,
-              flaggedProductNames: ['Lightning Bolt (Foil)', 'Black Lotus'],
-            },
-          ],
-        },
-      }),
-    )
-
-    renderDashboard()
-
-    const tile = await screen.findByRole('article', { name: 'Needs Attention' })
-    expect(within(tile).getByText(/FLAGGED-ORDER/)).toBeInTheDocument()
-    expect(within(tile).getByText(/Lightning Bolt \(Foil\)/)).toBeInTheDocument()
-    expect(within(tile).getByText(/Black Lotus/)).toBeInTheDocument()
-  })
-
-  it('links each available order to its detail route', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({
-        ready: {
-          count: 2,
-          orders: [
-            {
-              orderId: 42,
-              tcgplayerOrderId: 'F0000001-ABC001-00001',
-              productCount: 2,
-              totalQuantity: 5,
-            },
-            {
-              orderId: 77,
-              tcgplayerOrderId: 'F0000002-ABC002-00002',
-              productCount: 1,
-              totalQuantity: 1,
-            },
-          ],
-        },
-      }),
-    )
-
-    renderDashboard()
-
-    expect(await screen.findByRole('link', { name: 'F0000001-ABC001-00001' })).toHaveAttribute(
+    const pickup = lane('In-store pickup')
+    expect(pickup).toHaveTextContent('0 ready to pick')
+    expect(pickup).toHaveTextContent('No pickups ready to pick')
+    expect(within(pickup).getByRole('link', { name: 'Update orders' })).toHaveAttribute(
       'href',
-      '/orders/42',
+      '/import',
     )
-    expect(screen.getByRole('link', { name: 'F0000002-ABC002-00002' })).toHaveAttribute(
-      'href',
-      '/orders/77',
-    )
+    expect(within(lane('Shipping')).getByRole('button')).toHaveTextContent('Start picking')
   })
 
-  it('visually emphasizes an order row whose total quantity is greater than one', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({
-        ready: {
-          count: 1,
-          orders: [
-            {
-              orderId: 42,
-              tcgplayerOrderId: 'F0000001-ABC001-00001',
-              productCount: 2,
-              totalQuantity: 5,
-            },
-          ],
-        },
-      }),
+  it("says when pickups aren't being imported, and who can change that", async () => {
+    const off = dashboard({ ...noPickups, importedTypes: ['shipping'] })
+    const { unmount } = await renderHome(off)
+    expect(lane('In-store pickup')).toHaveTextContent(
+      "In-store pickup orders aren't being imported right now. A manager can turn them on.",
     )
+    expect(within(lane('In-store pickup')).queryByRole('link')).not.toBeInTheDocument()
+    unmount()
 
-    renderDashboard()
-
-    const row = await screen.findByRole('row', { name: /F0000001-ABC001-00001/ })
-    const [, , quantityCell] = within(row).getAllByRole('cell')
-    expect(quantityCell).toHaveAttribute('data-emphasis', 'high')
-  })
-
-  it('does not emphasize an order row whose total quantity is exactly one', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({
-        ready: {
-          count: 1,
-          orders: [
-            {
-              orderId: 43,
-              tcgplayerOrderId: 'F0000002-ABC002-00002',
-              productCount: 1,
-              totalQuantity: 1,
-            },
-          ],
-        },
-      }),
-    )
-
-    renderDashboard()
-
-    const row = await screen.findByRole('row', { name: /F0000002-ABC002-00002/ })
-    const [, , quantityCell] = within(row).getAllByRole('cell')
-    expect(quantityCell).not.toHaveAttribute('data-emphasis', 'high')
-  })
-
-  it('shows a distinct error message, not the empty-state message, when the dashboard fails to load', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockRejectedValue(
-      new Error('Failed to load dashboard (status 500)'),
-    )
-
-    renderDashboard()
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.?t load/i)
-    expect(screen.queryByText(/no orders ready to pick/i)).not.toBeInTheDocument()
-    expect(screen.queryByText('Ready to Pick')).not.toBeInTheDocument()
-  })
-
-  it('loads Home when tried again after a failure', async () => {
-    vi.mocked(dashboardApi.getDashboard)
-      .mockRejectedValueOnce(new Error('server unavailable'))
-      .mockResolvedValue(dashboardData({}))
-    renderDashboard()
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
-
-    expect(await screen.findByText(/no orders ready to pick/i)).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
-
-  it('shows an empty-state message when there are no Ready orders', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ ready: { count: 0, orders: [] } }),
-    )
-
-    renderDashboard()
-
-    expect(await screen.findByText(/no orders ready to pick/i)).toBeInTheDocument()
-  })
-
-  // 015-pick-completion: the three sections carry live data now; their placeholder assertion was
-  // replaced by the live-count tests above.
-  it('renders all four sections with zero counts when nothing is in flight', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ ready: { count: 0, orders: [] } }),
-    )
-
-    renderDashboard()
-    await screen.findByText(/no orders ready to pick/i)
-
-    for (const label of ['Ready to Pick', 'In Progress', 'Needs Attention', 'Awaiting Packing']) {
-      const tile = screen.getByRole('article', { name: label })
-      expect(within(tile).getByText('0')).toBeInTheDocument()
-    }
-    expect(screen.queryByText(/not yet available/i)).not.toBeInTheDocument()
-  })
-
-  it('claims and navigates to the assigned order when Pick Next Order succeeds', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ ready: { count: 1, orders: [] } }),
-    )
-    vi.mocked(ordersApi.pickNextOrder).mockResolvedValue({
-      orderId: 42,
-      tcgplayerOrderId: 'PICKED-ORDER',
-      status: 'inProgress',
-      claimedByEmployeeId: 1,
-      claimedByEmployeeName: 'Jamie',
-    })
-    const user = userEvent.setup()
-
-    renderDashboard()
-    await user.click(await screen.findByRole('button', { name: /pick next order/i }))
-
-    expect(await screen.findByText('Order detail page')).toBeInTheDocument()
-  })
-
-  it('shows a clear message when no orders are available to pick', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ ready: { count: 0, orders: [] } }),
-    )
-    vi.mocked(ordersApi.pickNextOrder).mockRejectedValue(new NoOrdersAvailableError())
-    const user = userEvent.setup()
-
-    renderDashboard()
-    await user.click(await screen.findByRole('button', { name: /pick next order/i }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/no orders are currently available/i)
+    await renderHome(off, COMPUTER, 'ManagerAdmin')
+    expect(lane('In-store pickup')).not.toHaveTextContent('A manager can turn them on')
+    expect(
+      within(lane('In-store pickup')).getByRole('link', { name: 'Go to Import' }),
+    ).toHaveAttribute('href', '/import')
   })
 })
 
-// 016-mobile-picking T039 (FR-026): an employee who already holds an order is offered it back,
-// rather than offered a fresh one and then told they cannot have it.
-describe('DashboardPage — resuming a held order', () => {
-  beforeEach(() => {
-    vi.resetAllMocks()
+describe('Home on a phone', () => {
+  it('opens on pickups and shows the one next order with its sets', async () => {
+    await renderHome(dashboard(), PHONE)
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Home')
+    expect(tab(/^All/)).toHaveTextContent('5')
+    expect(tab(/^Pickup/)).toHaveTextContent('4')
+    expect(tab(/^Shipping/)).toHaveTextContent('1')
+    expect(tab(/^Pickup/)).toHaveAttribute('aria-selected', 'true')
+
+    expect(screen.getByText('Next up')).toBeInTheDocument()
+    expect(screen.getByText('PICKUP-NEXT')).toBeInTheDocument()
+    expect(screen.getByText('From 2 sets: Base Set, Jungle')).toBeInTheDocument()
+    expect(screen.getByText('3 more pickups after this one')).toBeInTheDocument()
+    expect(screen.queryByText('SHIP-NEXT')).not.toBeInTheDocument()
+    expect(startButtons()).toHaveLength(1)
   })
 
-  const heldOrder = {
-    orderId: 42,
-    tcgplayerOrderId: 'F8433182-HELD-00042',
-    productCount: 5,
-    totalQuantity: 8,
-  }
+  it('says when the next order is the last of its type', async () => {
+    await renderHome(dashboard(), PHONE)
+    await userEvent.click(tab(/^Shipping/))
+    expect(screen.getByText('SHIP-NEXT')).toBeInTheDocument()
+    expect(screen.getByText('This is the last shipping order')).toBeInTheDocument()
+  })
 
-  it('offers to resume the held order', async () => {
+  it('shows both next orders under All, each with its own button', async () => {
+    await renderHome(dashboard(), PHONE)
+    await userEvent.click(tab(/^All/))
+    expect(within(lane('In-store pickup')).getByRole('button')).toHaveTextContent('Start picking')
+    expect(within(lane('Shipping')).getByRole('button')).toHaveTextContent('Start picking')
+  })
+
+  it('stays on the chosen tab when Home is opened again', async () => {
+    const { unmount } = await renderHome(dashboard(), PHONE)
+    await userEvent.click(tab(/^Shipping/))
+    unmount()
+
+    await renderHome(dashboard(), PHONE)
+    expect(tab(/^Shipping/)).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('offers the other type when this one has nothing ready', async () => {
+    await renderHome(dashboard(noPickups), PHONE)
+    expect(screen.getByText('No pickups ready to pick')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'See 1 shipping order' }))
+    expect(screen.getByText('SHIP-NEXT')).toBeInTheDocument()
+
+    await userEvent.click(tab(/^All/))
+    expect(screen.getByText('No pickups ready to pick')).toBeInTheDocument()
+    expect(startButtons()).toHaveLength(1)
+  })
+
+  it('says when nothing of either type is ready', async () => {
+    await renderHome(
+      dashboard({ readyToPick: { inStorePickup: nothing, shipping: nothing } }),
+      PHONE,
+    )
+    expect(screen.getByRole('link', { name: 'Update orders' })).toBeInTheDocument()
+
+    await userEvent.click(tab(/^All/))
+    expect(screen.getByText('Nothing ready to pick')).toBeInTheDocument()
+    expect(startButtons()).toHaveLength(0)
+  })
+})
+
+describe('Home: starting an order', () => {
+  it('claims the order on the card and opens it', async () => {
+    vi.mocked(ordersApi.claimOrder).mockResolvedValue({
+      orderId: 12,
+      tcgplayerOrderId: 'SHIP-NEXT',
+      status: 'inProgress',
+      claimedByEmployeeId: 1,
+      claimedByEmployeeName: 'Jamie Lee',
+    })
+    await renderHome(dashboard())
+    await userEvent.click(within(lane('Shipping')).getByRole('button'))
+
+    expect(ordersApi.claimOrder).toHaveBeenCalledWith(12)
+    expect(await screen.findByText('Order detail page')).toBeInTheDocument()
+  })
+
+  it('says who got it first and shows the next one', async () => {
+    await renderHome(dashboard())
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(new OrderAlreadyClaimedError('Sam'))
     vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ activeClaim: heldOrder }),
+      dashboard({
+        readyToPick: {
+          inStorePickup: {
+            count: 3,
+            next: { ...nextPickup, orderId: 21, tcgplayerOrderId: 'PICKUP-AFTER' },
+          },
+          shipping: nothing,
+        },
+      }),
+    )
+    await userEvent.click(within(lane('In-store pickup')).getByRole('button'))
+
+    expect(await screen.findByRole('heading', { name: 'PICKUP-AFTER' })).toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Sam just started PICKUP-NEXT.')
+    expect(alert).toHaveTextContent('The next one is ready below.')
+  })
+
+  it('keeps the taken order from being pressed again until the next one is here', async () => {
+    await renderHome(dashboard())
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(new OrderAlreadyClaimedError('Sam'))
+    let finishLoading: (data: DashboardData) => void = () => {}
+    vi.mocked(dashboardApi.getDashboard).mockReturnValue(
+      new Promise((resolve) => (finishLoading = resolve)),
+    )
+    await userEvent.click(within(lane('Shipping')).getByRole('button'))
+    await waitFor(() => expect(dashboardApi.getDashboard).toHaveBeenCalledTimes(2))
+
+    // The card still shows the order Sam has, so nothing may call it the next one.
+    startButtons().forEach((button) => expect(button).toBeDisabled())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    finishLoading(dashboard(noPickups))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sam just started SHIP-NEXT.')
+    startButtons().forEach((button) => expect(button).toBeEnabled())
+  })
+
+  it('does not promise a next one when that was the last', async () => {
+    await renderHome(dashboard())
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(new OrderAlreadyClaimedError('Sam'))
+    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
+      dashboard({
+        readyToPick: {
+          inStorePickup: { count: 4, next: nextPickup },
+          shipping: nothing,
+        },
+      }),
+    )
+    await userEvent.click(within(lane('Shipping')).getByRole('button'))
+
+    expect(await screen.findByText('No shipping orders ready to pick')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose another order.')
+  })
+
+  it('shows the next one when the order is gone', async () => {
+    await renderHome(dashboard())
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(new OrderNotFoundError())
+    await userEvent.click(within(lane('Shipping')).getByRole('button'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('SHIP-NEXT can no longer be picked.')
+    expect(dashboardApi.getDashboard).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers to resume when an order turns out to be held already', async () => {
+    await renderHome(dashboard())
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(new EmployeeHasActiveClaimError(42))
+    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(dashboard({ activeClaim: held }))
+    await userEvent.click(within(lane('Shipping')).getByRole('button'))
+
+    expect(await screen.findByRole('link', { name: 'Resume picking' })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent("You're already picking HELD.")
+  })
+
+  it('says so when starting fails', async () => {
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(new Error('down'))
+    await renderHome(dashboard())
+    await userEvent.click(within(lane('Shipping')).getByRole('button'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't claim SHIP-NEXT. Try again.",
+    )
+  })
+})
+
+const held = {
+  orderId: 42,
+  tcgplayerOrderId: 'HELD',
+  fulfillmentType: 'shipping' as const,
+  cardCount: 8,
+  pulledCount: 3,
+}
+
+// 016-mobile-picking FR-026: a person holding an order is offered it back, not a fresh one.
+describe.each([
+  ['computer', COMPUTER],
+  ['phone', PHONE],
+])('Home while holding an order, on a %s', (_, width) => {
+  it('offers only to resume it', async () => {
+    await renderHome(dashboard({ activeClaim: held }), width)
+
+    expect(screen.getByText("You're picking this order")).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'HELD' })).toBeInTheDocument()
+    expect(screen.getByText('3 of 8 cards pulled')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Resume picking' })).toHaveAttribute(
+      'href',
+      '/orders/42',
+    )
+    expect(startButtons()).toHaveLength(0)
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+  })
+})
+
+describe('Home: what else is going on', () => {
+  it('links to what needs attention, is being picked and waits to be packed', async () => {
+    await renderHome(
+      dashboard({
+        needsAttention: {
+          count: 2,
+          first: {
+            tcgplayerOrderId: 'FLAGGED',
+            productName: 'Lightning Bolt (Foil)',
+            issueType: 'cardNotFound',
+          },
+        },
+        beingPicked: {
+          count: 3,
+          first: [
+            { employeeName: 'Sam', tcgplayerOrderId: 'SAMS' },
+            { employeeName: 'Alex', tcgplayerOrderId: 'ALEXS' },
+          ],
+        },
+        waitingToBePacked: 6,
+      }),
     )
 
-    renderDashboard()
+    const attention = screen.getByRole('link', { name: /^Needs attention/ })
+    expect(attention).toHaveAttribute('href', '/orders?status=needsAttention')
+    expect(attention).toHaveTextContent('FLAGGED · Lightning Bolt (Foil): Card Not Found')
+    expect(attention).toHaveTextContent(/2$/)
 
-    const resume = await screen.findByRole('link', { name: /resume/i })
-    expect(resume).toHaveAttribute('href', '/orders/42')
-    expect(resume).toHaveTextContent(/F8433182-HELD-00042/)
+    const picking = screen.getByRole('link', { name: /^Being picked/ })
+    expect(picking).toHaveAttribute('href', '/orders?status=inProgress')
+    expect(picking).toHaveTextContent('Sam · SAMS, Alex · ALEXS')
+    expect(picking).toHaveTextContent(/3$/)
+
+    const packing = screen.getByRole('link', { name: /^Waiting to be packed/ })
+    expect(packing).toHaveAttribute('href', '/packing')
+    expect(packing).toHaveTextContent(/6$/)
   })
 
-  it('does not offer to start another order while one is held', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ activeClaim: heldOrder }),
+  it('points to Import when the store has no orders', async () => {
+    await renderHome(
+      dashboard({
+        hasOrders: false,
+        readyToPick: { inStorePickup: nothing, shipping: nothing },
+      }),
     )
-
-    renderDashboard()
-
-    await screen.findByRole('link', { name: /resume/i })
-    // Offering Pick Next here produces a request that is known to fail (FR-027).
-    expect(screen.queryByRole('button', { name: /pick next order/i })).not.toBeInTheDocument()
+    expect(screen.getByText('No orders yet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Import' })).toHaveAttribute('href', '/import')
+    expect(screen.queryByText('Waiting to be packed')).not.toBeInTheDocument()
   })
 
-  it('offers Pick Next when no order is held', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(dashboardData({ activeClaim: null }))
-
-    renderDashboard()
-
-    expect(await screen.findByRole('button', { name: /pick next order/i })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /resume/i })).not.toBeInTheDocument()
-  })
-
-  it('says what the held order contains, so resuming is an informed choice', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ activeClaim: heldOrder }),
+  it('says when loading fails, and loads Home when tried again', async () => {
+    screenSize = installMatchMedia(COMPUTER)
+    vi.mocked(dashboardApi.getDashboard)
+      .mockRejectedValueOnce(new Error('server unavailable'))
+      .mockResolvedValue(dashboard())
+    render(
+      <MemoryRouter>
+        <DashboardPage employee={{ employeeId: 1, displayName: 'Jamie', role: 'Picker' }} />
+      </MemoryRouter>,
     )
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load orders.")
+    expect(screen.queryByText('No orders yet')).not.toBeInTheDocument()
 
-    renderDashboard()
-
-    const resume = await screen.findByRole('link', { name: /resume/i })
-    expect(resume).toHaveTextContent(/5 products/i)
-    expect(resume).toHaveTextContent(/8 cards/i)
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('PICKUP-NEXT')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

@@ -1,6 +1,8 @@
+import { fulfillmentTypes } from './ordersApi'
 import type { FulfillmentType, OrderStatus } from './ordersApi'
 
 export type OrderTypeTab = 'all' | FulfillmentType
+export const orderTypeTabs: OrderTypeTab[] = ['all', ...fulfillmentTypes]
 export type StatusChoice = 'any' | OrderStatus
 
 export function ordersOfType<T extends { fulfillmentType: FulfillmentType }>(

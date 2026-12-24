@@ -1,3 +1,5 @@
+using LootSingles.Domain.Orders;
+
 namespace LootSingles.Application.Import;
 
 /// <summary>
@@ -21,4 +23,13 @@ public sealed class ImportSettings
     public required bool Received { get; init; }
 
     public bool HasAnyChosen => ReadyToShip || Processing || Received;
+
+    /// <summary>The types that come in under these choices.</summary>
+    public IReadOnlyList<FulfillmentType> ImportedTypes =>
+        [
+            .. Received ? [FulfillmentType.InStorePickup] : Array.Empty<FulfillmentType>(),
+            .. ReadyToShip || Processing
+                ? [FulfillmentType.Shipping]
+                : Array.Empty<FulfillmentType>(),
+        ];
 }
