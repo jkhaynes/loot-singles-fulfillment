@@ -405,6 +405,30 @@ public sealed partial class UpdateOrdersTests
         Assert.Empty(await store.OrdersAsync());
     }
 
+    // A slip holds a customer's address, and a closed order is never packed.
+    [Fact]
+    public async Task Closing_an_order_deletes_its_packing_slip_even_while_someone_holds_it()
+    {
+        await using var store = await Store.OpenAsync();
+        await store.SeedAsync(
+            [1, 2, 3, 4],
+            source: OrderImportSource.PackingSlipPdf,
+            withSlip: true
+        );
+        store.SetStatus(1, Shipped);
+        store.SetStatus(2, Cancelled);
+        store.SetStatus(3, Shipped);
+        var heldId = (await store.RowAsync(3)).Id;
+        Assert.Equal(HttpStatusCode.OK, await store.PostAsync($"/api/orders/{heldId}/claim"));
+
+        await store.UpdateAsync();
+
+        Assert.Null((await store.RowAsync(1)).PackingSlip);
+        Assert.Null((await store.RowAsync(2)).PackingSlip);
+        Assert.Null((await store.RowAsync(3)).PackingSlip);
+        Assert.NotNull((await store.RowAsync(4)).PackingSlip);
+    }
+
     [Fact]
     public async Task The_update_sets_the_type_and_order_time_of_orders_already_here()
     {

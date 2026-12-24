@@ -147,8 +147,9 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
                 cancellationToken
             );
 
-        // A slip exists only for packing, which a pickup never enters, and it holds an address.
-        if (type == FulfillmentType.InStorePickup)
+        // A slip exists only for packing, which a pickup or a closed order never enters, and it holds
+        // a customer's address.
+        if (type == FulfillmentType.InStorePickup || closeReason is not null)
         {
             await context
                 .OrderPackingSlips.Where(slip => slip.OrderId == orderId)

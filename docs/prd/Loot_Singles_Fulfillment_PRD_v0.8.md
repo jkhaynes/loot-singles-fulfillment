@@ -15,7 +15,8 @@ imported (§25). "Next" means the oldest customer order of one type
 (§10). An order's status is managed in TCGplayer: updating brings in new
 orders and takes off the ones finished or cancelled there (§20.3, §25).
 Finished pickups go to the pickup bin and never enter packing (§22,
-§22.1), and no packing slip is stored for them (§27). Home shows the
+§22.1), and no packing slip is stored for them (§27). A stored slip is deleted
+when its order is finished or cancelled on TCGplayer (§27). Home shows the
 next order of each type (§21). Managers may delete any order (§9.4).
 
 **Changes in 0.7:** amendment A18, recorded 2026-10-10, arising from
@@ -1351,10 +1352,10 @@ with all four:
     workflow (§22.1).
 -   **Access is recorded.** Every retrieval of a slip is logged with the
     employee and the time.
--   **Retention is deferred, not absent.** V1 keeps slips indefinitely,
-    so that a mistimed action cannot destroy a slip a packer still
-    needs. A retention and deletion rule is owed and is recorded as an
-    open question (§41).
+-   **A slip goes when its order leaves.** It is deleted when TCGplayer
+    says the order is finished or cancelled, and when a manager deletes
+    the order. Marking an order `Packed` keeps it, so that a mistimed
+    action cannot destroy a slip a packer still needs.
 
 No slip is stored for an order uploaded as an in-store pickup, because
 pickups are never packed.
@@ -2066,13 +2067,11 @@ explicitly confirmed with the Product Owner.
 
 ## Customer Data Retention
 
-59. **How long is a stored packing slip kept?** V1 stores one packing
-    slip per order (§27) and deletes none. Deleting a slip when its
-    order is marked `Packed` was considered and deliberately deferred,
-    because it makes a mistimed action unrecoverable and the reprint
-    window matters more today than the retention does. The store
-    therefore grows without bound and accumulates customer shipping
-    data. A retention and deletion rule is owed.
+59. **How long is a stored packing slip kept?** Answered 2026-12-23
+    (feature 023): until its order is finished or cancelled on
+    TCGplayer, or deleted by a manager (§27). Marking an order `Packed`
+    still keeps it, because that would make a mistimed action
+    unrecoverable.
 
 ------------------------------------------------------------------------
 
