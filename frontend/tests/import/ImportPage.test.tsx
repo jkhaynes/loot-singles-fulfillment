@@ -311,6 +311,7 @@ describe('ImportPage', () => {
       reason: 'finished',
       fulfillmentType: 'shipping',
       wasPicked: false,
+      hasIssue: false,
       claimedByEmployeeId: null,
       claimedByEmployeeName: null,
       ...order,
@@ -740,16 +741,17 @@ describe('ImportPage', () => {
           closed: [
             closed('F-1'),
             closed('F-2', { wasPicked: true }),
+            closed('F-3', { hasIssue: true }),
             closed('C-1', { reason: 'cancelled' }),
           ],
         })
         expect(screen.getByText('No new orders.')).toBeInTheDocument()
         expect(screen.queryByText('Nothing has changed.')).not.toBeInTheDocument()
-        expect(screen.getByText('2 orders finished on TCGplayer')).toBeInTheDocument()
+        expect(screen.getByText('3 orders finished on TCGplayer')).toBeInTheDocument()
         expect(screen.getByText('1 order cancelled on TCGplayer')).toBeInTheDocument()
         expect(screen.getAllByText('Taken off the list.')).toHaveLength(2)
         // Only a cancelled one leaves cards to put away.
-        expect(screen.queryByText(/already picked/)).not.toBeInTheDocument()
+        expect(screen.queryByText(/already picked|Review area/)).not.toBeInTheDocument()
       })
 
       it('says where the cards of a cancelled order that was already picked are', async () => {
@@ -769,6 +771,13 @@ describe('ImportPage', () => {
         )
         expect(alert).toHaveTextContent(
           'S-1 was already picked. Take it out of the back and put the cards away.',
+        )
+      })
+
+      it('says a cancelled order that had an issue is in the Review area', async () => {
+        await updateWith({ closed: [closed('R-1', { reason: 'cancelled', hasIssue: true })] })
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'R-1 is in the Review area. Take it out and put the cards away.',
         )
       })
 

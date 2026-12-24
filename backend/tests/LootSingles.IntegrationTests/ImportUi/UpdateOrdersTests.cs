@@ -486,6 +486,33 @@ public sealed partial class UpdateOrdersTests
     }
 
     [Fact]
+    public async Task A_closed_order_that_had_an_issue_is_reported_as_having_one()
+    {
+        await using var store = await Store.OpenAsync();
+        await store.SeedAsync([1], status: OrderStatus.NeedsAttention);
+        await store.SeedAsync([2]);
+        store.SetStatus(1, Cancelled);
+        store.SetStatus(2, Cancelled);
+
+        var result = await store.UpdateAsync();
+
+        Assert.Equal(
+            [(Number(1), true, false), (Number(2), false, false)],
+            result
+                .GetProperty("closed")
+                .EnumerateArray()
+                .Select(order =>
+                    (
+                        order.GetProperty("tcgplayerOrderId").GetString()!,
+                        order.GetProperty("hasIssue").GetBoolean(),
+                        order.GetProperty("wasPicked").GetBoolean()
+                    )
+                )
+                .Order()
+        );
+    }
+
+    [Fact]
     public async Task An_order_closed_while_someone_holds_it_stays_listed_and_is_reported_with_who()
     {
         await using var store = await Store.OpenAsync();

@@ -57,7 +57,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 17. As an employee, I want shipped and delivered orders to leave the list, so that it shows only work that's left.
 18. As an employee, I want pickups marked Ready for Pickup or Picked Up to leave the list, so that collected orders don't pile up.
 19. As an employee, I want cancelled orders to leave the list and be reported, so that nobody picks them.
-20. As an employee, I want to be told which cancelled orders were already picked and where they are, so that the cards go back on the shelf.
+20. As an employee, I want to be told which cancelled orders were already picked, or are in the Review area, and where they are, so that the cards go back on the shelf.
 21. As a picker, I want an order I'm picking to stay until I release it, so that it doesn't vanish from my hands.
 22. As a picker, I want to be told that the order I'm picking was cancelled or finished on TCGplayer, so that I stop.
 23. As an employee, I want nothing removed when TCGplayer is down or can't find an order, so that a fault never hides real work.
@@ -161,7 +161,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 - **Same moment:** closing and claiming the same order can't both take effect unseen. Either the claim is refused, or the order counts as being picked.
 - **Open again:** if TCGplayer later shows a closed order in a status that is currently imported, the next update puts it back with its progress.
 - The update also sets the type and customer order time on orders already here, from the same details.
-- The result reports new orders by type, how many finished, how many were cancelled, each cancelled order that was already picked and where it is, and each closed order that is still being picked. It is logged as counts, with no customer data.
+- The result reports new orders by type, how many finished, how many were cancelled, each cancelled order that was already picked and where it is, each cancelled order that is in the Review area (it has an issue and nobody holds it: "{order} is in the Review area. Take it out and put the cards away.", owner, 2026-12-24), and each closed order that is still being picked. It is logged as counts, with no customer data.
 - The app only reads from TCGplayer. Picking or packing here never changes an order there.
 - Marking an order packed stays available but is no longer needed: a shipping order leaves Waiting to be packed when it is marked packed here or shipped on TCGplayer.
 

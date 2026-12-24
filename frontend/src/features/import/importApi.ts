@@ -32,6 +32,8 @@ export interface ClosedOrder {
   /** The type it had here, so where its cards were put. */
   fulfillmentType: FulfillmentType
   wasPicked: boolean
+  /** It needed attention, so its sleeve went to the review area. */
+  hasIssue: boolean
   /** Who is still picking it. It stays listed until they release it. */
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null
