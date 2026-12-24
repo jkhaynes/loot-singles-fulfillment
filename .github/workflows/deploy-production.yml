@@ -8,6 +8,12 @@ on:
   push:
     branches:
       - main
+    # A merge that touches only documentation changes nothing in the image, so it starts no run. One
+    # other file in the merge is enough to deploy. Keep this to files the image never contains.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "specs/**"
   # Deploys the tip of main again. The guard on the first job refuses any other branch.
   workflow_dispatch:
 
