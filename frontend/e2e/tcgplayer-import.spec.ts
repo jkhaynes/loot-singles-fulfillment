@@ -154,7 +154,7 @@ test('A manager chooses what is imported, and Update orders brings in exactly th
   const boxCard = deskPage.getByRole('article', { name: /Synthetic Booster Box/ })
   await expect(boxCard).toBeVisible()
   await boxCard.getByRole('button', { name: 'Picked' }).click()
-  await expect(deskPage.getByLabel(/Order status: Picked/)).toBeVisible()
+  await expect(deskPage.getByText(/1 of 1 card pulled/)).toBeVisible()
 
   await deskPage.goto('/packing')
   const scanBox = deskPage.getByLabel(/scan a label/i)

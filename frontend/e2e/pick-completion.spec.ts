@@ -50,11 +50,13 @@ test('confirming every line takes an order to Picked without a separate complete
   await lineCard(page, 'Charizard').getByRole('button', { name: 'Pulled all 2' }).click()
   await expect(charizardImage).toHaveAttribute('src', imageSource!)
   await expect(page.getByText(/2 of 3 cards pulled/)).toBeVisible()
-  await expect(page.getByLabel(/Order status: In Progress/)).toBeVisible()
 
   await lineCard(page, 'Blastoise').getByRole('button', { name: 'Picked' }).click()
   await expect(page.getByText(/3 of 3 cards pulled/)).toBeVisible()
-  await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
+
+  // Your own order shows no status line (023), so the list says what it became.
+  await page.goto('/orders')
+  await expect(page.getByRole('article', { name: /E2E-ORDER-00004/ })).toContainText('Picked')
 
   await page.goto('/')
   // At least this test's own order: the count is shared, and other workers pick and pack their
@@ -87,13 +89,11 @@ test('a reported issue survives release and re-claim, then resolves to Picked', 
   await lineCard(page, 'Venusaur').getByLabel('Note (optional)').fill('Not in the bin')
   await lineCard(page, 'Venusaur').getByRole('button', { name: 'Submit Issue' }).click()
 
-  await expect(page.getByLabel(/Order status: Needs Attention/)).toBeVisible()
   await expect(lineCard(page, 'Venusaur')).toContainText('Card Not Found')
   await expect(lineCard(page, 'Venusaur')).toContainText('Not in the bin')
 
   await lineCard(page, 'Mewtwo').getByRole('button', { name: 'Picked' }).click()
   await expect(page.getByText(/1 of 2 cards pulled/)).toBeVisible()
-  await expect(page.getByLabel(/Order status: Needs Attention/)).toBeVisible()
 
   // Home says what is wrong with the oldest flagged order, and leads to all of them.
   await page.goto('/')
@@ -124,7 +124,9 @@ test('a reported issue survives release and re-claim, then resolves to Picked', 
   // action is Resolved: 018 took Picked off a reported row, where it replaced the report with no
   // hint that it would (018 FR-024).
   await claimOrder(page, 'E2E-ORDER-00005')
-  await expect(page.getByLabel(/Order status: Needs Attention/)).toBeVisible()
+  await expect(lineCard(page, 'Venusaur')).toContainText('Card Not Found')
   await lineCard(page, 'Venusaur').getByRole('button', { name: 'Resolved' }).click()
-  await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
+  await expect(page.getByText(/2 of 2 cards pulled/)).toBeVisible()
+  await page.goto('/orders')
+  await expect(page.getByRole('article', { name: /E2E-ORDER-00005/ })).toContainText('Picked')
 })

@@ -35,7 +35,7 @@ async function pickWholeOrder(page: Page, order: string, productName: string) {
   const card = page.getByRole('article', { name: new RegExp(productName, 'i') })
   await expect(card).toBeVisible()
   await card.getByRole('button', { name: /^Picked$|^Pulled all/ }).click()
-  await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
+  await expect(page.getByText(/^(\d+) of \1 cards? pulled$/)).toBeVisible()
 
   return orderUrl.split('/').pop()!
 }
@@ -96,7 +96,7 @@ test('refuses a held order and names the product blocking it', async ({ page }) 
   await blocked.getByRole('button', { name: 'Report issue' }).click()
   await blocked.getByLabel('Issue type').selectOption('cardNotFound')
   await blocked.getByRole('button', { name: 'Submit Issue' }).click()
-  await expect(page.getByLabel(/Order status: Needs Attention/)).toBeVisible()
+  await expect(blocked.getByRole('button', { name: 'Edit report' })).toBeVisible()
 
   // ---- Scenario 4 ----
   await page.goto('/packing')
@@ -208,7 +208,7 @@ test('prints the stored packing slip for an order that was imported', async ({ p
     await unpicked().first().click()
     await expect(unpicked()).toHaveCount(remaining - 1)
   }
-  await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
+  await expect(page.getByText(/^(\d+) of \1 cards? pulled$/)).toBeVisible()
 
   // ---- quickstart scenario 3, the half the seeded orders cannot reach ----
   await page.goto('/packing')

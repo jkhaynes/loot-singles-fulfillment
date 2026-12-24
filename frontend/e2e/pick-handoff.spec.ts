@@ -66,6 +66,11 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   // Printing and moving on are always within reach of a thumb, however long the summary is.
   for (const name of ['Print label', 'Next shipping order'])
     await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+  // On a tall phone too: the bar stays at the bottom, 24px of page padding below it.
+  await page.setViewportSize({ width: 390, height: 1200 })
+  const dock = (await page.locator('.dock').boundingBox())!
+  expect(1200 - (dock.y + dock.height)).toBeLessThanOrEqual(24)
+  await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('link', { name: /home/i })).toBeVisible()
 
   // ---- The label carries both codes and no customer data (FR-011, FR-012, FR-015) ----

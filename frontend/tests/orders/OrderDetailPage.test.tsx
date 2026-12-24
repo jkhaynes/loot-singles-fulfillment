@@ -205,13 +205,15 @@ describe('OrderDetailPage', () => {
     expect(within(pikachu).queryByText('×1')).not.toBeInTheDocument()
   })
 
-  it('renders the order status alongside its identifier', async () => {
+  it('renders the status of an order nobody holds alongside its identifier', async () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
       fulfillmentType: 'shipping',
       orderedAt: null,
+      claimedByEmployeeId: null,
+      claimedByEmployeeName: null,
       lines: [
         {
           productName: 'Pikachu',
@@ -263,7 +265,7 @@ describe('OrderDetailPage', () => {
     )
   })
 
-  it('shows Picked in the header once the last line is confirmed', async () => {
+  it('shows no status line on your own order, before or after the last line is confirmed', async () => {
     const order = claimedOrder([line(1, 'Pikachu', null)])
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(order)
     vi.mocked(ordersApi.recordPicked).mockResolvedValue({
@@ -276,10 +278,14 @@ describe('OrderDetailPage', () => {
 
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Picked' }))
+    expect(await screen.findByText(/0 of 1 card pulled/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Order status/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/is picking this order/)).not.toBeInTheDocument()
 
-    expect(await screen.findByLabelText('Order status: Picked')).toBeInTheDocument()
-    expect(screen.queryByText(/In Progress/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Picked' }))
+
+    expect(await screen.findByText(/1 of 1 card pulled/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Order status/)).not.toBeInTheDocument()
   })
 
   it('does not offer the Picked action to someone who does not hold the claim', async () => {
@@ -369,7 +375,7 @@ describe('OrderDetailPage', () => {
       foundQuantity: 1,
       note: 'Only one left',
     })
-    expect(await screen.findByLabelText(/Order status: Needs Attention/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit report' })).toBeInTheDocument()
     expect(within(pikachu).getByText(/Insufficient Quantity/)).toBeInTheDocument()
     expect(within(pikachu).getByText(/Only one left/)).toBeInTheDocument()
   })
@@ -540,7 +546,7 @@ describe('OrderDetailPage', () => {
     await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
 
-    expect(await screen.findByLabelText(/Order status: Needs Attention/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit report' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Pikachu/i })).toHaveAttribute(
       'src',
       'https://example.com/pikachu.png',
@@ -822,7 +828,8 @@ describe('OrderDetailPage on a phone', () => {
 
     renderPage()
 
-    expect(await screen.findByText(/Picking by Sam/)).toBeInTheDocument()
+    expect(await screen.findByText('Sam is picking this order.')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Order status/)).not.toBeInTheDocument()
     expect(
       within(screen.getByRole('article', { name: /Pikachu/ })).getByText('Picked'),
     ).toBeInTheDocument()

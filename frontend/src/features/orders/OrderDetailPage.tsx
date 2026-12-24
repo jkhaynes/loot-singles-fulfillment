@@ -29,6 +29,7 @@ import { FocusedPickView } from './FocusedPickView'
 import { formatOrderTime } from './orderTime'
 import { useOrderDeletion } from './useOrderDeletion'
 import { FulfillmentTypeTag } from './FulfillmentTypeTag'
+import { PhoneTypeIcon } from './OrderFacts'
 import { PickEnding } from './PickEnding'
 import { PrintLabelButton } from '../labels/PrintLabelButton'
 import type { LabelContent } from './ordersApi'
@@ -339,12 +340,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     order !== null &&
     employee !== null &&
     order.claimedByEmployeeId === employee.employeeId
-  const canForceRelease =
+  const isSomeoneElses =
     order !== null &&
     employee !== null &&
-    employee.role === 'ManagerAdmin' &&
     order.claimedByEmployeeId !== null &&
     order.claimedByEmployeeId !== employee.employeeId
+  const canForceRelease = isSomeoneElses && employee.role === 'ManagerAdmin'
   // Closed on TCGplayer: its picker reads why, and can only let it go (023).
   const closeReason = isMine ? order.closeReason : null
   const canRecordOutcome = isMine && !closeReason
@@ -373,6 +374,10 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   // pushed the record button below the fold. Until the order is this
   // person's to pick, a phone shows the whole of it, as a computer always does (023).
   const isFocused = isPhone && loadState === 'loaded' && canRecordOutcome
+  // A label that jammed, misprinted or fell off needs replacing without re-picking the order.
+  // Offered once picking has produced something to print, held orders included: theirs is the
+  // label most likely to be needed twice (FR-016).
+  const canReprint = isPhone && hasStartedPicking && ending === null && !order.closeReason
   // A computer deletes from the list, where several orders can be ticked (023).
   const canDelete = isPhone && order !== null && employee?.role === 'ManagerAdmin'
   const deletion = useOrderDeletion((result) =>
@@ -392,7 +397,14 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         <span className="order-page__code">
           {isFocused && order ? order.tcgplayerOrderId.split('-').at(-1) : ''}
         </span>
-        {order && <FulfillmentTypeTag type={order.fulfillmentType} />}
+        {/* With Release and Print label both in the bar there is no room for the type's name: it
+            would squeeze out the order's code. */}
+        {order &&
+          (isFocused && canReprint ? (
+            <PhoneTypeIcon type={order.fulfillmentType} />
+          ) : (
+            <FulfillmentTypeTag type={order.fulfillmentType} />
+          ))}
         {/* Claiming is THE action on an unclaimed order, so it lives in the dock. Releasing is
               rare and deliberate, so a small control up here is the right weight. */}
         {canRecordOutcome && (
@@ -415,12 +427,9 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
             {isForceReleasing ? 'Force-releasing…' : 'Force-Release'}
           </button>
         )}
-        {/* A label that jammed, misprinted or fell off needs replacing without re-picking
-              the order. Offered once picking has produced something to print, held orders
-              included — theirs is the label most likely to be needed twice (FR-016). */}
-        {isPhone && hasStartedPicking && ending === null && !order!.closeReason && (
+        {canReprint && (
           <PrintLabelButton
-            orderId={order!.orderId}
+            orderId={order.orderId}
             className="btn btn--quiet btn--small"
             onOrderGone={() => showIfGoneOrClosed(new OrderNotFoundError())}
             onOrderClosed={retry}
@@ -437,15 +446,13 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                 Ordered <time dateTime={order.orderedAt}>{formatOrderTime(order.orderedAt)}</time>
               </p>
             )}
-            {order && (
+            {order && order.claimedByEmployeeId === null && (
               <p
                 className="status"
                 data-status={order.status}
                 aria-label={`Order status: ${orderStatusLabel(order.status)}`}
               >
-                {order.claimedByEmployeeName
-                  ? `${orderStatusLabel(order.status)} · Picking by ${order.claimedByEmployeeName}`
-                  : orderStatusLabel(order.status)}
+                {orderStatusLabel(order.status)}
               </p>
             )}
           </div>
@@ -460,6 +467,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       )}
 
       {deletion.problem}
+
+      {isSomeoneElses && (
+        <div className="alert">
+          <p>{order.claimedByEmployeeName} is picking this order.</p>
+        </div>
+      )}
 
       {closeReason && <ClosedOrderAlert reason={closeReason} />}
 

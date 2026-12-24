@@ -154,6 +154,18 @@
   }
 }
 
+/* On a phone the bottom bar stays at the bottom of the screen, however short the order is. */
+@media (max-width: 699px) {
+  #root > .order-page {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .order-page > .dock {
+    margin-top: auto;
+  }
+}
+
 /* ---- One card at a time, on a phone (016-mobile-picking, PRD §8, §12) ---- */
 
 /* Exactly one screen tall: the card shrinks before anything scrolls. */

@@ -28,7 +28,7 @@ test('Start picking claims exclusively, tells whoever was too late, and can be r
   await pickerPage.getByRole('button', start).click()
   await expect(pickerPage).toHaveURL(/\/orders\/\d+$/)
   await expect(pickerPage.getByRole('heading', { name: /E2E-ORDER-00002/i })).toBeVisible()
-  await expect(pickerPage.getByText(/in progress.*picking by e2e picker/i)).toBeVisible()
+  await expect(pickerPage.getByText(/0 of \d+ cards? pulled/)).toBeVisible()
 
   await managerPage.getByRole('button', start).click()
   await expect(managerPage.getByRole('alert')).toContainText(
@@ -68,14 +68,15 @@ test('Choose Order claims a specific order, and a manager can force-release it',
   await row.getByRole('button', { name: /claim/i }).click()
   await expect(pickerPage).toHaveURL(/\/orders\/\d+$/)
   await expect(pickerPage.getByRole('heading', { name: /E2E-ORDER-00003/i })).toBeVisible()
-  await expect(pickerPage.getByText(/in progress.*picking by e2e picker two/i)).toBeVisible()
+  await expect(pickerPage.getByText(/0 of \d+ cards? pulled/)).toBeVisible()
   await expect(pickerPage.getByRole('button', { name: /force-release/i })).toHaveCount(0)
 
   const orderUrl = pickerPage.url()
   await managerPage.goto(orderUrl)
-  await expect(managerPage.getByText(/in progress.*picking by e2e picker two/i)).toBeVisible()
+  await expect(managerPage.getByText('E2E Picker Two is picking this order.')).toBeVisible()
   await managerPage.getByRole('button', { name: /force-release/i }).click()
-  await expect(managerPage.getByText(/in progress/i)).toHaveCount(0)
+  await expect(managerPage.getByLabel('Order status: Ready')).toBeVisible()
+  await expect(managerPage.getByText(/is picking this order/)).toHaveCount(0)
 
   await pickerPage.goto('/orders')
   await expect(
@@ -107,7 +108,7 @@ test('claims from the order page, and the dashboard then offers to resume it', a
   ).toBeVisible()
 
   await picker.getByRole('button', { name: /^claim$/i }).click()
-  await expect(picker.getByText(/in progress.*picking by e2e picker six/i)).toBeVisible()
+  await expect(picker.getByText(/0 of \d+ cards? pulled/)).toBeVisible()
   await expect(picker.getByRole('button', { name: /^release$/i })).toBeVisible()
 
   // The dashboard offers the held order back instead of offering to start another.
