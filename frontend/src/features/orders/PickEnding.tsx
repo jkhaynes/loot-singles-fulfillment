@@ -1,114 +1,130 @@
 import { useState } from 'react'
-import type { LabelContent } from './ordersApi'
+import { countOf } from '../../components/countOf'
+import { AlertTriangleIcon } from '../../components/icons'
+import { OrderLabel } from '../labels/OrderLabel'
 import { PrintableLabel } from '../labels/PrintableLabel'
+import { FulfillmentTypeIcon } from './FulfillmentTypeIcon'
+import { NextOrder } from './NextOrder'
+import { fulfillmentTypeColors, pickingIssueTypeLabel } from './ordersApi'
+import type { FulfillmentType, LabelContent } from './ordersApi'
 import './PickEnding.css'
 
+/** Where a finished sleeve goes. The two places are at opposite ends of the store. */
+const destinations: Record<
+  FulfillmentType,
+  { action: string; place: string; detail: string; heldWarning: string }
+> = {
+  inStorePickup: {
+    action: 'Put it in the',
+    place: 'Pickup bin',
+    detail: 'on the front desk',
+    heldWarning: 'Not the pickup bin',
+  },
+  shipping: {
+    action: 'Take it to the',
+    place: 'Back',
+    detail: 'to be packed',
+    heldWarning: 'Not with the orders to be packed',
+  },
+}
+
+export interface PickEndingProps {
+  label: LabelContent
+  /** The next order is this person's and can be opened. */
+  onStarted: (orderId: number) => void
+}
+
 /**
- * Where every pick ends (PRD §22).
- *
- * Two endings, and the difference between them is not decoration: one sends the sleeve to
- * ready-to-pack, the other to the review area. That instruction is the last thing a picker reads
- * before the bundle leaves their hand, so the screen says it in words.
+ * Where every pick ends (PRD §22): how many cards should be in the sleeve, where it goes, its
+ * label, and the next order of the same type.
  *
  * The screen states one count — physical cards. A count of product lines cannot be checked against
  * a sleeve of loose cards, and on a screen whose only job is catching a miscount, a number nobody
  * can verify competes for attention with the one they can (FR-004).
  */
-export interface PickEndingProps {
-  label: LabelContent
-  onNextOrder: () => void
-  onBackToHome: () => void
-}
-
-export function PickEnding({ label, onNextOrder, onBackToHome }: PickEndingProps) {
+export function PickEnding({ label, onStarted }: PickEndingProps) {
   /**
    * Whether a label has been *requested*, not whether paper came out. The application cannot
    * detect that, so it never records printing as a fact about the order — this only decides which
    * action leads (FR-006).
    */
   const [labelRequested, setLabelRequested] = useState(false)
+  const destination = destinations[label.fulfillmentType]
 
   function handlePrint() {
     setLabelRequested(true)
     window.print()
   }
 
-  const setAside = label.setAsideCount
-  const primary = 'btn btn--large btn--block btn--primary pick-ending__primary'
-  const secondary = 'btn btn--large btn--block'
-
   return (
-    <section className="pick-ending" aria-label={label.isHeld ? 'Pick ended' : 'Pick complete'}>
-      <div className="pick-ending__summary" data-testid="pick-ending-summary">
-        <div className={`pick-ending__mark${label.isHeld ? ' pick-ending__mark--held' : ''}`}>
-          <span aria-hidden="true">{label.isHeld ? '!' : '✓'}</span>
-        </div>
-
-        <h2 className="pick-ending__title">
-          {label.isHeld ? 'Pick ended — needs a manager' : 'Pick complete'}
-        </h2>
-
+    <>
+      <div className="stack pick-ending__summary">
+        <h1>{label.isHeld ? 'Pick ended: needs a manager' : 'Pick complete'}</h1>
+        <p className="secondary">{label.tcgplayerOrderId}</p>
         <p className="pick-ending__count">{label.cardCount}</p>
-        <p className="pick-ending__countLabel">
-          {label.isHeld
-            ? label.cardCount === 1
-              ? 'card pulled'
-              : 'cards pulled'
-            : label.cardCount === 1
-              ? 'card in the sleeve'
-              : 'cards in the sleeve'}
-        </p>
-
-        {label.isHeld && (
-          <div className="pick-ending__unresolved">
-            <p className="pick-ending__unresolvedTitle">
-              {label.unresolvedProducts.length === 1
-                ? 'Still unresolved'
-                : `${label.unresolvedProducts.length} still unresolved`}
-            </p>
-            <ul>
-              {label.unresolvedProducts.map((product) => (
-                <li key={product}>{product}</li>
-              ))}
-            </ul>
-            {setAside !== null && setAside > 0 && (
-              <p className="pick-ending__setAside">
-                {setAside === 1 ? '1 card set aside' : `${setAside} cards set aside`} with the order
-              </p>
-            )}
-          </div>
-        )}
-
-        <p className="pick-ending__destination">
-          {label.isHeld
-            ? 'Stick the hold label on the sleeve and put it in the review area — not ready-to-pack.'
-            : 'Stick the label on the sleeve and put it in the ready-to-pack bin.'}
+        <p>
+          {label.cardCount === 1 ? 'card' : 'cards'} {label.isHeld ? 'pulled' : 'in the sleeve'}
         </p>
       </div>
 
-      <div className="pick-ending__actions" data-testid="pick-ending-actions">
+      {label.isHeld && (
+        <div className="alert alert--warning">
+          <p>Still unresolved</p>
+          {label.unresolvedProducts.map(({ productName, issueType }, index) => (
+            <p key={index}>
+              {productName}: {issueType ? pickingIssueTypeLabel(issueType) : 'Not looked at'}
+            </p>
+          ))}
+          {label.setAsideCount !== null && label.setAsideCount > 0 && (
+            <p>{countOf(label.setAsideCount, 'card')} set aside with the order</p>
+          )}
+        </div>
+      )}
+
+      {label.isHeld ? (
+        <div className="drop" data-status="needsAttention" data-testid="destination">
+          <p>Put it in the</p>
+          <p className="drop__place">
+            <AlertTriangleIcon />
+            Review area
+          </p>
+          <p className="small secondary">{destination.heldWarning}</p>
+        </div>
+      ) : (
+        <div
+          className="drop"
+          data-type={fulfillmentTypeColors[label.fulfillmentType]}
+          data-testid="destination"
+        >
+          <p>{destination.action}</p>
+          <p className="drop__place">
+            <FulfillmentTypeIcon type={label.fulfillmentType} />
+            {destination.place}
+          </p>
+          <p>{destination.detail}</p>
+        </div>
+      )}
+
+      <div className="stack pick-ending__summary">
+        <p className="small secondary">Label preview</p>
+        <div className="pick-ending__label" aria-hidden="true">
+          <OrderLabel label={label} />
+        </div>
+      </div>
+
+      <div className="dock">
         <button
           type="button"
-          className={labelRequested ? secondary : primary}
+          className={`btn btn--large btn--block${labelRequested ? '' : ' btn--primary'}`}
           onClick={handlePrint}
         >
           {labelRequested ? 'Print again' : label.isHeld ? 'Print hold label' : 'Print label'}
         </button>
-        <button
-          type="button"
-          className={labelRequested ? primary : secondary}
-          onClick={onNextOrder}
-        >
-          Next order
-        </button>
-        <button type="button" className="btn btn--quiet" onClick={onBackToHome}>
-          Back to Home
-        </button>
+        <NextOrder type={label.fulfillmentType} isPrimary={labelRequested} onStarted={onStarted} />
       </div>
 
-      {/* Out of view on screen and the only thing on the page when printed, so the picker reads
-          the summary while the printer gets the label. */}
+      {/* Out of view on screen and the only thing on the page when printed. */}
       <PrintableLabel label={label} />
-    </section>
+    </>
   )
 }

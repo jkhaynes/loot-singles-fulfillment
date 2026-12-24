@@ -227,6 +227,7 @@ public sealed class OrdersServiceTests
 
         public Task<LootSingles.Domain.Orders.Order?> ClaimNextAvailableAsync(
             int actorEmployeeId,
+            LootSingles.Domain.Orders.FulfillmentType fulfillmentType,
             CancellationToken cancellationToken
         ) => throw new NotSupportedException("Not exercised by these tests.");
 
@@ -266,6 +267,7 @@ public sealed class OrdersServiceTests
 
         public Task<LootSingles.Domain.Orders.Order?> ClaimNextAvailableAsync(
             int actorEmployeeId,
+            LootSingles.Domain.Orders.FulfillmentType fulfillmentType,
             CancellationToken cancellationToken
         ) => throw new NotSupportedException("Not exercised by these tests.");
 

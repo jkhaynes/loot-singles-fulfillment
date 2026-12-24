@@ -66,7 +66,9 @@ public sealed class OrderLabelTests
         Assert.Equal(7, root.GetProperty("cardCount").GetInt32());
         Assert.Equal(
             ["Latias ex"],
-            root.GetProperty("unresolvedProducts").EnumerateArray().Select(item => item.GetString())
+            root.GetProperty("unresolvedProducts")
+                .EnumerateArray()
+                .Select(item => item.GetProperty("productName").GetString())
         );
         // FR-046 — nothing records a set-aside card yet, so the label says nothing rather than
         // printing a zero that would read as "no cards set aside".
@@ -94,6 +96,62 @@ public sealed class OrderLabelTests
                 .EnumerateArray()
                 .Select(person => person.GetProperty("displayName").GetString())
         );
+    }
+
+    // 023: the label says where the sleeve goes, so it carries the type, held or not.
+    [Theory]
+    [InlineData(FulfillmentType.InStorePickup, "inStorePickup", PickOutcome.Picked)]
+    [InlineData(FulfillmentType.Shipping, "shipping", PickOutcome.Picked)]
+    [InlineData(FulfillmentType.InStorePickup, "inStorePickup", PickOutcome.HasIssue)]
+    public async Task Label_CarriesTheOrderType(
+        FulfillmentType type,
+        string expected,
+        PickOutcome outcome
+    )
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "labeltype");
+        var order = NewOrder("LABEL-TYPE");
+        order.FulfillmentType = type;
+        order.OrderLines.Add(Line(1, outcome, employee.Id, At("09:00")));
+        await SeedAsync(factory, order);
+
+        var root = await (
+            await client.GetAsync($"/api/orders/{order.Id}/label")
+        ).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(expected, root.GetProperty("fulfillmentType").GetString());
+        Assert.Equal(outcome == PickOutcome.HasIssue, root.GetProperty("isHeld").GetBoolean());
+    }
+
+    // The picker reads what is wrong with each product before handing the sleeve to a manager.
+    [Fact]
+    public async Task Label_HeldOrder_SaysWhatIsWrongWithEachProduct()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "labelwrong");
+        var order = NewOrder("LABEL-WRONG");
+        order.Status = OrderStatus.InProgress;
+        order.ClaimedByEmployeeId = employee.Id;
+        order.OrderLines.Add(Line(1, null, null, null, "Reported Card"));
+        order.OrderLines.Add(Line(1, null, null, null, "Skipped Card"));
+        await SeedAsync(factory, order);
+        var report = await client.PostAsJsonAsync(
+            $"/api/orders/{order.Id}/lines/{order.OrderLines.First().Id}/report-issue",
+            new { issueType = "cardNotFound" }
+        );
+        Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+
+        var root = await (
+            await client.GetAsync($"/api/orders/{order.Id}/label")
+        ).Content.ReadFromJsonAsync<JsonElement>();
+
+        var unresolved = root.GetProperty("unresolvedProducts").EnumerateArray().ToList();
+        Assert.Equal(2, unresolved.Count);
+        Assert.Equal("Reported Card", unresolved[0].GetProperty("productName").GetString());
+        Assert.Equal("cardNotFound", unresolved[0].GetProperty("issueType").GetString());
+        Assert.Equal("Skipped Card", unresolved[1].GetProperty("productName").GetString());
+        Assert.Equal(JsonValueKind.Null, unresolved[1].GetProperty("issueType").ValueKind);
     }
 
     [Fact]

@@ -470,6 +470,8 @@ static async Task SeedAsync(IServiceProvider services)
             // Seeded for tcgplayer-import.spec.ts alone: it claims an imported order and holds the
             // claim until Picked, and an employee has one active claim.
             ("e2epickersixteen", "E2E Picker Sixteen"),
+            // Seeded for pick-next-type.spec.ts alone.
+            ("e2epickereighteen", "E2E Picker Eighteen"),
         }
     )
     {
@@ -678,6 +680,28 @@ static async Task SeedAsync(IServiceProvider services)
                     ImageUrl = "https://tcgplayer-cdn.tcgplayer.com/product/990001_75w.jpg",
                 },
             ],
+        }
+    );
+    // 023: the only seeded pickups, for pick-next-type.spec.ts, which picks them until none are left.
+    // The older one is imported last, so the queue has to go by when the customer ordered.
+    context.Orders.AddRange(
+        new Order
+        {
+            TcgplayerOrderId = "E2E-PICKUP-00001",
+            FulfillmentType = FulfillmentType.InStorePickup,
+            Status = OrderStatus.Ready,
+            OrderedAt = DateTimeOffset.UtcNow.AddDays(-30),
+            ImportedAt = DateTimeOffset.UtcNow.AddMinutes(82),
+            OrderLines = [SetAwareLine("Pokemon", "Pickup Set", "Pickup First", "#001/050", 2)],
+        },
+        new Order
+        {
+            TcgplayerOrderId = "E2E-PICKUP-00002",
+            FulfillmentType = FulfillmentType.InStorePickup,
+            Status = OrderStatus.Ready,
+            OrderedAt = DateTimeOffset.UtcNow.AddDays(-29),
+            ImportedAt = DateTimeOffset.UtcNow.AddMinutes(81),
+            OrderLines = [SetAwareLine("Pokemon", "Pickup Set", "Pickup Second", "#002/050", 1)],
         }
     );
     // 021 T030: two orders for order-deletion.spec.ts, on the production (strict) rule. One is

@@ -15,6 +15,7 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
 
     public async Task<Order?> ClaimNextAvailableAsync(
         int actorEmployeeId,
+        FulfillmentType fulfillmentType,
         CancellationToken cancellationToken
     )
     {
@@ -24,12 +25,9 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
         {
             var candidateId = await context
                 .Orders.AsNoTracking()
-                .Where(order =>
-                    order.Status == OrderStatus.Ready
-                    && order.ClaimedByEmployeeId == null
-                    && !excludedOrderIds.Contains(order.Id)
-                )
-                .OrderBy(order => order.ImportedAt)
+                .ReadyToPick(fulfillmentType)
+                .Where(order => !excludedOrderIds.Contains(order.Id))
+                .OldestFirst()
                 .Select(order => (int?)order.Id)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -43,9 +41,8 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
                 candidateId.Value,
                 ct =>
                     context
-                        .Orders.Where(order =>
-                            order.Id == candidateId && order.ClaimedByEmployeeId == null
-                        )
+                        .Orders.ReadyToPick(fulfillmentType)
+                        .Where(order => order.Id == candidateId)
                         .ExecuteUpdateAsync(
                             setters =>
                                 setters

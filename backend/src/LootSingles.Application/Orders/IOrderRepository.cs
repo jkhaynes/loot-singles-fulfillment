@@ -13,13 +13,17 @@ public interface IOrderRepository
     Task<OrderDetail?> GetByIdAsync(int orderId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Atomically claims the oldest Ready, unclaimed order for <paramref name="actorEmployeeId"/>,
+    /// Atomically claims the oldest Ready, unclaimed order of one type for <paramref name="actorEmployeeId"/>,
     /// or returns null if none are available (013-order-claiming FR-001, research.md §1-2).
     /// </summary>
     /// <exception cref="LootSingles.Application.Persistence.UniqueConstraintViolationException">
     /// The employee already holds another active claim (research.md §3 race backstop).
     /// </exception>
-    Task<Order?> ClaimNextAvailableAsync(int actorEmployeeId, CancellationToken cancellationToken);
+    Task<Order?> ClaimNextAvailableAsync(
+        int actorEmployeeId,
+        FulfillmentType fulfillmentType,
+        CancellationToken cancellationToken
+    );
 
     /// <summary>
     /// Returns the id of the order currently claimed by <paramref name="employeeId"/>, or null if

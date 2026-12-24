@@ -81,7 +81,10 @@ public sealed class OrderSoftDeleteSchemaTests
         await using var factory = new AuthWebApplicationFactory();
         var world = await SeedWorldAsync(factory, pickerHoldsClaim: false);
 
-        var response = await world.Picker.PostAsync("/api/orders/pick-next", content: null);
+        var response = await world.Picker.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
 
         var claimed = await JsonAsync(response);
         Assert.Equal(world.Live.Id, claimed.GetProperty("orderId").GetInt32());

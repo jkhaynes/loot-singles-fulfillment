@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Text.Json;
 using LootSingles.Application.Orders;
@@ -68,8 +69,7 @@ public sealed class OrdersController(
                     error = "order_has_unresolved_issue",
                     unresolvedProducts = (
                         await packingRepository.GetLabelContentAsync(orderId, cancellationToken)
-                    )?.UnresolvedProducts
-                        ?? [],
+                    )?.UnresolvedProducts.Select(product => product.ProductName) ?? [],
                 }
             ),
             PackOutcome.NotAwaitingPacking => Conflict(
@@ -143,6 +143,7 @@ public sealed class OrdersController(
             {
                 orderId = label.OrderId,
                 tcgplayerOrderId = label.TcgplayerOrderId,
+                fulfillmentType = label.FulfillmentType,
                 cardCount = label.CardCount,
                 pickedBy = label
                     .PickedBy.Select(person => new
@@ -222,9 +223,16 @@ public sealed class OrdersController(
         };
 
     [HttpPost("pick-next")]
-    public async Task<IActionResult> PickNext(CancellationToken cancellationToken)
+    public async Task<IActionResult> PickNext(
+        PickNextRequest request,
+        CancellationToken cancellationToken
+    )
     {
-        var result = await orderClaimService.PickNextAsync(ActorEmployeeId(), cancellationToken);
+        var result = await orderClaimService.PickNextAsync(
+            ActorEmployeeId(),
+            request.FulfillmentType!.Value,
+            cancellationToken
+        );
 
         return result.Outcome switch
         {
@@ -537,3 +545,11 @@ public sealed record ReportIssueRequest(
     int? FoundQuantity,
     string? Note
 );
+
+/// <summary>Which type the picker is working on. Required: the next order is never of a type nobody asked for.</summary>
+public sealed record PickNextRequest
+{
+    [Required]
+    [EnumDataType(typeof(FulfillmentType))]
+    public FulfillmentType? FulfillmentType { get; init; }
+}

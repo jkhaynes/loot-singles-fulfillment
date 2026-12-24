@@ -39,7 +39,7 @@ test('confirming every line takes an order to Picked without a separate complete
   const page = await newLoggedInPage(browser, 'e2epickerthree')
 
   await claimOrder(page, 'E2E-ORDER-00004')
-  await expect(page.getByText('0 of 2 lines confirmed')).toBeVisible()
+  await expect(page.getByText(/0 of 3 cards pulled/)).toBeVisible()
 
   // The card image is resolved when the order opens and must survive recording an outcome
   // (015 T060, branch review BR-003) — the write response deliberately carries no image URL.
@@ -49,11 +49,11 @@ test('confirming every line takes an order to Picked without a separate complete
 
   await lineCard(page, 'Charizard').getByRole('button', { name: 'Pulled all 2' }).click()
   await expect(charizardImage).toHaveAttribute('src', imageSource!)
-  await expect(page.getByText('1 of 2 lines confirmed')).toBeVisible()
+  await expect(page.getByText(/2 of 3 cards pulled/)).toBeVisible()
   await expect(page.getByLabel(/Order status: In Progress/)).toBeVisible()
 
   await lineCard(page, 'Blastoise').getByRole('button', { name: 'Picked' }).click()
-  await expect(page.getByText('2 of 2 lines confirmed')).toBeVisible()
+  await expect(page.getByText(/3 of 3 cards pulled/)).toBeVisible()
   await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
 
   await page.goto('/')
@@ -92,7 +92,7 @@ test('a reported issue survives release and re-claim, then resolves to Picked', 
   await expect(lineCard(page, 'Venusaur')).toContainText('Not in the bin')
 
   await lineCard(page, 'Mewtwo').getByRole('button', { name: 'Picked' }).click()
-  await expect(page.getByText('1 of 2 lines confirmed')).toBeVisible()
+  await expect(page.getByText(/1 of 2 cards pulled/)).toBeVisible()
   await expect(page.getByLabel(/Order status: Needs Attention/)).toBeVisible()
 
   // Home says what is wrong with the oldest flagged order, and leads to all of them.

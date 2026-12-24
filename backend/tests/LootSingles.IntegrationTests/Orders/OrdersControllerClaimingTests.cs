@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using LootSingles.Api.Controllers;
 using LootSingles.Domain.Employees;
@@ -24,7 +25,10 @@ public sealed class OrdersControllerClaimingTests
             return Task.CompletedTask;
         });
 
-        var response = await client.PostAsync("/api/orders/pick-next", content: null);
+        var response = await client.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -50,7 +54,10 @@ public sealed class OrdersControllerClaimingTests
         await using var factory = new AuthWebApplicationFactory();
         var (client, _) = await LoginAsync(factory, "pickertwo");
 
-        var response = await client.PostAsync("/api/orders/pick-next", content: null);
+        var response = await client.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -73,7 +80,10 @@ public sealed class OrdersControllerClaimingTests
             return Task.CompletedTask;
         });
 
-        var response = await client.PostAsync("/api/orders/pick-next", content: null);
+        var response = await client.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -413,7 +423,10 @@ public sealed class OrdersControllerClaimingTests
         await factory.EnsureDatabaseCreatedAsync();
         using var client = factory.CreateAuthenticatedClient();
 
-        var response = await client.PostAsync("/api/orders/pick-next", content: null);
+        var response = await client.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -529,6 +542,79 @@ public sealed class OrdersControllerClaimingTests
         Assert.Equal("needsAttention", document.RootElement.GetProperty("status").GetString());
     }
 
+    // 023: people pick one type at a time, and the customer who ordered first is served first,
+    // whenever the order happened to be imported.
+    [Fact]
+    public async Task PickNext_ClaimsTheOldestCustomerOrderOfTheRequestedType()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, _) = await LoginAsync(factory, "picknexttype");
+        var importedFirst = NewOrder("SHIP-LATER", DateTimeOffset.Parse("2026-08-01T00:00:00Z"));
+        importedFirst.OrderedAt = DateTimeOffset.Parse("2026-07-31T00:00:00Z");
+        var orderedFirst = NewOrder("SHIP-EARLIER", DateTimeOffset.Parse("2026-08-02T00:00:00Z"));
+        orderedFirst.OrderedAt = DateTimeOffset.Parse("2026-07-30T00:00:00Z");
+        var pickup = NewOrder("PICKUP-EARLIEST", DateTimeOffset.Parse("2026-07-01T00:00:00Z"));
+        pickup.FulfillmentType = FulfillmentType.InStorePickup;
+        pickup.OrderedAt = DateTimeOffset.Parse("2026-07-01T00:00:00Z");
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.AddRange(importedFirst, orderedFirst, pickup);
+            return Task.CompletedTask;
+        });
+
+        var response = await PickNextAsync(client, "shipping");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(orderedFirst.Id, document.RootElement.GetProperty("orderId").GetInt32());
+    }
+
+    [Fact]
+    public async Task PickNext_TypeHasRunOut_NeverTakesTheOtherType()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, _) = await LoginAsync(factory, "picknextout");
+        var shipping = NewOrder("SHIP-ONLY", DateTimeOffset.Parse("2026-08-01T00:00:00Z"));
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(shipping);
+            return Task.CompletedTask;
+        });
+
+        var response = await PickNextAsync(client, "inStorePickup");
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("no_orders_available", document.RootElement.GetProperty("error").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await PickNextAsync(client, "shipping")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "fulfillmentType": "carrierPigeon" }""")]
+    [InlineData("""{ "fulfillmentType": 9 }""")]
+    public async Task PickNext_WithoutAKnownType_Returns400AndClaimsNothing(string body)
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, _) = await LoginAsync(factory, "picknextbad");
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(NewOrder("STILL-READY", DateTimeOffset.UtcNow));
+            return Task.CompletedTask;
+        });
+
+        var response = await client.PostAsync(
+            "/api/orders/pick-next",
+            new StringContent(body, Encoding.UTF8, "application/json")
+        );
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PickNextAsync(client, "shipping")).StatusCode);
+    }
+
+    private static Task<HttpResponseMessage> PickNextAsync(HttpClient client, string type) =>
+        client.PostAsJsonAsync("/api/orders/pick-next", new { fulfillmentType = type });
+
     [Fact]
     public async Task PickNext_ReadyAndNeedsAttentionOrders_ClaimsOnlyTheReadyOne()
     {
@@ -543,14 +629,20 @@ public sealed class OrdersControllerClaimingTests
             return Task.CompletedTask;
         });
 
-        var first = await client.PostAsync("/api/orders/pick-next", content: null);
+        var first = await client.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
         using var firstDocument = JsonDocument.Parse(await first.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(ready.Id, firstDocument.RootElement.GetProperty("orderId").GetInt32());
 
         // Only the flagged order is left unclaimed; a second picker's Pick Next must not take it.
         var (otherClient, _) = await LoginAsync(factory, "picknextissuetwo");
-        var second = await otherClient.PostAsync("/api/orders/pick-next", content: null);
+        var second = await otherClient.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
         using var secondDocument = JsonDocument.Parse(await second.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
         Assert.Equal(

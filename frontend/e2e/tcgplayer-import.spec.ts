@@ -179,5 +179,6 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
     'In-store pickup',
   )
   await page.getByRole('link', { name: fallbackSlipOrder, exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: fallbackSlipOrder })).toBeVisible()
   await expect(page.getByText('In-store pickup', { exact: true })).toBeVisible()
 })

@@ -13,6 +13,7 @@ function renderView(
   const props = {
     groups: groupOrderLines(lines),
     recordingLineId: null,
+    isFinishing: false,
     onPicked: vi.fn(),
     onReportIssue: vi.fn(),
     onCompleted: vi.fn(),

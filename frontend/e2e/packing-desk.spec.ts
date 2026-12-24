@@ -148,7 +148,7 @@ test('reprints a label and shows the queue falling when an order is packed', asy
   await order.getByRole('button', { name: /print label again/i }).click()
 
   // The label carries the original picker, not whoever asked for the reprint (FR-016).
-  const label = page.getByLabel('Ready to pack label')
+  const label = page.getByLabel('Order label')
   await expect(label).toContainText(`ORDER ${orderId}`)
   await expect(label).toContainText('E2E Picker Twelve')
 

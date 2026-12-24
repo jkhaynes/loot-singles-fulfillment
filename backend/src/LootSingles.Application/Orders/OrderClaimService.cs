@@ -1,4 +1,5 @@
 using LootSingles.Application.Persistence;
+using LootSingles.Domain.Orders;
 using Microsoft.Extensions.Logging;
 
 namespace LootSingles.Application.Orders;
@@ -13,6 +14,7 @@ public sealed class OrderClaimService(
 {
     public async Task<OrderClaimResult> PickNextAsync(
         int actorEmployeeId,
+        FulfillmentType fulfillmentType,
         CancellationToken cancellationToken
     )
     {
@@ -34,21 +36,24 @@ public sealed class OrderClaimService(
         {
             var order = await repository.ClaimNextAvailableAsync(
                 actorEmployeeId,
+                fulfillmentType,
                 cancellationToken
             );
             if (order is null)
             {
                 logger.LogInformation(
-                    "Employee {EmployeeId} requested Pick Next Order but none were available.",
-                    actorEmployeeId
+                    "Employee {EmployeeId} requested the next {FulfillmentType} order but none were available.",
+                    actorEmployeeId,
+                    fulfillmentType
                 );
                 return OrderClaimResult.NoOrdersAvailable;
             }
 
             logger.LogInformation(
-                "Employee {EmployeeId} claimed order {OrderId} via Pick Next Order.",
+                "Employee {EmployeeId} claimed order {OrderId} as the next {FulfillmentType} order.",
                 actorEmployeeId,
-                order.Id
+                order.Id,
+                fulfillmentType
             );
             return OrderClaimResult.Success(order);
         }

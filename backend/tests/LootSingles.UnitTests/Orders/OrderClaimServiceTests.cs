@@ -14,7 +14,11 @@ public sealed class OrderClaimServiceTests
         var repository = new FakeOrderRepository { OrderToClaim = claimedOrder };
         var service = NewService(repository);
 
-        var result = await service.PickNextAsync(actorEmployeeId: 1, CancellationToken.None);
+        var result = await service.PickNextAsync(
+            actorEmployeeId: 1,
+            FulfillmentType.Shipping,
+            CancellationToken.None
+        );
 
         Assert.Equal(OrderClaimOutcome.Success, result.Outcome);
         Assert.Same(claimedOrder, result.Order);
@@ -26,7 +30,11 @@ public sealed class OrderClaimServiceTests
         var repository = new FakeOrderRepository { OrderToClaim = null };
         var service = NewService(repository);
 
-        var result = await service.PickNextAsync(actorEmployeeId: 1, CancellationToken.None);
+        var result = await service.PickNextAsync(
+            actorEmployeeId: 1,
+            FulfillmentType.Shipping,
+            CancellationToken.None
+        );
 
         Assert.Equal(OrderClaimOutcome.NoOrdersAvailable, result.Outcome);
         Assert.Null(result.Order);
@@ -42,7 +50,11 @@ public sealed class OrderClaimServiceTests
         };
         var service = NewService(repository);
 
-        var result = await service.PickNextAsync(actorEmployeeId: 1, CancellationToken.None);
+        var result = await service.PickNextAsync(
+            actorEmployeeId: 1,
+            FulfillmentType.Shipping,
+            CancellationToken.None
+        );
 
         Assert.Equal(OrderClaimOutcome.EmployeeHasActiveClaim, result.Outcome);
         Assert.Equal(42, result.ConflictingOrderId);
@@ -60,7 +72,11 @@ public sealed class OrderClaimServiceTests
         };
         var service = NewService(repository);
 
-        var result = await service.PickNextAsync(actorEmployeeId: 1, CancellationToken.None);
+        var result = await service.PickNextAsync(
+            actorEmployeeId: 1,
+            FulfillmentType.Shipping,
+            CancellationToken.None
+        );
 
         Assert.Equal(OrderClaimOutcome.EmployeeHasActiveClaim, result.Outcome);
         Assert.Equal(7, result.ConflictingOrderId);
@@ -290,6 +306,7 @@ public sealed class OrderClaimServiceTests
 
         public Task<Order?> ClaimNextAvailableAsync(
             int actorEmployeeId,
+            LootSingles.Domain.Orders.FulfillmentType fulfillmentType,
             CancellationToken cancellationToken
         )
         {

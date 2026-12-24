@@ -5,8 +5,7 @@ import {
   getOrderDetail,
   releaseOrder,
   getOrderLabel,
-  pickNextOrder,
-  NoOrdersAvailableError,
+  OrderNotStartedError,
   claimOrder,
   OrderAlreadyClaimedError,
   EmployeeHasActiveClaimError,
@@ -20,8 +19,10 @@ import {
 } from './ordersApi'
 import type { OrderDetail, ReportIssueRequest } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
-import { computeProgress, groupOrderLines } from './orderGrouping'
+import { computeProgress, groupOrderLines, pulledCardCount } from './orderGrouping'
+import { countOf } from '../../components/countOf'
 import { useIsPhone } from '../../components/useIsPhone'
+import { FinishButton } from './FinishButton'
 import { FocusedPickView } from './FocusedPickView'
 import { formatOrderTime } from './orderTime'
 import { FulfillmentTypeTag } from './FulfillmentTypeTag'
@@ -43,8 +44,31 @@ const lineNoImage = (
   </div>
 )
 
+/**
+ * Every order starts on a fresh page: the next order opens on this same route, and nothing of the
+ * last one may carry over. It can even be the same order again, when it was finished with products
+ * nobody looked at.
+ */
 export function OrderDetailPage() {
-  const { orderId } = useParams()
+  const orderId = Number(useParams().orderId)
+  const navigate = useNavigate()
+  const [visit, setVisit] = useState(0)
+
+  function handleStarted(nextOrderId: number) {
+    if (nextOrderId === orderId) setVisit((count) => count + 1)
+    else navigate(`/orders/${nextOrderId}`)
+  }
+
+  return <OrderPage key={`${orderId}/${visit}`} orderId={orderId} onStarted={handleStarted} />
+}
+
+interface OrderPageProps {
+  orderId: number
+  /** The next order is this person's and can be opened. */
+  onStarted: (orderId: number) => void
+}
+
+function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const navigate = useNavigate()
   const { employee } = useAuth()
   const [order, setOrder] = useState<OrderDetail | null>(null)
@@ -54,7 +78,8 @@ export function OrderDetailPage() {
   const [isClaiming, setIsClaiming] = useState(false)
   /** Non-null once the pick has ended; the ending screen replaces the picking view. */
   const [ending, setEnding] = useState<LabelContent | null>(null)
-  const isFinishing = useRef(false)
+  const hasFinishBegun = useRef(false)
+  const [isFinishing, setIsFinishing] = useState(false)
   // Outcome writes still in flight. Moving between cards never waits for one (016 FR-019a), so
   // Finish can be tapped before a report has committed — and a label read then sees the order as
   // it was before the report (BR-002).
@@ -66,11 +91,8 @@ export function OrderDetailPage() {
 
   useEffect(() => {
     let cancelled = false
-    // Next order navigates to this same route, so the page stays mounted and only the id changes.
-    // The finish guard belongs to one order; carried over, the next order's Finish did nothing.
-    isFinishing.current = false
 
-    getOrderDetail(Number(orderId))
+    getOrderDetail(orderId)
       .then((result) => {
         if (!cancelled) {
           setOrder(result)
@@ -134,47 +156,32 @@ export function OrderDetailPage() {
    */
   async function handleFinish() {
     // A ref rather than state: a double tap lands both calls before React has re-rendered, so
-    // isReleasing would still read false for the second. Without this the second release
+    // isFinishing would still read false for the second. Without this the second release
     // answered 409 — the first had already given the claim up — and the screen reported a
     // failure over a finish that had worked.
-    if (!order || isFinishing.current) return
-    isFinishing.current = true
+    if (!order || hasFinishBegun.current) return
+    hasFinishBegun.current = true
+    setIsFinishing(true)
+    setActionError(null)
 
     // The label must describe every outcome the picker recorded, including one still being saved.
     // Settled, not resolved: a write that failed has already said so, and the label then reports
     // what the server actually holds.
     await Promise.allSettled(pendingWrites.current)
 
-    setIsReleasing(true)
-    setActionError(null)
     try {
       const label = await getOrderLabel(order.orderId)
       await releaseOrder(order.orderId)
       setEnding(label)
       // Left set on success: the picking view is gone, and nothing should finish it again.
     } catch (error) {
-      isFinishing.current = false
+      hasFinishBegun.current = false
+      setIsFinishing(false)
       if (showIfDeleted(error)) return
-      setActionError("Couldn't finish this order. Try refreshing the page.")
-    } finally {
-      setIsReleasing(false)
-    }
-  }
-
-  /** The fast path off the ending screen: claim and open the next order, as Pick Next does. */
-  async function handleNextOrder() {
-    setActionError(null)
-    try {
-      const next = await pickNextOrder()
-      setEnding(null)
-      navigate(`/orders/${next.orderId}`)
-    } catch (error) {
-      // Said, as Pick Next says it (FR-007). Moving the picker to Browse Orders without a word
-      // left them to work out why the next order never came.
       setActionError(
-        error instanceof NoOrdersAvailableError
-          ? 'No orders are currently available to pick.'
-          : "Couldn't start the next order. Try again from Home.",
+        error instanceof OrderNotStartedError
+          ? 'Nothing has been picked on this order yet. To give it up, release it.'
+          : "Couldn't finish this order. Try refreshing the page.",
       )
     }
   }
@@ -269,8 +276,9 @@ export function OrderDetailPage() {
     return write
   }
 
+  // Neither records anything once Finish has begun: it would be saved without the label knowing.
   async function handlePicked(lineId: number) {
-    if (!order) return
+    if (!order || hasFinishBegun.current) return
 
     setRecordingLineId(lineId)
     setActionError(null)
@@ -286,7 +294,7 @@ export function OrderDetailPage() {
   }
 
   async function handleReportIssue(lineId: number, request: ReportIssueRequest) {
-    if (!order) return
+    if (!order || hasFinishBegun.current) return
 
     setRecordingLineId(lineId)
     setActionError(null)
@@ -301,8 +309,12 @@ export function OrderDetailPage() {
     }
   }
 
+  // Once the pick has ended the claim is gone, whatever this page loaded earlier.
   const canRelease =
-    order !== null && employee !== null && order.claimedByEmployeeId === employee.employeeId
+    ending === null &&
+    order !== null &&
+    employee !== null &&
+    order.claimedByEmployeeId === employee.employeeId
   const canForceRelease =
     order !== null &&
     employee !== null &&
@@ -325,73 +337,64 @@ export function OrderDetailPage() {
     employee !== null &&
     order.claimedByEmployeeId === null &&
     order.status !== 'packed'
-  const confirmedLineCount =
-    order?.lines.filter((line) => line.pickOutcome === 'picked').length ?? 0
   // Set-aware picking (PRD §13): one group per storage box, ordered for the walk.
   const setGroups = useMemo(() => groupOrderLines(order?.lines ?? []), [order?.lines])
   const progress = useMemo(() => computeProgress(setGroups, null), [setGroups])
+  const pulledCards = pulledCardCount(setGroups)
+  const untouchedProducts = progress.totalProducts - progress.resolvedProducts
   const isPhone = useIsPhone()
-  // Picking on a phone is one card and one action (FR-029): the order's own title, status and
-  // second progress line pushed the record button below the fold. Until the order is this
+  // Picking on a phone is one card and one action (FR-029): the order's own title and status
+  // pushed the record button below the fold. Until the order is this
   // person's to pick, a phone shows the whole of it, as a computer always does (023).
   const isFocused = isPhone && loadState === 'loaded' && canRecordOutcome
 
   return (
-    <main
-      className={`page order-page${isFocused || ending !== null ? ' order-page--focused' : ''}`}
-    >
-      {/* Once the pick has ended there is no bar and no header. The claim has been released, so a
-          Release button would answer 409 not_your_claim; the progress line describes work that is
-          over; and the ending screen has its own print action. An earlier build hid the phone's
-          header by making isFocused false, which swapped in the desktop header and its Release
-          button instead of removing anything (PRD §22). */}
-      {ending === null && (
-        <div className="appbar">
-          {/* The one way out, on every card and in every state. */}
-          <Link to="/" className="btn btn--quiet btn--small">
-            <span>
-              <span aria-hidden="true">‹</span> Home
-            </span>
-          </Link>
-          {/* On a phone the card is the page, so the bar says which order it belongs to. */}
-          <span className="order-page__code">
-            {isFocused && order ? order.tcgplayerOrderId.split('-').at(-1) : ''}
+    <main className={`page order-page${isFocused ? ' order-page--focused' : ''}`}>
+      <div className="appbar">
+        {/* The one way out, on every card and in every state. */}
+        <Link to="/" className="btn btn--quiet btn--small">
+          <span>
+            <span aria-hidden="true">‹</span> Home
           </span>
-          {order && <FulfillmentTypeTag type={order.fulfillmentType} />}
-          {/* Claiming is THE action on an unclaimed order, so it lives in the dock. Releasing is
+        </Link>
+        {/* On a phone the card is the page, so the bar says which order it belongs to. */}
+        <span className="order-page__code">
+          {isFocused && order ? order.tcgplayerOrderId.split('-').at(-1) : ''}
+        </span>
+        {order && <FulfillmentTypeTag type={order.fulfillmentType} />}
+        {/* Claiming is THE action on an unclaimed order, so it lives in the dock. Releasing is
               rare and deliberate, so a small control up here is the right weight. */}
-          {canRelease && (
-            <button
-              type="button"
-              className="btn btn--quiet btn--small"
-              onClick={handleRelease}
-              disabled={isReleasing}
-            >
-              {isReleasing ? 'Releasing…' : 'Release'}
-            </button>
-          )}
-          {canForceRelease && !isPhone && (
-            <button
-              type="button"
-              className="btn btn--quiet btn--small"
-              onClick={handleForceRelease}
-              disabled={isForceReleasing}
-            >
-              {isForceReleasing ? 'Force-releasing…' : 'Force-Release'}
-            </button>
-          )}
-          {/* A label that jammed, misprinted or fell off needs replacing without re-picking
+        {canRelease && (
+          <button
+            type="button"
+            className="btn btn--quiet btn--small"
+            onClick={handleRelease}
+            disabled={isReleasing || isFinishing}
+          >
+            {isReleasing ? 'Releasing…' : 'Release'}
+          </button>
+        )}
+        {canForceRelease && !isPhone && (
+          <button
+            type="button"
+            className="btn btn--quiet btn--small"
+            onClick={handleForceRelease}
+            disabled={isForceReleasing}
+          >
+            {isForceReleasing ? 'Force-releasing…' : 'Force-Release'}
+          </button>
+        )}
+        {/* A label that jammed, misprinted or fell off needs replacing without re-picking
               the order. Offered once picking has produced something to print, held orders
               included — theirs is the label most likely to be needed twice (FR-016). */}
-          {isPhone && hasStartedPicking && (
-            <PrintLabelButton
-              orderId={order!.orderId}
-              className="btn btn--quiet btn--small"
-              onOrderGone={() => showIfDeleted(new OrderNotFoundError())}
-            />
-          )}
-        </div>
-      )}
+        {isPhone && hasStartedPicking && ending === null && (
+          <PrintLabelButton
+            orderId={order!.orderId}
+            className="btn btn--quiet btn--small"
+            onOrderGone={() => showIfDeleted(new OrderNotFoundError())}
+          />
+        )}
+      </div>
 
       {ending === null && !isFocused && (
         <header className="order-page__header">
@@ -414,18 +417,7 @@ export function OrderDetailPage() {
               </p>
             )}
           </div>
-          {order && (
-            <div className="order-page__progress">
-              {/* Physical cards as well as products: a line of three is three cards to pull,
-                  not one (PRD §18, FR-021). */}
-              <p className="order-page__cards">
-                {`${progress.accountedCards} of ${progress.totalCards} cards accounted for`}
-              </p>
-              <p className="small secondary">
-                {`${confirmedLineCount} of ${order.lines.length} lines confirmed`}
-              </p>
-            </div>
-          )}
+          {order && <p className="next__cards">{countOf(progress.totalCards, 'card')}</p>}
         </header>
       )}
 
@@ -438,11 +430,7 @@ export function OrderDetailPage() {
       {ending !== null ? (
         // The pick has ended. The picking view is gone deliberately: there is nothing left to
         // record here, and the claim has already been released (PRD §22).
-        <PickEnding
-          label={ending}
-          onNextOrder={handleNextOrder}
-          onBackToHome={() => navigate('/')}
-        />
+        <PickEnding label={ending} onStarted={onStarted} />
       ) : loadState === 'loading' ? (
         <Loading what="this order" />
       ) : loadState === 'not-found' ? (
@@ -460,6 +448,7 @@ export function OrderDetailPage() {
         <FocusedPickView
           groups={setGroups}
           recordingLineId={recordingLineId}
+          isFinishing={isFinishing}
           onPicked={handlePicked}
           onReportIssue={handleReportIssue}
           // Finishing releases the claim — one claim per employee is enforced server-side, so a
@@ -467,7 +456,7 @@ export function OrderDetailPage() {
           onCompleted={handleFinish}
         />
       ) : (
-        <section className="order-lines" aria-label="Products to pick">
+        <section className="order-lines" aria-label="Products to pick" inert={isFinishing}>
           {setGroups.map((group) => (
             <div
               key={`${group.game}\u0000${group.setName}`}
@@ -614,6 +603,23 @@ export function OrderDetailPage() {
             </div>
           ))}
         </section>
+      )}
+
+      {canRecordOutcome && !isFocused && loadState === 'loaded' && (
+        <div className="dock">
+          <p className="secondary">
+            {pulledCards} of {countOf(progress.totalCards, 'card')} pulled
+            {untouchedProducts > 0 && (
+              <>
+                {' · '}
+                <span className="qty-high">
+                  {countOf(untouchedProducts, 'product')} not looked at
+                </span>
+              </>
+            )}
+          </p>
+          <FinishButton cardCount={pulledCards} isFinishing={isFinishing} onFinish={handleFinish} />
+        </div>
       )}
 
       {canClaim && !isFocused && ending === null && loadState === 'loaded' && (

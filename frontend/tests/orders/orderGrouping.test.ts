@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   advanceFrom,
   computeProgress,
+  pulledCardCount,
   groupOrderLines,
   setGroupOf,
   unresolvedAcrossOrder,
@@ -198,7 +199,6 @@ describe('computeProgress (T008)', () => {
 
     expect(progress.resolvedProducts).toBe(0)
     expect(progress.totalProducts).toBe(5)
-    expect(progress.accountedCards).toBe(0)
     // Five lines, seven physical cards — the line of three is why these differ.
     expect(progress.totalCards).toBe(7)
   })
@@ -209,19 +209,16 @@ describe('computeProgress (T008)', () => {
     const progress = computeProgress(groupOrderLines(lines), null)
 
     expect(progress.resolvedProducts).toBe(1)
-    expect(progress.accountedCards).toBe(3)
     expect(progress.totalCards).toBe(4)
   })
 
-  it('counts a line carrying an issue as accounted for', () => {
-    // "Accounted for" means resolved, not successfully found — a picker who cannot find a card
-    // has still dealt with it.
+  it('counts a line carrying an issue as resolved', () => {
+    // Resolved, not successfully found: a picker who cannot find a card has still dealt with it.
     const lines = [buildIssueLine({ quantity: 2 }), buildLine({ quantity: 1 })]
 
     const progress = computeProgress(groupOrderLines(lines), null)
 
     expect(progress.resolvedProducts).toBe(1)
-    expect(progress.accountedCards).toBe(2)
   })
 
   it('reports everything resolved once every line has an outcome', () => {
@@ -233,7 +230,6 @@ describe('computeProgress (T008)', () => {
     const progress = computeProgress(groupOrderLines(lines), null)
 
     expect(progress.resolvedProducts).toBe(progress.totalProducts)
-    expect(progress.accountedCards).toBe(progress.totalCards)
   })
 
   it('reports position within the current set, not within the order', () => {
@@ -382,5 +378,16 @@ describe('setGroupOf', () => {
 
   it('returns null for a product that is not in the order', () => {
     expect(setGroupOf(groupOrderLines([buildLine()]), 9999)).toBeNull()
+  })
+})
+
+describe('pulledCardCount', () => {
+  it('counts the cards that were pulled, not lines, reports or cards still to look at', () => {
+    const lines = [
+      buildLine({ quantity: 3, pickOutcome: 'picked' }),
+      buildIssueLine({ quantity: 2 }),
+      buildLine({ quantity: 1 }),
+    ]
+    expect(pulledCardCount(groupOrderLines(lines))).toBe(3)
   })
 })

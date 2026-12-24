@@ -31,15 +31,6 @@
   white-space: normal;
 }
 
-.order-page__progress {
-  text-align: right;
-}
-
-.order-page__cards {
-  font-size: var(--font-size-body-large);
-  font-weight: var(--font-weight-bold);
-}
-
 /* ---- The whole order ------------------------------------- */
 
 .order-lines {
@@ -154,10 +145,6 @@
 }
 
 @media (max-width: 699px) {
-  .order-page__progress {
-    text-align: left;
-  }
-
   .order-line {
     grid-template-columns: 56px minmax(0, 1fr) auto;
   }

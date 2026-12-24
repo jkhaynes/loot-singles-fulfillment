@@ -4,7 +4,7 @@ import { countOf } from '../../components/countOf'
 import { BottomAction } from '../navigation/BottomAction'
 import { OrderTypeTabs } from '../orders/OrderTypeTabs'
 import type { OrderTypeTab } from '../orders/orderFilters'
-import { fulfillmentTypeNouns, fulfillmentTypes } from '../orders/ordersApi'
+import { fulfillmentTypeNouns, fulfillmentTypes, otherFulfillmentType } from '../orders/ordersApi'
 import type { FulfillmentType } from '../orders/ordersApi'
 import type { DashboardData, NextOrder } from './dashboardApi'
 import { NextOrderCard } from './NextOrderCard'
@@ -71,7 +71,7 @@ function PhoneType({
   const { count, next } = data.readyToPick[type]
   const noun = fulfillmentTypeNouns[type]
   if (!next) {
-    const other = type === 'shipping' ? 'inStorePickup' : 'shipping'
+    const other = otherFulfillmentType(type)
     const otherCount = data.readyToPick[other].count
     return (
       <NothingReady data={data} type={type} isManager={isManager}>

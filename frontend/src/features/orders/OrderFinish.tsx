@@ -1,3 +1,5 @@
+import { FinishButton } from './FinishButton'
+import { pulledCardCount } from './orderGrouping'
 import type { SetGroup } from './orderGrouping'
 import { pickingIssueTypeLabel } from './ordersApi'
 import type { OrderLineDetail } from './ordersApi'
@@ -17,18 +19,11 @@ import type { OrderLineDetail } from './ordersApi'
 
 export interface OrderFinishProps {
   groups: SetGroup[]
+  isFinishing: boolean
   onReturnToLine: (lineId: number) => void
   /** Hand the order on, or just leave it. Finishing short is deliberate and still allowed. */
   onComplete: () => void
   onBackToCards: () => void
-}
-
-/** Physical cards the picker should be holding — what was pulled, not what was ordered. */
-function pulledCardCount(groups: SetGroup[]): number {
-  return groups
-    .flatMap((group) => group.lines)
-    .filter((line) => line.pickOutcome === 'picked')
-    .reduce((total, line) => total + line.quantity, 0)
 }
 
 function statusOf(line: OrderLineDetail): 'picked' | 'issue' | 'open' {
@@ -39,6 +34,7 @@ function statusOf(line: OrderLineDetail): 'picked' | 'issue' | 'open' {
 
 export function OrderFinish({
   groups,
+  isFinishing,
   onReturnToLine,
   onComplete,
   onBackToCards,
@@ -107,16 +103,7 @@ export function OrderFinish({
       </div>
 
       <div className="dock">
-        {/* "Finish picking", not "Complete": the picking is what ends here. The order still has
-            to be packed and dispatched (PRD §36), so claiming it is complete overstates what
-            just happened. */}
-        <button
-          type="button"
-          className="btn btn--primary btn--large btn--block"
-          onClick={onComplete}
-        >
-          {`Finish picking · ${cardsInHand} ${cardsInHand === 1 ? 'card' : 'cards'}`}
-        </button>
+        <FinishButton cardCount={cardsInHand} isFinishing={isFinishing} onFinish={onComplete} />
         <button type="button" className="btn btn--quiet" onClick={onBackToCards}>
           Back to the cards
         </button>

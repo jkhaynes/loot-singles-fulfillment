@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { AlreadyPicking } from './AlreadyPicking'
 import {
   EmployeeHasActiveClaimError,
   OrderAlreadyClaimedError,
@@ -18,7 +18,7 @@ interface ClaimProblemAlertProps {
 /** Why an order couldn't be claimed, and what to do instead. */
 export function ClaimProblemAlert({
   problem: { order, error },
-  heldOrderNumber = 'another order',
+  heldOrderNumber,
   advice = 'Choose another order.',
 }: ClaimProblemAlertProps) {
   return (
@@ -36,20 +36,7 @@ export function ClaimProblemAlert({
           <p>{advice}</p>
         </>
       ) : error instanceof EmployeeHasActiveClaimError ? (
-        <>
-          <p>
-            You're already picking{' '}
-            {error.claimedOrderId === null ? (
-              heldOrderNumber
-            ) : (
-              <Link className="link" to={`/orders/${error.claimedOrderId}`}>
-                {heldOrderNumber}
-              </Link>
-            )}
-            .
-          </p>
-          <p>Finish or release it first.</p>
-        </>
+        <AlreadyPicking claimedOrderId={error.claimedOrderId} heldOrderNumber={heldOrderNumber} />
       ) : (
         <p>Couldn't claim {order.tcgplayerOrderId}. Try again.</p>
       )}

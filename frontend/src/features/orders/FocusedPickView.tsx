@@ -27,6 +27,7 @@ import { LineCardImage } from './LineCardImage'
 export interface FocusedPickViewProps {
   groups: SetGroup[]
   recordingLineId: number | null
+  isFinishing: boolean
   onPicked: (lineId: number) => void
   onReportIssue: (lineId: number, request: ReportIssueRequest) => void
   /** The picker has completed the order from the final review. */
@@ -49,6 +50,7 @@ const newSetLabel = (set: SetGroup) =>
 export function FocusedPickView({
   groups,
   recordingLineId,
+  isFinishing,
   onPicked,
   onReportIssue,
   onCompleted,
@@ -102,6 +104,7 @@ export function FocusedPickView({
   if (isReviewing) {
     return (
       <OrderFinish
+        isFinishing={isFinishing}
         groups={groups}
         onReturnToLine={(lineId) => goTo(lineId)}
         onComplete={onCompleted}

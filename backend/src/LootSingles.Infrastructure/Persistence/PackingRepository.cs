@@ -11,12 +11,13 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
         CancellationToken cancellationToken
     )
     {
-        // Only the lines are included: the label needs their quantities, outcomes and recorders,
+        // Only the lines are included: the label needs their quantities, outcomes, issues and recorders,
         // and nothing else about the order. Notably this never touches the slip, so a label read
         // cannot pull customer data into a picker-facing payload (FR-039).
         var order = await context
             .Orders.AsNoTracking()
             .Include(candidate => candidate.OrderLines)
+                .ThenInclude(line => line.CurrentPickingIssue)
             .SingleOrDefaultAsync(candidate => candidate.Id == orderId, cancellationToken);
 
         return order is null

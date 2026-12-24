@@ -26,6 +26,9 @@ export type PickOutcome = 'picked' | 'hasIssue'
 export const fulfillmentTypes: FulfillmentType[] = ['inStorePickup', 'shipping']
 
 /** Each type as a noun: "1 pickup", "3 shipping orders". */
+export const otherFulfillmentType = (type: FulfillmentType): FulfillmentType =>
+  type === 'shipping' ? 'inStorePickup' : 'shipping'
+
 export const fulfillmentTypeNouns: Record<FulfillmentType, { one: string; many: string }> = {
   inStorePickup: { one: 'pickup', many: 'pickups' },
   shipping: { one: 'shipping order', many: 'shipping orders' },
@@ -146,6 +149,13 @@ export interface LabelContributor {
   displayName: string
 }
 
+/** A product that keeps an order from being finished. */
+export interface UnresolvedProduct {
+  productName: string
+  /** What was reported, or null when nobody looked at it. */
+  issueType: PickingIssueType | null
+}
+
 /**
  * Everything printed on an order's label. Derived server-side from the order, so the label
  * cannot disagree with what it identifies and a reprint matches the original (FR-016, FR-017).
@@ -153,13 +163,15 @@ export interface LabelContributor {
 export interface LabelContent {
   orderId: number
   tcgplayerOrderId: string
+  /** Says where the sleeve goes. */
+  fulfillmentType: FulfillmentType
   /** Physical cards pulled — the only count on the label (FR-004). */
   cardCount: number
   /** Every contributor, ordered by when they first contributed. */
   pickedBy: LabelContributor[]
   pickedAt: string | null
   isHeld: boolean
-  unresolvedProducts: string[]
+  unresolvedProducts: UnresolvedProduct[]
   /** Null until the issue-resolution feature records set-aside cards (FR-046). */
   setAsideCount: number | null
   /** Always false here; write-offs arrive with the issue-resolution feature (FR-014). */
@@ -326,10 +338,13 @@ interface ClaimConflictBody {
   claimedByEmployeeName?: string | null
 }
 
-export async function pickNextOrder(): Promise<OrderClaimUpdate> {
+/** Claims the longest-waiting order of one type, never of the other. */
+export async function pickNextOrder(fulfillmentType: FulfillmentType): Promise<OrderClaimUpdate> {
   const response = await fetch('/api/orders/pick-next', {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fulfillmentType }),
   })
 
   if (response.status === 409) {
