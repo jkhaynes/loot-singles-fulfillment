@@ -16,7 +16,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 }
 
 /** Claims an order, picks every card, and finishes — leaving a sleeve awaiting packing. */
@@ -34,7 +34,7 @@ async function pickWholeOrder(page: Page, order: string, productName: string) {
   // status bug rather than a race.
   const card = page.getByRole('article', { name: new RegExp(productName, 'i') })
   await expect(card).toBeVisible()
-  await card.getByRole('button', { name: 'Picked' }).click()
+  await card.getByRole('button', { name: /^Picked$|^Pulled all/ }).click()
   await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
 
   return orderUrl.split('/').pop()!
@@ -96,7 +96,7 @@ test('refuses a held order and names the product blocking it', async ({ page }) 
   const orderId = page.url().split('/').pop()!
 
   const blocked = page.getByRole('article', { name: /Desk Blocker/i })
-  await blocked.getByRole('button', { name: 'Report Issue' }).click()
+  await blocked.getByRole('button', { name: 'Report issue' }).click()
   await blocked.getByLabel('Issue type').selectOption('cardNotFound')
   await blocked.getByRole('button', { name: 'Submit Issue' }).click()
   await expect(page.getByLabel(/Order status: Needs Attention/)).toBeVisible()
@@ -183,7 +183,7 @@ test('prints the stored packing slip for an order that was imported', async ({ p
 
   // The importer is manager-only, and the fixture is the same batch the backend tests slice.
   await login(page, 'e2emanager')
-  await page.getByRole('link', { name: /import orders/i }).click()
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
   await page.getByLabel(/packing slip/i).setInputFiles(importedBatchFixture)
   await page.getByRole('button', { name: /import orders/i }).click()
   await expect(page.getByText(/13 of 13 orders processed/i)).toBeVisible({ timeout: 30_000 })
@@ -197,7 +197,7 @@ test('prints the stored packing slip for an order that was imported', async ({ p
   const orderId = page.url().split('/').pop()!
 
   // Re-query each time rather than collecting handles up front: recording a pick re-renders the
-  // list and relabels the button to 'Picked ✓', so handles taken before the first click go stale
+  // list and marks the button as pressed, so handles taken before the first click go stale
   // and the rest of the loop silently clicks nothing.
   // Wait for the list before counting anything in it: a count taken mid-render is zero, the
   // loop then does nothing, and the failure surfaces later as a status that never changed.
@@ -205,7 +205,7 @@ test('prints the stored packing slip for an order that was imported', async ({ p
 
   // A line with more than one copy reads 'Pulled all N', not 'Picked' — matching only the
   // latter silently clicks nothing and leaves the order In Progress.
-  const unpicked = () => page.getByRole('button', { name: /^Picked$|^Pulled all/ })
+  const unpicked = () => page.getByRole('button', { name: /^Picked$|^Pulled all/, pressed: false })
   for (let remaining = await unpicked().count(); remaining > 0; remaining--) {
     await unpicked().first().click()
     await expect(unpicked()).toHaveCount(remaining - 1)

@@ -11,6 +11,9 @@ import {
   PackingOrderNotFoundError,
 } from './packingApi'
 import type { PackingView } from './packingApi'
+import { LoadError, Loading } from '../../components/LoadState'
+import { PageHeader } from '../../components/PageHeader'
+import { useWorkCounts } from '../navigation/workCounts'
 import './PackingDeskPage.css'
 
 /**
@@ -25,18 +28,19 @@ export function PackingDeskPage() {
   const [awaiting, setAwaiting] = useState<PackingView[]>([])
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
-  const [queueFailed, setQueueFailed] = useState(false)
+  const [queueState, setQueueState] = useState<'loading' | 'loaded' | 'error'>('loading')
+  const { refresh: refreshWorkCounts } = useWorkCounts()
 
   const refreshAwaiting = useCallback(async () => {
     try {
-      setQueueFailed(false)
       setAwaiting(await getAwaitingPacking())
+      setQueueState('loaded')
     } catch {
       // The queue is a convenience and must not take the scan box down with it — but an
       // empty list and a failed load look identical, and "nothing is waiting" is a lie worth
       // avoiding. Say which happened.
       setAwaiting([])
-      setQueueFailed(true)
+      setQueueState('error')
     }
   }, [])
 
@@ -68,6 +72,7 @@ export function PackingDeskPage() {
     setError(null)
     try {
       setOrder(await markPacked(order.orderId))
+      refreshWorkCounts()
       await refreshAwaiting()
     } catch (caught) {
       if (caught instanceof OrderHasUnresolvedIssueError) {
@@ -89,22 +94,22 @@ export function PackingDeskPage() {
   }
 
   return (
-    <main className="packing-desk">
-      <header className="packing-desk__header">
-        <h1>Packing</h1>
-        <p>Scan a sleeve's label to print its packing slip and record it as packed.</p>
-      </header>
+    <main className="page">
+      <PageHeader
+        title="Packing"
+        sub="Scan a sleeve's label to print its packing slip and record it as packed."
+      />
 
       <ScanBox onSubmit={handleScan} isBusy={isBusy} />
 
       {error !== null && (
-        <p role="alert" className="packing-desk__error">
-          {error}
-        </p>
+        <div role="alert" className="alert alert--danger">
+          <p>{error}</p>
+        </div>
       )}
 
       {order !== null && (
-        <section className="packing-desk__order" aria-label={`Order ${order.orderId}`}>
+        <section className="card packing-desk__order" aria-label={`Order ${order.orderId}`}>
           <div className="packing-desk__identity">
             <h2>Order {order.orderId}</h2>
             <p className="packing-desk__tcg">{order.tcgplayerOrderId}</p>
@@ -127,7 +132,7 @@ export function PackingDeskPage() {
           </dl>
 
           {!order.canPack && (
-            <div className="packing-desk__blocked" role="status">
+            <div className="alert alert--warning packing-desk__blocked" role="status">
               <p>{order.blockedReason}</p>
               {order.unresolvedProducts.length > 0 && (
                 <ul>
@@ -142,7 +147,7 @@ export function PackingDeskPage() {
           <div className="packing-desk__actions">
             {order.hasPackingSlip ? (
               <a
-                className="packing-desk__primary"
+                className="btn btn--primary btn--large"
                 href={packingSlipUrl(order.orderId)}
                 target="_blank"
                 rel="noreferrer"
@@ -151,7 +156,7 @@ export function PackingDeskPage() {
               </a>
             ) : (
               // Normal, not an error: every order imported before this feature is like this.
-              <p className="packing-desk__noSlip">
+              <p className="packing-desk__noSlip small secondary">
                 No packing slip is stored for this order. Print it from TCGplayer using the order
                 number above.
               </p>
@@ -160,7 +165,7 @@ export function PackingDeskPage() {
             {order.canPack && (
               <button
                 type="button"
-                className="packing-desk__secondary"
+                className="btn btn--large"
                 onClick={handleMarkPacked}
                 disabled={isBusy}
               >
@@ -170,28 +175,34 @@ export function PackingDeskPage() {
 
             {/* The other half of FR-016: a sleeve can arrive at the bench with its label
                 missing, and the desk is where that gets noticed. */}
-            <PrintLabelButton orderId={order.orderId} className="packing-desk__secondary">
+            <PrintLabelButton orderId={order.orderId} className="btn btn--large">
               Print label again
             </PrintLabelButton>
           </div>
         </section>
       )}
 
-      <section className="packing-desk__queue" aria-label="Awaiting packing">
-        <h2>Awaiting packing · {awaiting.length}</h2>
-        {queueFailed ? (
-          <p className="packing-desk__empty" role="status">
-            Couldn't load what's awaiting packing. Scanning still works.
-          </p>
+      <section className="stack" aria-label="Awaiting packing">
+        <h2>{`Awaiting packing${queueState === 'loaded' ? ` · ${awaiting.length}` : ''}`}</h2>
+        {queueState === 'loading' ? (
+          <Loading what="the orders waiting to be packed" />
+        ) : queueState === 'error' ? (
+          <LoadError
+            what="the orders waiting to be packed"
+            onRetry={() => {
+              setQueueState('loading')
+              void refreshAwaiting()
+            }}
+          />
         ) : awaiting.length === 0 ? (
-          <p className="packing-desk__empty">Nothing is waiting to be packed.</p>
+          <p className="secondary">Nothing is waiting to be packed.</p>
         ) : (
-          <ul>
+          <ul className="rows">
             {awaiting.map((waiting) => (
-              <li key={waiting.orderId}>
-                <span className="packing-desk__queueCode">Order {waiting.orderId}</span>
-                <span className="packing-desk__queueTcg">{waiting.tcgplayerOrderId}</span>
-                <span className="packing-desk__queueCount">
+              <li key={waiting.orderId} className="row packing-desk__waiting">
+                <strong>Order {waiting.orderId}</strong>
+                <span className="small secondary">{waiting.tcgplayerOrderId}</span>
+                <span className="small secondary">
                   {waiting.cardCount} {waiting.cardCount === 1 ? 'card' : 'cards'}
                 </span>
               </li>

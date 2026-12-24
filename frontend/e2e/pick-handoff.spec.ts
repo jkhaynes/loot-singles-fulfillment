@@ -13,7 +13,7 @@ async function claim(page: Page, username: string, order: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 
   await page.goto('/orders')
   await page
@@ -65,9 +65,9 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   // ---- Layout on a phone ----
   // Every action is reachable without scrolling. The ending sits inside a container exactly one
   // screen tall that clips overflow, and an earlier build sized itself to 100% of that and then
-  // added padding, pushing Back to dashboard off the bottom.
-  const backToDashboard = page.getByRole('button', { name: /back to dashboard/i })
-  await expect(backToDashboard).toBeInViewport({ ratio: 1 })
+  // added padding, pushing Back to Home off the bottom.
+  const backToHome = page.getByRole('button', { name: /back to home/i })
+  await expect(backToHome).toBeInViewport({ ratio: 1 })
 
   // The summary is centred vertically in the space above the actions, rather than pinned to the
   // top with a gap in the middle of the screen.
@@ -165,7 +165,7 @@ test('a pick with an unresolved product ends held, and prints a hold label', asy
     await reportHeld
     await route.continue()
   })
-  await page.getByRole('button', { name: /report an issue/i }).click()
+  await page.getByRole('button', { name: /report issue/i }).click()
   await page.getByLabel('Issue type').selectOption('cardNotFound')
   await page.getByRole('button', { name: /submit issue/i }).click()
 

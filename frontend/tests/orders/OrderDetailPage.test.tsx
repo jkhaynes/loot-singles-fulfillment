@@ -121,9 +121,10 @@ describe('OrderDetailPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: /ORDER-DETAIL-42/i })).toBeInTheDocument()
+    // The game and set belong to the group, once, not to each card in it.
+    expect(screen.getByRole('group', { name: 'Pokemon · SV: Black Bolt' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Pokemon · Base Set' })).toBeInTheDocument()
     const genesect = screen.getByRole('article', { name: /Genesect ex/i })
-    expect(within(genesect).getByText('Pokemon')).toBeInTheDocument()
-    expect(within(genesect).getByText('SV: Black Bolt')).toBeInTheDocument()
     expect(within(genesect).getByText('#067/086')).toBeInTheDocument()
     expect(within(genesect).getByText('Double Rare')).toBeInTheDocument()
     expect(within(genesect).getByText('Holofoil')).toBeInTheDocument()
@@ -131,8 +132,6 @@ describe('OrderDetailPage', () => {
     expect(within(genesect).getByText('3')).toBeInTheDocument()
 
     const pikachu = screen.getByRole('article', { name: /Pikachu/i })
-    expect(within(pikachu).getByText('Pokemon')).toBeInTheDocument()
-    expect(within(pikachu).getByText('Base Set')).toBeInTheDocument()
     expect(within(pikachu).getByText('#025/102')).toBeInTheDocument()
     expect(within(pikachu).getByText('Lightly Played')).toBeInTheDocument()
     expect(within(pikachu).getByText('1')).toBeInTheDocument()
@@ -324,7 +323,7 @@ describe('OrderDetailPage', () => {
     renderPage()
 
     const pikachu = await screen.findByRole('article', { name: /Pikachu/i })
-    await userEvent.click(within(pikachu).getByRole('button', { name: 'Report Issue' }))
+    await userEvent.click(within(pikachu).getByRole('button', { name: 'Report issue' }))
 
     await userEvent.selectOptions(
       within(pikachu).getByLabelText('Issue type'),
@@ -353,7 +352,7 @@ describe('OrderDetailPage', () => {
 
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Report Issue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
     await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
 
@@ -370,7 +369,7 @@ describe('OrderDetailPage', () => {
 
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Report Issue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
     expect(screen.getByLabelText('Issue type')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
@@ -388,7 +387,7 @@ describe('OrderDetailPage', () => {
     renderPage()
 
     await screen.findByRole('article', { name: /Pikachu/i })
-    expect(screen.queryByRole('button', { name: 'Report Issue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Report issue' })).not.toBeInTheDocument()
   })
 
   // 015-pick-completion T050 (PO decision 2026-09-19): releasing returns the picker to the order
@@ -506,7 +505,7 @@ describe('OrderDetailPage', () => {
 
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Report Issue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
     await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
 
@@ -700,7 +699,7 @@ describe('OrderDetailPage on a phone', () => {
     await screen.findByRole('article')
 
     // Before this replaced the view toggle, a picker was stuck on the order until the end.
-    expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument()
   })
 
   it('offers no view toggle', async () => {
@@ -719,8 +718,55 @@ describe('OrderDetailPage on a phone', () => {
     renderPage()
 
     await screen.findByRole('article')
-    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.queryByText(/lines confirmed/)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /browse orders/i })).not.toBeInTheDocument()
+  })
+
+  // 023: one card at a time is for picking. Until the order is yours, a phone shows all of it.
+  it('shows the whole order until it is claimed, then one card at a time', async () => {
+    const lines = buildMultiGameLines()
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...claimedOrder(lines),
+      status: 'ready',
+      claimedByEmployeeId: null,
+      claimedByEmployeeName: null,
+    })
+    vi.mocked(ordersApi.claimOrder).mockResolvedValue({
+      orderId: 42,
+      tcgplayerOrderId: 'ORDER-DETAIL-42',
+      status: 'inProgress',
+      claimedByEmployeeId: 1,
+      claimedByEmployeeName: 'Test Picker',
+    })
+
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'ORDER-DETAIL-42' })).toBeInTheDocument()
+    expect(screen.getAllByRole('article')).toHaveLength(lines.length)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Claim' }))
+
+    expect(await screen.findByRole('button', { name: 'Next card' })).toBeInTheDocument()
+    expect(screen.getAllByRole('article')).toHaveLength(1)
+  })
+
+  it('shows the whole order, and who is picking it, when someone else holds it', async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...claimedOrder([line(1, 'Pikachu', 'picked'), line(2, 'Charizard', null)]),
+      claimedByEmployeeId: 2,
+      claimedByEmployeeName: 'Sam',
+    })
+
+    renderPage()
+
+    expect(await screen.findByText(/Picking by Sam/)).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('article', { name: /Pikachu/ })).getByText('Picked'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('article', { name: /Charizard/ })).getByText('Not picked'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /claim|picked|report issue/i })).toBeNull()
   })
 })
 
@@ -985,7 +1031,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     renderPage()
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: /report an issue/i }))
+    await user.click(screen.getByRole('button', { name: /report issue/i }))
     await user.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await user.click(screen.getByRole('button', { name: /submit issue/i }))
 
@@ -1092,31 +1138,6 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     // Navigating away on a failed release would report work as handed off when it was not.
     expect(screen.queryByText('Browse Orders list')).not.toBeInTheDocument()
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't/i)
-  })
-
-  // BR-003. Shipped defect: the review's primary action called release unconditionally, so a
-  // picker who had merely walked through an order they never claimed was told the claim could
-  // not be released. There is nothing to release, and nothing to finish — only a screen to close.
-  it('releases nothing when closing an order it never held', async () => {
-    const user = userEvent.setup()
-    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
-      ...claimedOrder([buildLine({ productName: 'Only Card' })]),
-      status: 'ready',
-      claimedByEmployeeId: null,
-      claimedByEmployeeName: null,
-    })
-
-    renderPage()
-    await screen.findByRole('article')
-
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
-    // The button says what it does: nothing is being finished here.
-    expect(screen.queryByRole('button', { name: /finish picking/i })).not.toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: /^close$/i }))
-
-    expect(ordersApi.releaseOrder).not.toHaveBeenCalled()
-    expect(await screen.findByText('Browse Orders list')).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })
 
@@ -1229,7 +1250,7 @@ describe('OrderDetailPage — a reported row (018 US4)', () => {
     expect(within(reported).getByRole('button', { name: 'Resolved' })).toBeInTheDocument()
     expect(within(reported).getByRole('button', { name: 'Edit report' })).toBeInTheDocument()
     expect(within(reported).queryByRole('button', { name: 'Picked' })).not.toBeInTheDocument()
-    expect(within(reported).queryByRole('button', { name: 'Report Issue' })).not.toBeInTheDocument()
+    expect(within(reported).queryByRole('button', { name: 'Report issue' })).not.toBeInTheDocument()
   })
 
   it('shows a damaged-card report with no counts line', async () => {
@@ -1353,7 +1374,7 @@ describe('OrderDetailPage — a reported row (018 US4)', () => {
 
     for (const name of ['Untouched Card', 'Pulled Card']) {
       expect(within(row(name)).getByRole('button', { name: 'Picked' })).toBeInTheDocument()
-      expect(within(row(name)).getByRole('button', { name: 'Report Issue' })).toBeInTheDocument()
+      expect(within(row(name)).getByRole('button', { name: 'Report issue' })).toBeInTheDocument()
       expect(within(row(name)).queryByRole('status')).not.toBeInTheDocument()
     }
   })
@@ -1528,7 +1549,7 @@ describe('OrderDetailPage — API-imported lines', () => {
       vi.mocked(ordersApi.reportIssue).mockRejectedValue(new ordersApi.OrderNotFoundError())
 
       renderPage()
-      await userEvent.click(await screen.findByRole('button', { name: 'Report Issue' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
       await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
       await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
 

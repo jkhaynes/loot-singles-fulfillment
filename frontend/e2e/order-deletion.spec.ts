@@ -10,7 +10,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 }
 
 async function newLoggedInPage(browser: Browser, username: string): Promise<Page> {
@@ -59,7 +59,7 @@ test('a manager deletes an untouched order through the menu and confirmation', a
   await expect(managerPage.getByRole('article', { name: /E2E-DELETE-00001/i })).toHaveCount(0)
 })
 
-test('a picker has no delete option on Browse Orders', async ({ browser }) => {
+test('a picker has no delete option on Orders', async ({ browser }) => {
   const pickerPage = await newLoggedInPage(browser, 'e2epickerseventeen')
   await pickerPage.goto('/orders')
 

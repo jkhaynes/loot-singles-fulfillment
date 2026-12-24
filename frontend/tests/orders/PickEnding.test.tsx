@@ -29,7 +29,7 @@ function label(overrides: Partial<LabelContent> = {}): LabelContent {
 }
 
 function renderEnding(content: LabelContent, onNextOrder = vi.fn()) {
-  render(<PickEnding label={content} onNextOrder={onNextOrder} onBackToDashboard={vi.fn()} />)
+  render(<PickEnding label={content} onNextOrder={onNextOrder} onBackToHome={vi.fn()} />)
   return { onNextOrder }
 }
 

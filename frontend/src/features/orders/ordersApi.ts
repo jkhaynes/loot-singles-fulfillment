@@ -469,3 +469,8 @@ export async function forceReleaseOrder(orderId: number): Promise<OrderClaimUpda
 
   return (await response.json()) as OrderClaimUpdate
 }
+
+/** The button that records a product as picked. More than one copy says so (PRD §15). */
+export function pullLabel(quantity: number): string {
+  return quantity > 1 ? `Pulled all ${quantity}` : 'Picked'
+}

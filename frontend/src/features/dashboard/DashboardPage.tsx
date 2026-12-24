@@ -1,20 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { AuthenticatedEmployee } from '../auth/authApi'
 import { getDashboard } from './dashboardApi'
-import type { DashboardData } from './dashboardApi'
 import {
   pickNextOrder,
   NoOrdersAvailableError,
   EmployeeHasActiveClaimError,
 } from '../orders/ordersApi'
-import { AlertTriangleIcon, CheckCircleIcon, ClockIcon, ShoppingBagIcon } from './icons'
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  ShoppingBagIcon,
+} from '../../components/icons'
+import { LoadError, Loading } from '../../components/LoadState'
+import { useLoad } from '../../components/useLoad'
+import { useIsPhone } from '../../components/useIsPhone'
+import { PageHeader } from '../../components/PageHeader'
+import { firstNameOf } from '../auth/firstName'
 import './DashboardPage.css'
 
 export interface DashboardPageProps {
   employee: AuthenticatedEmployee
-  onLogout: () => void | Promise<void>
 }
 
 function greetingForHour(hour: number): string {
@@ -23,45 +31,15 @@ function greetingForHour(hour: number): string {
   return 'Good evening'
 }
 
-export function DashboardPage({ employee, onLogout }: DashboardPageProps) {
+export function DashboardPage({ employee }: DashboardPageProps) {
   const navigate = useNavigate()
-  const [data, setData] = useState<DashboardData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [hasError, setHasError] = useState(false)
+  const isPhone = useIsPhone()
+  const { data, hasError, reload } = useLoad(getDashboard)
   const [isPickingNext, setIsPickingNext] = useState(false)
   const [pickNextError, setPickNextError] = useState<ReactNode | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-
-    getDashboard()
-      .then((result) => {
-        if (!cancelled) {
-          setData(result)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setHasError(true)
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false)
-        }
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const firstName = employee.displayName.split(' ')[0]
+  const firstName = firstNameOf(employee)
   const readyCount = data?.ready.count ?? 0
-
-  function statValue(count: number | undefined) {
-    return isLoading ? '…' : hasError ? '—' : (count ?? 0)
-  }
 
   async function handlePickNext() {
     setIsPickingNext(true)
@@ -91,118 +69,94 @@ export function DashboardPage({ employee, onLogout }: DashboardPageProps) {
     }
   }
 
+  const header = isPhone ? (
+    <PageHeader title="Home">
+      <span className="secondary">{firstName}</span>
+    </PageHeader>
+  ) : (
+    <PageHeader title={`${greetingForHour(new Date().getHours())}, ${firstName}`} />
+  )
+
+  if (hasError || !data) {
+    return (
+      <main className="page">
+        {header}
+        {hasError ? <LoadError what="orders" onRetry={reload} /> : <Loading what="orders" />}
+      </main>
+    )
+  }
+
   return (
-    <div className="dashboard-page">
-      <header className="dashboard-header">
-        <div>
-          <h1 className="dashboard-header__greeting">
-            {greetingForHour(new Date().getHours())}, {firstName}
-          </h1>
-          <p className="dashboard-header__subtitle">Ready to pick some orders?</p>
-          {pickNextError && (
-            <p role="alert" className="dashboard-header__error">
-              {pickNextError}
+    <main className="page">
+      {header}
+
+      {pickNextError && (
+        <div role="alert" className="alert alert--danger">
+          <p>{pickNextError}</p>
+        </div>
+      )}
+
+      {/* Holding an order is a state to reflect, not an error to report after the fact
+          (FR-026). Offering Pick Next here would produce a request known to fail. */}
+      {data.activeClaim ? (
+        <Link
+          to={`/orders/${data.activeClaim.orderId}`}
+          className="btn btn--primary btn--large btn--block"
+        >
+          {`Resume ${data.activeClaim.tcgplayerOrderId} · ${data.activeClaim.productCount} products · ${data.activeClaim.totalQuantity} cards`}
+        </Link>
+      ) : (
+        <button
+          type="button"
+          className="btn btn--primary btn--large btn--block"
+          onClick={handlePickNext}
+          disabled={isPickingNext}
+        >
+          {isPickingNext ? 'Picking…' : 'Pick Next Order'}
+        </button>
+      )}
+
+      <div className="stats">
+        <Stat status="ready" icon={<ShoppingBagIcon />} label="Ready to Pick" value={readyCount} />
+        <Stat
+          status="inProgress"
+          icon={<ClockIcon />}
+          label="In Progress"
+          value={data.inProgress.count}
+        />
+        <Stat
+          status="needsAttention"
+          icon={<AlertTriangleIcon />}
+          label="Needs Attention"
+          value={data.needsAttention.count}
+        >
+          {data.needsAttention.orders.map((order) => (
+            <p key={order.orderId} className="stat__detail">
+              <Link className="link" to={`/orders/${order.orderId}`}>
+                {order.tcgplayerOrderId}
+              </Link>
+              {` · ${order.flaggedProductNames.join(', ')}`}
             </p>
-          )}
-        </div>
-        <div className="dashboard-header__actions">
-          {/* Holding an order is a state to reflect, not an error to report after the fact
-              (FR-026). Offering Pick Next here would produce a request known to fail. */}
-          {data?.activeClaim ? (
-            <Link to={`/orders/${data.activeClaim.orderId}`} className="dashboard-resume-action">
-              {`Resume ${data.activeClaim.tcgplayerOrderId} · ${data.activeClaim.productCount} products · ${data.activeClaim.totalQuantity} cards`}
-            </Link>
-          ) : (
-            <button
-              type="button"
-              className="dashboard-pick-next-action"
-              onClick={handlePickNext}
-              disabled={isPickingNext}
-            >
-              {isPickingNext ? 'Picking…' : 'Pick Next Order'}
-            </button>
-          )}
-          <Link to="/orders" className="dashboard-orders-action">
-            Browse Orders
-          </Link>
-          <Link to="/import" className="dashboard-import-action">
-            Import Orders
-          </Link>
-          {employee.role === 'ManagerAdmin' && (
-            <Link to="/admin" className="dashboard-admin-action">
-              Manage Employees
-            </Link>
-          )}
-          <button type="button" className="dashboard-logout" onClick={() => onLogout()}>
-            Log out
-          </button>
-        </div>
-      </header>
-
-      <div className="dashboard-stats">
-        <article className="dashboard-stat" aria-label="Ready to Pick">
-          <span className="dashboard-stat__icon" data-status="ready">
-            <ShoppingBagIcon />
-          </span>
-          <div>
-            <p className="dashboard-stat__label">Ready to Pick</p>
-            <p className="dashboard-stat__value">{statValue(readyCount)}</p>
-          </div>
-        </article>
-
-        <article className="dashboard-stat" aria-label="In Progress">
-          <span className="dashboard-stat__icon" data-status="in-progress">
-            <ClockIcon />
-          </span>
-          <div>
-            <p className="dashboard-stat__label">In Progress</p>
-            <p className="dashboard-stat__value">{statValue(data?.inProgress.count)}</p>
-          </div>
-        </article>
-
-        <article className="dashboard-stat" aria-label="Needs Attention">
-          <span className="dashboard-stat__icon" data-status="needs-attention">
-            <AlertTriangleIcon />
-          </span>
-          <div>
-            <p className="dashboard-stat__label">Needs Attention</p>
-            <p className="dashboard-stat__value">{statValue(data?.needsAttention.count)}</p>
-            {data?.needsAttention.orders.map((order) => (
-              <p key={order.orderId} className="dashboard-stat__detail">
-                <Link to={`/orders/${order.orderId}`}>{order.tcgplayerOrderId}</Link>
-                {` · ${order.flaggedProductNames.join(', ')}`}
-              </p>
-            ))}
-          </div>
-        </article>
+          ))}
+        </Stat>
 
         {/* Counts sleeves still on the shelf, not orders ever picked (017 FR-036). The old
             number only ever grew, which answered nobody's question; this one falls when an order
             is packed. A packed order drops out for free, because its status is Packed. */}
-        <article className="dashboard-stat" aria-label="Awaiting Packing">
-          <span className="dashboard-stat__icon" data-status="picked">
-            <CheckCircleIcon />
-          </span>
-          {/* The way into the packing desk (T113). The count of sleeves waiting is where a packer
-              looks, and until this nothing in the application linked to the desk at all. */}
-          <Link to="/packing" className="dashboard-stat__link">
-            <p className="dashboard-stat__label">Awaiting Packing</p>
-            <p className="dashboard-stat__value">{statValue(data?.picked.count)}</p>
-          </Link>
-        </article>
+        <Stat
+          status="picked"
+          icon={<CheckCircleIcon />}
+          label="Awaiting Packing"
+          value={data.picked.count}
+          to="/packing"
+        />
       </div>
 
-      <section className="dashboard-panel">
-        <h2 className="dashboard-panel__title">Available Orders</h2>
-        {isLoading ? (
-          <p className="dashboard-panel__empty">Loading…</p>
-        ) : hasError ? (
-          <p role="alert" className="dashboard-panel__error">
-            Couldn't load orders. Try refreshing the page.
-          </p>
-        ) : readyCount > 0 ? (
-          <div className="dashboard-order-table-wrapper">
-            <table className="dashboard-order-table">
+      <section className="card stack">
+        <h2>Available Orders</h2>
+        {readyCount > 0 ? (
+          <div className="table-wrap">
+            <table className="table">
               <thead>
                 <tr>
                   <th scope="col">Order #</th>
@@ -211,15 +165,18 @@ export function DashboardPage({ employee, onLogout }: DashboardPageProps) {
                 </tr>
               </thead>
               <tbody>
-                {data!.ready.orders.map((order) => (
+                {data.ready.orders.map((order) => (
                   <tr key={order.orderId}>
                     <td>
-                      <Link className="dashboard-order-table__link" to={`/orders/${order.orderId}`}>
+                      <Link className="link" to={`/orders/${order.orderId}`}>
                         {order.tcgplayerOrderId}
                       </Link>
                     </td>
                     <td>{order.productCount}</td>
-                    <td data-emphasis={order.totalQuantity > 1 ? 'high' : undefined}>
+                    <td
+                      className={order.totalQuantity > 1 ? 'qty-high' : undefined}
+                      data-emphasis={order.totalQuantity > 1 ? 'high' : undefined}
+                    >
                       {order.totalQuantity}
                     </td>
                   </tr>
@@ -228,9 +185,54 @@ export function DashboardPage({ employee, onLogout }: DashboardPageProps) {
             </table>
           </div>
         ) : (
-          <p className="dashboard-panel__empty">No orders ready to pick right now.</p>
+          <div className="empty">
+            <p>No orders ready to pick right now.</p>
+            <Link className="btn" to="/import">
+              Go to Import
+            </Link>
+          </div>
         )}
       </section>
-    </div>
+    </main>
+  )
+}
+
+function Stat({
+  status,
+  icon,
+  label,
+  value,
+  to,
+  children,
+}: {
+  status: 'ready' | 'inProgress' | 'needsAttention' | 'picked'
+  icon: ReactNode
+  label: string
+  value: number
+  to?: string
+  children?: ReactNode
+}) {
+  const facts = (
+    <>
+      <p className="stat__label">{label}</p>
+      <p className="stat__value">{value}</p>
+    </>
+  )
+  return (
+    <article className="stat" aria-label={label}>
+      <span className="stat__icon" data-status={status}>
+        {icon}
+      </span>
+      <div>
+        {to ? (
+          <Link className="dashboard-stat__link" to={to}>
+            {facts}
+          </Link>
+        ) : (
+          facts
+        )}
+        {children}
+      </div>
+    </article>
   )
 }

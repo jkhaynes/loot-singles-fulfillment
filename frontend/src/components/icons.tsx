@@ -3,6 +3,7 @@ import type { SVGProps } from 'react'
 type IconProps = SVGProps<SVGSVGElement>
 
 const shared = {
+  className: 'icon',
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
@@ -45,6 +46,43 @@ export function CheckCircleIcon(props: IconProps) {
     <svg {...shared} {...props}>
       <circle cx="12" cy="12" r="9" />
       <path d="m8 12 3 3 5-6" />
+    </svg>
+  )
+}
+
+export function HomeIcon(props: IconProps) {
+  return (
+    <svg {...shared} {...props}>
+      <path d="m3 11 9-8 9 8" />
+      <path d="M5 9.5V20h14V9.5" />
+      <path d="M10 20v-6h4v6" />
+    </svg>
+  )
+}
+
+export function ListIcon(props: IconProps) {
+  return (
+    <svg {...shared} {...props}>
+      <path d="M9 6h12M9 12h12M9 18h12" />
+      <path d="M4 6h.01M4 12h.01M4 18h.01" />
+    </svg>
+  )
+}
+
+export function ImportIcon(props: IconProps) {
+  return (
+    <svg {...shared} {...props}>
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M4 20h16" />
+    </svg>
+  )
+}
+
+export function MoreIcon(props: IconProps) {
+  return (
+    <svg {...shared} {...props}>
+      <path d="M5 12h.01M12 12h.01M19 12h.01" />
     </svg>
   )
 }

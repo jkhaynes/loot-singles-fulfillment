@@ -125,7 +125,7 @@ describe('OrdersPage deletion', () => {
 
     renderPage()
     await openRowMenu('SYN-0001')
-    await userEvent.click(screen.getByRole('heading', { name: 'Browse Orders' }))
+    await userEvent.click(screen.getByRole('heading', { name: 'Orders' }))
 
     expect(screen.queryByRole('menuitem', { name: 'Delete order…' })).not.toBeInTheDocument()
   })

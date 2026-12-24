@@ -17,10 +17,10 @@ import './PickEnding.css'
 export interface PickEndingProps {
   label: LabelContent
   onNextOrder: () => void
-  onBackToDashboard: () => void
+  onBackToHome: () => void
 }
 
-export function PickEnding({ label, onNextOrder, onBackToDashboard }: PickEndingProps) {
+export function PickEnding({ label, onNextOrder, onBackToHome }: PickEndingProps) {
   /**
    * Whether a label has been *requested*, not whether paper came out. The application cannot
    * detect that, so it never records printing as a fact about the order — this only decides which
@@ -34,8 +34,8 @@ export function PickEnding({ label, onNextOrder, onBackToDashboard }: PickEnding
   }
 
   const setAside = label.setAsideCount
-  const primary = 'pick-ending__button pick-ending__primary'
-  const secondary = 'pick-ending__button pick-ending__secondary'
+  const primary = 'btn btn--large btn--block btn--primary pick-ending__primary'
+  const secondary = 'btn btn--large btn--block'
 
   return (
     <section className="pick-ending" aria-label={label.isHeld ? 'Pick ended' : 'Pick complete'}>
@@ -101,8 +101,8 @@ export function PickEnding({ label, onNextOrder, onBackToDashboard }: PickEnding
         >
           Next order
         </button>
-        <button type="button" className="pick-ending__quiet" onClick={onBackToDashboard}>
-          Back to dashboard
+        <button type="button" className="btn btn--quiet" onClick={onBackToHome}>
+          Back to Home
         </button>
       </div>
 

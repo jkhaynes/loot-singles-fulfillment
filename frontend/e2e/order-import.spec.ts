@@ -14,7 +14,7 @@ async function login(page: import('@playwright/test').Page) {
   await page.getByLabel(/username/i).fill('e2emanager')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 }
 
 test('guards navigation and distinguishes deliberate cancellation from interruption', async ({
@@ -22,7 +22,7 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
 }) => {
   test.setTimeout(60_000)
   await login(page)
-  await page.getByRole('link', { name: /import orders/i }).click()
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
   await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
   await page.getByRole('button', { name: /import orders/i }).click()
   await expect(page.getByText(/1 of 3 orders processed/i)).toBeVisible()
@@ -35,7 +35,7 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
     }),
   ).toBe(true)
 
-  await page.getByRole('link', { name: /back to dashboard/i }).click()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
   await expect(page.getByRole('alertdialog')).toContainText(/completed orders remain imported/i)
   await page.getByRole('button', { name: /stay and continue/i }).click()
   await expect(page).toHaveURL(/\/import$/)
@@ -46,11 +46,11 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
   await page.getByRole('button', { name: /leave and stop/i }).click()
   await expect(page).toHaveURL(/\/$/)
 
-  await page.getByRole('link', { name: /browse orders/i }).click()
+  await page.getByRole('link', { name: /^orders/i }).click()
   await expect(page.getByRole('article', { name: /PARTIAL-BATCH-VALID-1/i })).toBeVisible()
   await expect(page.getByRole('article', { name: /PARTIAL-BATCH-VALID-2/i })).toHaveCount(0)
 
-  await page.getByRole('link', { name: /import orders/i }).click()
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
   await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
   await page.getByRole('button', { name: /import orders/i }).click()
   await expect(page.getByText(/3 of 3 orders processed/i)).toBeVisible()
@@ -83,26 +83,26 @@ for (const viewport of [
     await page.setViewportSize(viewport)
     await login(page)
 
-    await page.getByRole('link', { name: /import orders/i }).click()
+    await page.getByRole('link', { name: 'Import', exact: true }).click()
     await expect(page).toHaveURL(/\/import$/)
-    await expect(page.getByRole('link', { name: /back to dashboard/i })).toBeVisible()
-    await expect(page.getByRole('link', { name: /browse orders/i })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible()
+    await expect(page.getByRole('link', { name: /^orders/i })).toBeVisible()
 
-    await page.getByRole('link', { name: /back to dashboard/i }).click()
+    await page.getByRole('link', { name: 'Home', exact: true }).click()
     await expect(page).toHaveURL(/\/$/)
-    await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 
-    await page.getByRole('link', { name: /import orders/i }).click()
+    await page.getByRole('link', { name: 'Import', exact: true }).click()
     await expect(page).toHaveURL(/\/import$/)
     await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
     await page.getByRole('button', { name: /import orders/i }).click()
     await expect(page.getByText(/[12] of 3 orders processed/i)).toBeVisible()
     await expect(page.getByText(/3 of 3/)).toBeVisible()
     await expect(page.locator('[data-outcome="rejected"]').first()).toBeVisible()
-    await page.getByRole('link', { name: /back to dashboard/i }).click()
-    await page.getByRole('link', { name: /browse orders/i }).click()
+    await page.getByRole('link', { name: 'Home', exact: true }).click()
+    await page.getByRole('link', { name: /^orders/i }).click()
     await expect(page).toHaveURL(/\/orders$/)
-    await expect(page.getByRole('heading', { name: /browse orders/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Orders', exact: true })).toBeVisible()
 
     const seededOrder = page.getByRole('article', { name: /E2E-ORDER-00001/i })
     await expect(seededOrder).toContainText('Ready')

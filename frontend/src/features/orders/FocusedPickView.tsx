@@ -4,12 +4,14 @@ import type { SetGroup } from './orderGrouping'
 import { OrderFinish } from './OrderFinish'
 import { ReportIssueForm } from './ReportIssueForm'
 import { ReportedIssueDetails } from './ReportedIssueDetails'
-import { nonEnglishLanguage, pickingIssueTypeLabel } from './ordersApi'
+import { nonEnglishLanguage, pickingIssueTypeLabel, pullLabel } from './ordersApi'
 import type { PickingIssueDetail, ReportIssueRequest } from './ordersApi'
 import { LineCardImage } from './LineCardImage'
 
 /**
  * Picking one card at a time (016-mobile-picking, PRD §8, §12, §18).
+ *
+ * Only for the person holding the order. Everyone else sees the whole order, on any size (023).
  *
  * Two rules shape the screen:
  *
@@ -24,18 +26,11 @@ import { LineCardImage } from './LineCardImage'
 
 export interface FocusedPickViewProps {
   groups: SetGroup[]
-  canRecordOutcome: boolean
-  /** Why recording is unavailable, shown instead of the action. */
-  blockedReason: string | null
   recordingLineId: number | null
   onPicked: (lineId: number) => void
   onReportIssue: (lineId: number, request: ReportIssueRequest) => void
   /** The picker has completed the order from the final review. */
-  onCompleted?: () => void
-  /** The order is free and this employee could take it (FR-024). */
-  canClaim?: boolean
-  isClaiming?: boolean
-  onClaim?: () => void
+  onCompleted: () => void
 }
 
 /** Minimum horizontal travel before a drag counts as a swipe rather than a tap. */
@@ -43,22 +38,20 @@ const SWIPE_THRESHOLD_PX = 50
 
 /* Shown when a line has no image, or none of its sources loads (PRD §17). */
 const noImage = (
-  <div className="focused-pick__placeholder">
+  <div className="focused-pick__placeholder small muted">
     <span>No image</span>
   </div>
 )
 
+const newSetLabel = (set: SetGroup) =>
+  `New set · ${set.cardCount} ${set.cardCount === 1 ? 'card' : 'cards'}`
+
 export function FocusedPickView({
   groups,
-  canRecordOutcome,
-  blockedReason,
   recordingLineId,
   onPicked,
   onReportIssue,
   onCompleted,
-  canClaim = false,
-  isClaiming = false,
-  onClaim,
 }: FocusedPickViewProps) {
   const orderedLines = useMemo(() => groups.flatMap((group) => group.lines), [groups])
 
@@ -110,9 +103,8 @@ export function FocusedPickView({
     return (
       <OrderFinish
         groups={groups}
-        isHolding={canRecordOutcome}
         onReturnToLine={(lineId) => goTo(lineId)}
-        onComplete={() => onCompleted?.()}
+        onComplete={onCompleted}
         onBackToCards={() => setIsReviewing(false)}
       />
     )
@@ -146,23 +138,25 @@ export function FocusedPickView({
       {/* Where the picker is standing, answered before anything else. */}
       <div className="focused-pick__box">
         <div className="focused-pick__boxRow">
-          <p className="focused-pick__boxName">{box?.setName}</p>
-          <span className="focused-pick__boxCount">
-            {`${progress.currentSetPosition} of ${progress.currentSetSize}`}
+          <h1 className="focused-pick__boxName">{box?.setName}</h1>
+          {/* "Product", not "Card": this walks order lines, and a line of three is one product
+              but three cards to pull. Calling it a card count understated the pile in exactly
+              the orders where quantity matters most (FR-021, PRD §5.3). */}
+          <span className="focused-pick__counter secondary">
+            {`Product ${currentIndex + 1} of ${orderedLines.length}`}
           </span>
         </div>
-        <div className="focused-pick__boxBar">
-          <div className="focused-pick__boxFill" style={{ width: `${boxFill}%` }} />
+        <div className="progress">
+          <div className="progress__fill" style={{ width: `${boxFill}%` }} />
         </div>
-        {enteredSet && (
-          <p className="focused-pick__entering">
-            {`New box · ${enteredSet.cardCount} ${enteredSet.cardCount === 1 ? 'card' : 'cards'}`}
-          </p>
-        )}
+        <p className="focused-pick__boxFacts small secondary">
+          <span>{enteredSet ? newSetLabel(enteredSet) : 'In this set'}</span>
+          <span>{`${progress.currentSetPosition} of ${progress.currentSetSize}`}</span>
+        </p>
       </div>
 
       <article
-        className={`focused-pick__card${isPicked ? ' focused-pick__card--picked' : ''}`}
+        className={`card focused-pick__card${isPicked ? ' focused-pick__card--picked' : ''}`}
         aria-label={`Product ${line.productName}`}
       >
         {line.imageUrl !== null ? (
@@ -187,7 +181,7 @@ export function FocusedPickView({
             <span className="focused-pick__variant">{line.variant.toUpperCase()}</span>
           )}
         </p>
-        <p className="focused-pick__detail">
+        <p className="small secondary">
           {[line.rarity, line.condition, nonEnglishLanguage(line.language)]
             .filter(Boolean)
             .join(' · ')}
@@ -195,7 +189,7 @@ export function FocusedPickView({
 
         {/* The costliest picking error in the shop (PRD §5.3, §15, and the §2 example). */}
         {line.quantity > 1 && (
-          <p className="focused-pick__quantity">
+          <p className="qty-pull focused-pick__quantity">
             <strong data-emphasis="high">{line.quantity}</strong>
             <span>copies to pull</span>
           </p>
@@ -219,7 +213,7 @@ export function FocusedPickView({
         )}
       </article>
 
-      {isReportingIssue && canRecordOutcome && (
+      {isReportingIssue && (
         <ReportIssueForm
           lineId={line.id}
           isSubmitting={isRecording}
@@ -235,77 +229,56 @@ export function FocusedPickView({
       )}
 
       {/* Pinned in thumb reach: the record action is never scrolled past. */}
-      <div className="focused-pick__dock">
-        {canRecordOutcome && isReported && line.currentIssue && !isReportingIssue ? (
+      <div className="dock">
+        {isReported && line.currentIssue && !isReportingIssue ? (
           // A reported product offers only moving on. The Picked button used to stay, reading
           // "Pulled all 4" on a product reported as 3 of 4, and one tap on it replaced the report
           // (018 FR-005, FR-006). Corrections live behind the chip, not in the dock.
-          <button type="button" className="focused-pick__picked" onClick={goNext}>
+          <button
+            type="button"
+            className="btn btn--primary btn--large btn--block focused-pick__picked"
+            onClick={goNext}
+          >
             Next card ›
           </button>
-        ) : canRecordOutcome && !isReportingIssue ? (
-          <>
+        ) : (
+          !isReportingIssue && (
             <button
               type="button"
-              className="focused-pick__picked"
+              className="btn btn--primary btn--large btn--block focused-pick__picked"
               aria-pressed={isPicked}
               disabled={isRecording}
               onClick={() => onPicked(line.id)}
             >
-              {isRecording
-                ? 'Recording…'
-                : isPicked
-                  ? 'Picked ✓'
-                  : line.quantity > 1
-                    ? `Pulled all ${line.quantity}`
-                    : 'Picked'}
+              {isRecording ? 'Recording…' : isPicked ? 'Picked ✓' : pullLabel(line.quantity)}
             </button>
-            <button
-              type="button"
-              className="focused-pick__report"
-              disabled={isRecording}
-              onClick={() => setIsReportingIssue(true)}
-            >
-              Report an issue
-            </button>
-          </>
-        ) : canClaim ? (
-          // On an unclaimed order this IS the action, so it takes the dock's primary slot —
-          // the same control Picked occupies once the order is held — rather than sitting as a
-          // chip in the top bar above a passive "not claimed" message.
-          <button
-            type="button"
-            className="focused-pick__picked"
-            disabled={isClaiming}
-            onClick={onClaim}
-          >
-            {isClaiming ? 'Claiming…' : 'Claim'}
-          </button>
-        ) : (
-          !canRecordOutcome &&
-          blockedReason && <p className="focused-pick__blocked">{blockedReason}</p>
+          )
         )}
 
         <nav className="focused-pick__navigation" aria-label="Move between cards">
           <button
             type="button"
+            className="btn btn--quiet"
             aria-label="Previous card"
             onClick={goPrevious}
             disabled={currentIndex <= 0}
           >
-            ‹
+            Back
           </button>
-          {/* Labelled: the band above shows a position within the box, and in a single-box
-              order the two would otherwise read as the same number twice.
-
-              "Product", not "Card": this walks order lines, and a line of three is one product
-              but three cards to pull. Calling it a card count understated the pile in exactly
-              the orders where quantity matters most (FR-021, PRD §5.3). */}
-          <span className="focused-pick__counter">
-            {`Product ${currentIndex + 1} of ${orderedLines.length}`}
-          </span>
-          <button type="button" aria-label="Next card" onClick={goNext}>
-            ›
+          {!(isReported && line.currentIssue) && !isReportingIssue ? (
+            <button
+              type="button"
+              className="btn btn--quiet"
+              disabled={isRecording}
+              onClick={() => setIsReportingIssue(true)}
+            >
+              Report issue
+            </button>
+          ) : (
+            <span />
+          )}
+          <button type="button" className="btn btn--quiet" aria-label="Next card" onClick={goNext}>
+            {currentIndex === orderedLines.length - 1 ? 'Review' : isPicked ? 'Next' : 'Skip'}
           </button>
         </nav>
       </div>
@@ -313,19 +286,12 @@ export function FocusedPickView({
       {issue && (
         <ReportedIssueSheet
           issue={issue}
-          // Corrections are recording, so they follow the same rule the dock does (018 FR-018).
-          corrections={
-            canRecordOutcome
-              ? {
-                  isSaving: isRecording,
-                  onResolved: () => onPicked(line.id),
-                  onEdit: () => {
-                    setIsShowingIssue(false)
-                    setIsReportingIssue(true)
-                  },
-                }
-              : null
-          }
+          isSaving={isRecording}
+          onResolved={() => onPicked(line.id)}
+          onEdit={() => {
+            setIsShowingIssue(false)
+            setIsReportingIssue(true)
+          }}
           onClose={() => setIsShowingIssue(false)}
         />
       )}
@@ -339,42 +305,33 @@ export function FocusedPickView({
  */
 function ReportedIssueSheet({
   issue,
-  corrections,
+  isSaving,
+  onResolved,
+  onEdit,
   onClose,
 }: {
   issue: PickingIssueDetail
-  /** Present only when the picker can record; otherwise the sheet is read-only. */
-  corrections: {
-    isSaving: boolean
-    onResolved: () => void
-    onEdit: () => void
-  } | null
+  isSaving: boolean
+  onResolved: () => void
+  onEdit: () => void
   onClose: () => void
 }) {
   return (
-    <div className="focused-pick__sheetBackdrop">
-      <section role="dialog" aria-label="Reported issue" className="focused-pick__sheet">
-        <h3 className="focused-pick__sheetTitle">Reported issue</h3>
+    <div className="overlay overlay--sheet">
+      <section role="dialog" aria-label="Reported issue" className="dialog focused-pick__sheet">
+        <h2>Reported issue</h2>
         <ReportedIssueDetails issue={issue} className="focused-pick__sheetFacts" />
         <div className="focused-pick__sheetActions">
-          {corrections && (
-            <>
-              {/* Records the product as picked, replacing the report as any later outcome does
+          {/* Records the product as picked, replacing the report as any later outcome does
                   (015), whatever the issue was (018 FR-015). The sheet stays up until that lands,
                   so a failed save changes nothing. */}
-              <button
-                type="button"
-                disabled={corrections.isSaving}
-                onClick={corrections.onResolved}
-              >
-                Resolved
-              </button>
-              <button type="button" disabled={corrections.isSaving} onClick={corrections.onEdit}>
-                Edit report
-              </button>
-            </>
-          )}
-          <button type="button" onClick={onClose}>
+          <button type="button" className="btn btn--large" disabled={isSaving} onClick={onResolved}>
+            Resolved
+          </button>
+          <button type="button" className="btn btn--large" disabled={isSaving} onClick={onEdit}>
+            Edit report
+          </button>
+          <button type="button" className="btn btn--quiet" onClick={onClose}>
             Close
           </button>
         </div>

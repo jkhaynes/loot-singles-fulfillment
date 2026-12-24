@@ -39,28 +39,16 @@ async function openFirstOrder(page: import('@playwright/test').Page) {
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
 }
 
-// 016-mobile-picking. A phone gets the card view and nothing else, so the first product on
-// screen is the first of the first box after grouping — Lorcana sorts before Magic and Pokemon
-// — not whichever line TCGplayer happened to list first.
-test('order detail shows one card on a mobile viewport, without horizontal scroll', async ({
+// 023: one card at a time is for picking (mobile-picking.spec.ts). An order nobody holds is shown
+// whole on a phone too, as a list to read before claiming it.
+test('an unclaimed order shows every product on a mobile viewport, without horizontal scroll', async ({
   page,
 }) => {
   await openFirstOrder(page)
 
-  await expect(page.getByRole('heading', { name: 'Elsa', level: 2 })).toBeVisible()
-  await expect(page.getByRole('article')).toHaveCount(1)
+  await expect(page.getByRole('article')).toHaveCount(4)
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible()
   expect(await hasHorizontalScroll(page)).toBe(false)
-})
-
-// There is deliberately no "the whole order also fits a phone" test any more: a phone cannot
-// reach that view. The Product Owner removed the toggle on 2026-09-21 so the control it
-// occupied could become the way out to the dashboard, which pickers did ask for.
-test('a phone offers no way to the whole-order view', async ({ page }) => {
-  await openFirstOrder(page)
-
-  await expect(page.getByRole('heading', { name: 'Elsa', level: 2 })).toBeVisible()
-  await expect(page.getByRole('button', { name: /whole order/i })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: /dashboard/i })).toBeVisible()
 })
 
 test.describe('on a desktop viewport', () => {
@@ -75,3 +63,34 @@ test.describe('on a desktop viewport', () => {
     await expect(page.getByRole('button', { name: /one card at a time/i })).toHaveCount(0)
   })
 })
+
+// 023-order-types ticket 1: nothing runs off the side of any page.
+for (const width of [320, 390, 1280]) {
+  test(`no page scrolls sideways at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/')
+    await page.getByLabel(/username/i).fill('e2emanager')
+    await page.getByLabel(/pin/i).fill('1234')
+    await page.getByRole('button', { name: /log in/i }).click()
+    await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
+
+    for (const [path, title] of [
+      ['/', /^home$|E2E/i],
+      ['/orders', 'Orders'],
+      ['/import', 'Import'],
+      ['/packing', 'Packing'],
+      ['/admin', 'Manage Employees'],
+      ['/more', 'More'],
+    ] as const) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
+      await expect(page.getByText(/^Loading/)).toHaveCount(0)
+      expect(await hasHorizontalScroll(page), path).toBe(false)
+    }
+
+    await page.goto('/')
+    await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
+    await expect(page.getByRole('article').first()).toBeVisible()
+    expect(await hasHorizontalScroll(page), 'an open order').toBe(false)
+  })
+}

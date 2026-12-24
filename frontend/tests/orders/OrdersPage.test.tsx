@@ -200,7 +200,19 @@ describe('OrdersPage', () => {
 
     renderPage()
 
-    expect(await screen.findByText(/no imported orders/i)).toBeInTheDocument()
+    expect(await screen.findByText(/no orders yet/i)).toBeInTheDocument()
+  })
+
+  it('loads the orders when tried again after a failure', async () => {
+    vi.mocked(ordersApi.getOrders)
+      .mockRejectedValueOnce(new Error('server unavailable'))
+      .mockResolvedValue([])
+
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText(/no orders yet/i)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows a distinct error state when loading fails', async () => {
@@ -208,8 +220,8 @@ describe('OrdersPage', () => {
 
     renderPage()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.?t load imported orders/i)
-    expect(screen.queryByText(/no imported orders/i)).not.toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.?t load orders/i)
+    expect(screen.queryByText(/no orders yet/i)).not.toBeInTheDocument()
   })
 
   it('shows a Claim action for an unclaimed order and navigates to it on success', async () => {

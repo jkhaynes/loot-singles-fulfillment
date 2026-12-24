@@ -1,71 +1,31 @@
 @import './styles/tokens.css';
+@import './styles/components.css';
 
-:root {
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: var(--font-size-body) / 145% var(--font-sans);
-  letter-spacing: 0.18px;
-  color-scheme: dark;
-  color: var(--color-text-primary);
-  background: var(--color-background);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
+/* App-wide layout only. Colors, sizes and components come from the design system (design/). */
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  min-height: 100svh;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
+  min-height: 100dvh;
 }
 
-body {
-  margin: 0;
+#root > main {
+  flex: 1;
+  align-content: start;
 }
 
-h1,
-h2 {
-  font-family: var(--font-heading);
-  font-weight: 500;
-  color: var(--color-text-primary);
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
 }
 
-h1 {
-  font-size: var(--font-size-display);
-  letter-spacing: -1.68px;
-  margin: var(--space-6) 0;
-  @media (max-width: 1024px) {
-    font-size: var(--font-size-h1);
-    margin: var(--space-5) 0;
+/* One width decides phone or computer: useIsPhone.ts uses the same one. */
+@media (max-width: 699px) {
+  .desk {
+    display: none !important;
   }
-}
-h2 {
-  font-size: var(--font-size-h2);
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 var(--space-2);
-}
-p {
-  margin: 0;
-}
 
-code {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: var(--radius-small);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  line-height: 135%;
-  padding: var(--space-1) var(--space-2);
-  background: var(--color-surface-elevated);
+  #root > main.page {
+    padding-top: 0;
+  }
 }

@@ -12,11 +12,10 @@ function renderView(
 ) {
   const props = {
     groups: groupOrderLines(lines),
-    canRecordOutcome: true,
-    blockedReason: null,
     recordingLineId: null,
     onPicked: vi.fn(),
     onReportIssue: vi.fn(),
+    onCompleted: vi.fn(),
     ...overrides,
   }
 
@@ -56,7 +55,7 @@ describe('FocusedPickView — one card at a time', () => {
     // broken. What was actually pulled is checked on the review screen.
     const { container } = renderView(oneBox())
 
-    expect(container.querySelector<HTMLElement>('.focused-pick__boxFill')?.style.width).toBe('33%')
+    expect(container.querySelector<HTMLElement>('.progress__fill')?.style.width).toBe('33%')
   })
 })
 
@@ -134,7 +133,7 @@ describe('FocusedPickView — moving is never blocked', () => {
 
     // The card is still there — this is a band, not an interstitial.
     expect(screen.getByRole('heading', { name: 'Card Beta' })).toBeInTheDocument()
-    expect(screen.getByText(/new box/i)).toBeInTheDocument()
+    expect(screen.getByText(/new set/i)).toBeInTheDocument()
   })
 })
 
@@ -194,7 +193,7 @@ describe('FocusedPickView — recording is explicit', () => {
     const lines = oneBox()
     const { props } = renderView(lines)
 
-    await user.click(screen.getByRole('button', { name: /report an issue/i }))
+    await user.click(screen.getByRole('button', { name: /report issue/i }))
     await user.click(screen.getByRole('button', { name: /submit issue/i }))
 
     expect(props.onReportIssue).toHaveBeenCalledTimes(1)
@@ -325,27 +324,6 @@ describe('FocusedPickView — card image', () => {
   })
 })
 
-describe('FocusedPickView — claim lost mid-pick', () => {
-  const blocked = { canRecordOutcome: false, blockedReason: 'A manager released this order.' }
-
-  it('withdraws the recording actions and explains why', () => {
-    renderView(oneBox(), blocked)
-
-    expect(screen.queryByRole('button', { name: /^picked/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /report an issue/i })).not.toBeInTheDocument()
-    expect(screen.getByText('A manager released this order.')).toBeInTheDocument()
-  })
-
-  it('still allows navigation, so the picker can see what they were holding', async () => {
-    const user = userEvent.setup()
-    renderView(oneBox(), blocked)
-
-    await user.click(next())
-
-    expect(screen.getByRole('heading', { name: 'Second Card' })).toBeInTheDocument()
-  })
-})
-
 describe('FocusedPickView — the final review', () => {
   it('opens past the last card, listing every product', async () => {
     const user = userEvent.setup()
@@ -403,54 +381,6 @@ describe('FocusedPickView — the final review', () => {
   })
 })
 
-// The claim action started life as a small chip in the top bar, beside the order code, while
-// the dock showed a passive "not claimed" message. On an unclaimed order Claim *is* the action,
-// so it belongs in the dock at the same weight as Picked, in reach of the thumb.
-describe('FocusedPickView — claiming an order you are viewing', () => {
-  const viewing = {
-    canRecordOutcome: false,
-    blockedReason: 'This order is not claimed, so picks cannot be recorded.',
-  }
-
-  it('offers Claim in the dock, not a passive message', async () => {
-    const onClaim = vi.fn()
-    renderView(oneBox(), { ...viewing, canClaim: true, onClaim })
-
-    const claim = screen.getByRole('button', { name: /^claim$/i })
-    expect(claim).toBeInTheDocument()
-    // The dock's primary slot, the same control Picked occupies once the order is held.
-    expect(claim).toHaveClass('focused-pick__picked')
-    expect(screen.queryByText(/not claimed/i)).not.toBeInTheDocument()
-
-    await userEvent.setup().click(claim)
-    expect(onClaim).toHaveBeenCalledTimes(1)
-  })
-
-  it('says it is claiming while the request is in flight', () => {
-    renderView(oneBox(), { ...viewing, canClaim: true, isClaiming: true, onClaim: vi.fn() })
-
-    expect(screen.getByRole('button', { name: /claiming/i })).toBeDisabled()
-  })
-
-  it('falls back to the explanation when the order cannot be claimed', () => {
-    renderView(oneBox(), {
-      canRecordOutcome: false,
-      blockedReason: 'Sam is picking this order.',
-      canClaim: false,
-    })
-
-    expect(screen.queryByRole('button', { name: /^claim$/i })).not.toBeInTheDocument()
-    expect(screen.getByText('Sam is picking this order.')).toBeInTheDocument()
-  })
-
-  it('offers picking rather than claiming once the order is held', () => {
-    renderView(oneBox(), { canRecordOutcome: true, canClaim: false })
-
-    expect(screen.getByRole('button', { name: /^picked$/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^claim$/i })).not.toBeInTheDocument()
-  })
-})
-
 // 018-phone-issue-card. A reported product kept the actions of an untouched one: its main button
 // still read "Pulled all 4" on a product reported as 3 of 4, and one tap on it replaced the report.
 // A reported product now shows its issue on a chip, and its dock offers only moving on.
@@ -492,7 +422,7 @@ describe('FocusedPickView — a reported product (018 US1)', () => {
     expect(next()).toBeInTheDocument()
     expect(previous()).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^picked|^pulled all/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /report an issue/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /report issue/i })).not.toBeInTheDocument()
   })
 
   it('keeps the product identity and its quantity emphasis', () => {
@@ -546,7 +476,7 @@ describe('FocusedPickView — a reported product (018 US1)', () => {
     renderView([buildLine({ set: 'Alpha', productName: 'Untouched', quantity: 4 })])
 
     expect(screen.getByRole('button', { name: 'Pulled all 4' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /report an issue/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /report issue/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Next card ›' })).not.toBeInTheDocument()
   })
 
@@ -555,17 +485,6 @@ describe('FocusedPickView — a reported product (018 US1)', () => {
 
     expect(screen.getByRole('button', { name: /picked ✓/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Card Not Found' })).not.toBeInTheDocument()
-  })
-
-  it('shows the chip to someone who cannot record, and keeps their dock as it was', () => {
-    renderView(reportedFirst(), {
-      canRecordOutcome: false,
-      blockedReason: 'A manager released this order.',
-    })
-
-    expect(screen.getByRole('button', { name: 'Card Not Found' })).toBeInTheDocument()
-    expect(screen.getByText('A manager released this order.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Next card ›' })).not.toBeInTheDocument()
   })
 })
 
@@ -803,19 +722,6 @@ describe('FocusedPickView — correcting a report (018 US3)', () => {
     expect(props.onPicked).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Card Not Found' })).toBeInTheDocument()
   })
-
-  it('offers only Close to someone who cannot record', async () => {
-    const user = userEvent.setup()
-    renderView(reportedFirst(), { canRecordOutcome: false, blockedReason: 'Not yours.' })
-
-    await openSheet(user)
-
-    expect(
-      within(sheet())
-        .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['Close'])
-  })
 })
 
 // T038 (branch review BR-001). The chip needs both a reported outcome and a report; the dock used
@@ -836,7 +742,7 @@ describe('FocusedPickView — reported with no report to show (018 BR-001)', () 
     ])
 
     expect(screen.getByRole('button', { name: 'Pulled all 4' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /report an issue/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /report issue/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Next card ›' })).not.toBeInTheDocument()
   })
 })

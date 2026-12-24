@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, Link, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ImportPage } from '../../src/features/import/ImportPage'
 import * as importApi from '../../src/features/import/importApi'
@@ -19,7 +19,16 @@ async function* snapshots(...items: importApi.ImportSnapshot[]) {
 function renderImportPage(initialEntries = ['/import'], initialIndex?: number) {
   const router = createMemoryRouter(
     [
-      { path: '/import', element: <ImportPage /> },
+      {
+        path: '/import',
+        // Stands in for the navigation, which is how people leave this page.
+        element: (
+          <>
+            <Link to="/">Home</Link>
+            <ImportPage />
+          </>
+        ),
+      },
       { path: '/', element: <p>Dashboard destination</p> },
     ],
     { initialEntries, initialIndex },
@@ -83,13 +92,6 @@ const base: importApi.ImportSnapshot = {
 
 describe('ImportPage', () => {
   beforeEach(() => vi.resetAllMocks())
-
-  it('provides a button-style return to Dashboard without premature Orders navigation', () => {
-    renderImportPage()
-
-    expect(screen.getByRole('link', { name: /back to dashboard/i })).toHaveAttribute('href', '/')
-    expect(screen.queryByRole('link', { name: /browse orders/i })).not.toBeInTheDocument()
-  })
 
   it('submits a file and renders progress and specific per-order outcomes', async () => {
     vi.mocked(importApi.importPackingSlip).mockReturnValue(
@@ -204,7 +206,7 @@ describe('ImportPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /import orders/i }))
     await screen.findByText(/1 of 2/)
 
-    await userEvent.click(screen.getByRole('link', { name: /back to dashboard/i }))
+    await userEvent.click(screen.getByRole('link', { name: 'Home' }))
     await userEvent.click(screen.getByRole('button', { name: /stay and continue/i }))
     expect(
       screen.getByRole('heading', {
@@ -213,7 +215,7 @@ describe('ImportPage', () => {
     ).toBeInTheDocument()
     expect(importMock.mock.calls[0][1]?.aborted).toBe(false)
 
-    await userEvent.click(screen.getByRole('link', { name: /back to dashboard/i }))
+    await userEvent.click(screen.getByRole('link', { name: 'Home' }))
     await userEvent.click(screen.getByRole('button', { name: /leave and stop/i }))
     expect(await screen.findByText(/dashboard destination/i)).toBeInTheDocument()
     expect(importMock.mock.calls[0][1]?.aborted).toBe(true)
@@ -610,11 +612,11 @@ describe('ImportPage', () => {
       window.dispatchEvent(whileRunning)
       expect(whileRunning.defaultPrevented).toBe(true)
 
-      await userEvent.click(screen.getByRole('link', { name: /back to dashboard/i }))
+      await userEvent.click(screen.getByRole('link', { name: 'Home' }))
       await userEvent.click(screen.getByRole('button', { name: /stay and continue/i }))
       expect(importMock.mock.calls[0][0]?.aborted).toBe(false)
 
-      await userEvent.click(screen.getByRole('link', { name: /back to dashboard/i }))
+      await userEvent.click(screen.getByRole('link', { name: 'Home' }))
       await userEvent.click(screen.getByRole('button', { name: /leave and stop/i }))
       expect(await screen.findByText(/dashboard destination/i)).toBeInTheDocument()
       expect(importMock.mock.calls[0][0]?.aborted).toBe(true)

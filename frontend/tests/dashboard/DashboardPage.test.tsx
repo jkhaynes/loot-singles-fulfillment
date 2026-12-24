@@ -30,11 +30,11 @@ function dashboardData(sections: Partial<dashboardApi.DashboardData>): dashboard
   }
 }
 
-function renderDashboard(onLogout = vi.fn()) {
+function renderDashboard() {
   return render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
-        <Route path="/" element={<DashboardPage employee={employee} onLogout={onLogout} />} />
+        <Route path="/" element={<DashboardPage employee={employee} />} />
         <Route path="/orders/:orderId" element={<p>Order detail page</p>} />
         <Route path="/packing" element={<p>Packing desk page</p>} />
       </Routes>
@@ -244,7 +244,19 @@ describe('DashboardPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.?t load/i)
     expect(screen.queryByText(/no orders ready to pick/i)).not.toBeInTheDocument()
-    expect(screen.getByText('Ready to Pick').nextElementSibling).toHaveTextContent('—')
+    expect(screen.queryByText('Ready to Pick')).not.toBeInTheDocument()
+  })
+
+  it('loads Home when tried again after a failure', async () => {
+    vi.mocked(dashboardApi.getDashboard)
+      .mockRejectedValueOnce(new Error('server unavailable'))
+      .mockResolvedValue(dashboardData({}))
+    renderDashboard()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText(/no orders ready to pick/i)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows an empty-state message when there are no Ready orders', async () => {
@@ -272,31 +284,6 @@ describe('DashboardPage', () => {
       expect(within(tile).getByText('0')).toBeInTheDocument()
     }
     expect(screen.queryByText(/not yet available/i)).not.toBeInTheDocument()
-  })
-
-  it('invokes logout when the logout control is activated', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ ready: { count: 0, orders: [] } }),
-    )
-    const onLogout = vi.fn()
-    const user = userEvent.setup()
-
-    renderDashboard(onLogout)
-    await screen.findByText(/no orders ready to pick/i)
-    await user.click(screen.getByRole('button', { name: /log out/i }))
-
-    expect(onLogout).toHaveBeenCalledOnce()
-  })
-
-  it('provides a prominent Import Orders action targeting the import screen', async () => {
-    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
-      dashboardData({ ready: { count: 0, orders: [] } }),
-    )
-
-    renderDashboard()
-    await screen.findByText(/no orders ready to pick/i)
-
-    expect(screen.getByRole('link', { name: /import orders/i })).toHaveAttribute('href', '/import')
   })
 
   it('claims and navigates to the assigned order when Pick Next Order succeeds', async () => {

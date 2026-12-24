@@ -32,7 +32,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 }
 
 test('Get new orders imports every open TCGplayer order once and lists them as Ready', async ({
@@ -41,7 +41,7 @@ test('Get new orders imports every open TCGplayer order once and lists them as R
 }) => {
   test.setTimeout(60_000)
   await login(page, 'e2epicker')
-  await page.getByRole('link', { name: /import orders/i }).click()
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
   await expect(page).toHaveURL(/\/import$/)
 
   // Step 2: progress shows mid-import, then every synthetic order is reported imported.
@@ -67,7 +67,7 @@ test('Get new orders imports every open TCGplayer order once and lists them as R
   await expect(page.locator('.import-order-list li')).toHaveCount(0)
 
   // The dashboard lists the new orders as ready to pick.
-  await page.getByRole('link', { name: /back to dashboard/i }).click()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
   const available = page.locator('section').filter({
     has: page.getByRole('heading', { name: 'Available Orders' }),
@@ -85,6 +85,14 @@ test('Get new orders imports every open TCGplayer order once and lists them as R
     await expect(page.getByRole('heading', { name: new RegExp(order) })).toBeVisible()
   }
 
+  // The fixture host doesn't exist, and a card image that fails to load is replaced by "No image".
+  // Served here, or the check below races that failure.
+  await page.route('https://img.example.test/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="63" height="88"/>',
+    }),
+  )
   await openOrder('SYN-0009-A1')
   const sealed = page.getByRole('article', { name: /Synthetic Booster Box/ })
   await expect(sealed.locator('img')).toHaveAttribute('src', /^https:\/\/img\.example\.test\//)
@@ -94,10 +102,8 @@ test('Get new orders imports every open TCGplayer order once and lists them as R
   await expect(page.getByRole('article').first()).toContainText('Japanese')
 
   await openOrder('SYN-0002-A1')
-  // Scoped to a line's Quantity cell: the set heading's "3 cards" count carries the marker too.
-  await expect(
-    page.getByRole('article').locator('dd > strong[data-emphasis="high"]').first(),
-  ).toHaveText('2')
+  // Scoped to a line: the set heading's "3 cards" count carries the marker too.
+  await expect(page.getByRole('article').locator('[data-emphasis="high"]').first()).toHaveText('2')
 
   // quickstart.md section B step 5 (T049): an API order has no stored packing slip, so the packing desk
   // says to print it from TCGplayer. SYN-0009 is the sealed box: one line of one, so one click
@@ -147,7 +153,7 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
     }),
   )
   await login(page, 'e2epicker')
-  await page.getByRole('link', { name: /import orders/i }).click()
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
   await expect(page).toHaveURL(/\/import$/)
 
   await page.getByRole('button', { name: 'Get new orders' }).click()
@@ -167,7 +173,7 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
   await expect(page.getByText("Couldn't reach TCGplayer")).toHaveCount(0)
 
   // The uploaded order is on the dashboard, ready to pick.
-  await page.getByRole('link', { name: /back to dashboard/i }).click()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
   const available = page.locator('section').filter({
     has: page.getByRole('heading', { name: 'Available Orders' }),
   })

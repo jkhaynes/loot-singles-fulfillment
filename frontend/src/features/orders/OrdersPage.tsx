@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -17,6 +17,10 @@ import type { DeletionSummary, OrderListItem } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog'
 import { OrderRowMenu } from './OrderRowMenu'
+import { LoadError, Loading } from '../../components/LoadState'
+import { PageHeader } from '../../components/PageHeader'
+import { useLoad } from '../../components/useLoad'
+import { useWorkCounts } from '../navigation/workCounts'
 import './OrdersPage.css'
 
 const importTimeFormatter = new Intl.DateTimeFormat('en-US', {
@@ -46,9 +50,8 @@ function deleteAllWarning(summary: DeletionSummary): string {
 
 export function OrdersPage() {
   const navigate = useNavigate()
-  const [orders, setOrders] = useState<OrderListItem[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [hasError, setHasError] = useState(false)
+  const { data: orders, setData: setOrders, hasError, reload } = useLoad(getOrders)
+  const { refresh: refreshWorkCounts } = useWorkCounts()
   const [claimingOrderId, setClaimingOrderId] = useState<number | null>(null)
   const [claimError, setClaimError] = useState<ReactNode | null>(null)
   const { employee } = useAuth()
@@ -58,25 +61,6 @@ export function OrdersPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [deletionNotice, setDeletionNotice] = useState<string | null>(null)
   const [deletionError, setDeletionError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-
-    getOrders()
-      .then((result) => {
-        if (!cancelled) setOrders(result)
-      })
-      .catch(() => {
-        if (!cancelled) setHasError(true)
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   async function handleClaim(orderId: number) {
     setClaimingOrderId(orderId)
@@ -110,7 +94,7 @@ export function OrdersPage() {
   }
 
   function removeOrder(orderId: number) {
-    setOrders((current) => current.filter((item) => item.orderId !== orderId))
+    setOrders((current) => (current ?? []).filter((item) => item.orderId !== orderId))
   }
 
   function clearDeletionMessages() {
@@ -131,7 +115,7 @@ export function OrdersPage() {
         setDeletionNotice('That order was already deleted.')
       } else if (error instanceof OrderClaimedBeforeError) {
         setOrders((current) =>
-          current.map((item) =>
+          (current ?? []).map((item) =>
             item.orderId === orderId
               ? { ...item, canDelete: false, deleteBlockedReason: 'claimed_before' }
               : item,
@@ -144,6 +128,7 @@ export function OrdersPage() {
     } finally {
       setIsDeleting(false)
       setOrderToDelete(null)
+      refreshWorkCounts()
     }
   }
 
@@ -163,64 +148,56 @@ export function OrdersPage() {
       const result = await deleteAllOrders(deletionSummary.asOf)
       const deleted = `${countOf(result.deletedCount, 'order', 'orders')} deleted`
       setDeletionNotice(result.keptCount > 0 ? `${deleted} · ${result.keptCount} kept` : deleted)
-      try {
-        setOrders(await getOrders())
-      } catch {
-        setHasError(true)
-      }
+      reload()
     } catch {
       setDeletionError("Couldn't delete the orders. Try again.")
     } finally {
       setIsDeleting(false)
       setDeletionSummary(null)
+      refreshWorkCounts()
     }
   }
 
   return (
-    <main className="orders-page">
-      <header className="orders-header">
-        <div>
-          <h1>Browse Orders</h1>
-          <p>Review orders that have been imported into the fulfillment queue.</p>
-          {claimError && (
-            <p role="alert" className="orders-header__error">
-              {claimError}
-            </p>
-          )}
-          {deletionError && (
-            <p role="alert" className="orders-header__error">
-              {deletionError}
-            </p>
-          )}
-          {deletionNotice && (
-            <p role="status" className="orders-header__notice">
-              {deletionNotice}
-            </p>
-          )}
-        </div>
-        <nav className="orders-navigation" aria-label="Order navigation">
-          <Link to="/">Dashboard</Link>
-          <Link to="/import" data-emphasis="primary">
-            Import Orders
-          </Link>
-          {isManagerAdmin && (
-            <button type="button" className="orders-navigation__quiet" onClick={startDeleteAll}>
-              Delete orders…
-            </button>
-          )}
-        </nav>
-      </header>
+    <main className="page">
+      <PageHeader title="Orders">
+        {isManagerAdmin && (
+          <button type="button" className="btn btn--quiet" onClick={startDeleteAll}>
+            Delete orders…
+          </button>
+        )}
+      </PageHeader>
 
-      {isLoading ? (
-        <p className="orders-state">Loading orders…</p>
-      ) : hasError ? (
-        <p role="alert" className="orders-state orders-state--error">
-          Couldn't load imported orders. Try refreshing the page.
-        </p>
+      {claimError && (
+        <div role="alert" className="alert alert--danger">
+          <p>{claimError}</p>
+        </div>
+      )}
+      {deletionError && (
+        <div role="alert" className="alert alert--danger">
+          <p>{deletionError}</p>
+        </div>
+      )}
+      {deletionNotice && (
+        <div role="status" className="alert alert--success">
+          <p>{deletionNotice}</p>
+        </div>
+      )}
+
+      {hasError ? (
+        <LoadError what="orders" onRetry={reload} />
+      ) : orders === null ? (
+        <Loading what="orders" />
       ) : orders.length === 0 ? (
-        <p className="orders-state">No imported orders yet.</p>
+        <div className="card empty">
+          <p className="empty__title">No orders yet</p>
+          <p>Orders show up here after an import.</p>
+          <Link className="btn btn--primary" to="/import">
+            Go to Import
+          </Link>
+        </div>
       ) : (
-        <section className="orders-list" aria-label="Imported orders">
+        <section className="card orders-list" aria-label="Imported orders">
           <div className="orders-list__head" aria-hidden="true">
             <span>Order</span>
             <span>Status</span>
@@ -235,13 +212,13 @@ export function OrdersPage() {
             >
               <div>
                 <span className="order-list-item__label">Order</span>
-                <Link className="order-list-item__link" to={`/orders/${order.orderId}`}>
+                <Link className="link" to={`/orders/${order.orderId}`}>
                   <strong>{order.tcgplayerOrderId}</strong>
                 </Link>
               </div>
               <div>
                 <span className="order-list-item__label">Status</span>
-                <span className="order-list-item__status">
+                <span className="status" data-status={order.status}>
                   {/* A claimed order names its claimant whatever its status: a Picked order keeps
                       its claim, so the status alone would hide who is holding it. */}
                   {order.claimedByEmployeeName
@@ -260,7 +237,7 @@ export function OrdersPage() {
                 {order.claimedByEmployeeId === null && (
                   <button
                     type="button"
-                    className="order-list-item__claim-action"
+                    className="btn btn--small"
                     onClick={() => handleClaim(order.orderId)}
                     disabled={claimingOrderId === order.orderId}
                   >

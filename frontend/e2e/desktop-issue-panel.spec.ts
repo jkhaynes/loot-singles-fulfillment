@@ -13,7 +13,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 }
 
 const row = (page: Page, product: string) =>
@@ -26,7 +26,7 @@ async function report(
   found: string,
   note: string,
 ) {
-  await target.getByRole('button', { name: 'Report Issue' }).click()
+  await target.getByRole('button', { name: 'Report issue' }).click()
   await target.getByLabel('Issue type').selectOption(issueType)
   if (required) await target.getByLabel('Quantity required').fill(required)
   if (found) await target.getByLabel('Quantity found').fill(found)
@@ -69,7 +69,7 @@ test('a reported row shows its issue, and is edited and resolved in place', asyn
   await expect(four.getByRole('button', { name: 'Resolved' })).toBeVisible()
   await expect(four.getByRole('button', { name: 'Edit report' })).toBeVisible()
   await expect(four.getByRole('button', { name: 'Picked' })).toHaveCount(0)
-  await expect(four.getByRole('button', { name: 'Report Issue' })).toHaveCount(0)
+  await expect(four.getByRole('button', { name: 'Report issue' })).toHaveCount(0)
 
   // Any issue type: a damaged card with a note and no counts.
   await report(damaged, 'damaged', '', '', 'Corner crease')
@@ -101,6 +101,6 @@ test('a reported row shows its issue, and is edited and resolved in place', asyn
 
   // A row nobody reported keeps its ordinary actions throughout (FR-027).
   await expect(clean.getByRole('button', { name: 'Picked' })).toBeVisible()
-  await expect(clean.getByRole('button', { name: 'Report Issue' })).toBeVisible()
+  await expect(clean.getByRole('button', { name: 'Report issue' })).toBeVisible()
   await expect(clean.getByRole('status')).toHaveCount(0)
 })

@@ -17,12 +17,6 @@ import type { OrderLineDetail } from './ordersApi'
 
 export interface OrderFinishProps {
   groups: SetGroup[]
-  /**
-   * Whether this employee holds the order's claim. Someone looking at an order they do not hold
-   * is not finishing anything — they are closing a screen, and pressing a button that tried to
-   * release a claim they never had simply failed with an error.
-   */
-  isHolding: boolean
   onReturnToLine: (lineId: number) => void
   /** Hand the order on, or just leave it. Finishing short is deliberate and still allowed. */
   onComplete: () => void
@@ -45,7 +39,6 @@ function statusOf(line: OrderLineDetail): 'picked' | 'issue' | 'open' {
 
 export function OrderFinish({
   groups,
-  isHolding,
   onReturnToLine,
   onComplete,
   onBackToCards,
@@ -59,52 +52,50 @@ export function OrderFinish({
   return (
     <section className="order-finish" aria-label="Final review">
       <div className="order-finish__headline">
-        <p className="order-finish__eyebrow">Count the sleeve</p>
+        <h1 className="order-finish__title">Count the sleeve</h1>
         <p className="order-finish__count">{cardsInHand}</p>
-        <p className="order-finish__countLabel">
-          {cardsInHand === 1 ? 'card should be in your hand' : 'cards should be in your hand'}
-        </p>
-        <p className="order-finish__summary">
+        <p>{cardsInHand === 1 ? 'card should be in your hand' : 'cards should be in your hand'}</p>
+        <p className="small secondary">
           {`${pickedProducts} ${pickedProducts === 1 ? 'product' : 'products'} pulled`}
-          {reported > 0 && (
-            <span className="order-finish__reported">{` · ${reported} reported`}</span>
-          )}
-          {open > 0 && <span className="order-finish__open">{` · ${open} not looked at`}</span>}
+          {reported > 0 && <span className="qty-high">{` · ${reported} reported`}</span>}
+          {open > 0 && <span className="qty-high">{` · ${open} not looked at`}</span>}
         </p>
       </div>
 
       <div className="order-finish__boxes">
         {groups.map((group) => (
-          <div key={`${group.game}\u0000${group.setName}`} className="order-finish__box">
-            <p className="order-finish__boxName">{group.setName}</p>
-            <ul className="order-finish__lines">
+          <div key={`${group.game}\u0000${group.setName}`} className="stack">
+            <h2>{group.setName}</h2>
+            <ul className="rows">
               {group.lines.map((line) => {
                 const status = statusOf(line)
                 return (
                   <li key={line.id}>
                     <button
                       type="button"
-                      className={`order-finish__line order-finish__line--${status}`}
+                      className={`row order-finish__line order-finish__line--${status}${status === 'picked' ? ' row--success' : status === 'issue' ? ' row--danger' : ''}`}
                       onClick={() => onReturnToLine(line.id)}
                     >
                       <span className="order-finish__lineName">{line.productName}</span>
-                      <span className="order-finish__lineMeta">
+                      <span className="order-finish__lineMeta small">
                         {status === 'issue' && line.currentIssue
                           ? pickingIssueTypeLabel(line.currentIssue.issueType)
-                          : status === 'open'
-                            ? 'Not looked at'
-                            : `${line.collectorNumber ?? 'No number'}${line.variant ? ` · ${line.variant}` : ''}`}
+                          : `${line.collectorNumber ?? 'No number'}${line.variant ? ` · ${line.variant}` : ''}`}
                       </span>
                       {/* Quantity is where a mistake hides, so it is the loudest thing on the row. */}
-                      {line.quantity > 1 && status === 'picked' ? (
-                        <strong className="order-finish__qty" data-emphasis="high">
+                      {line.quantity > 1 ? (
+                        <strong className="qty-pull order-finish__qty" data-emphasis="high">
                           {line.quantity}
                         </strong>
                       ) : (
                         <span className="order-finish__qty">{line.quantity}</span>
                       )}
-                      <span className="order-finish__status" aria-hidden="true">
-                        {status === 'picked' ? '✓' : status === 'issue' ? '!' : '·'}
+                      <span className="order-finish__status small">
+                        {status === 'picked'
+                          ? 'Picked'
+                          : status === 'issue'
+                            ? 'Reported'
+                            : 'Not looked at'}
                       </span>
                     </button>
                   </li>
@@ -115,16 +106,18 @@ export function OrderFinish({
         ))}
       </div>
 
-      <div className="order-finish__dock">
+      <div className="dock">
         {/* "Finish picking", not "Complete": the picking is what ends here. The order still has
             to be packed and dispatched (PRD §36), so claiming it is complete overstates what
-            just happened. Without the claim there is nothing to finish at all. */}
-        <button type="button" className="order-finish__primary" onClick={onComplete}>
-          {isHolding
-            ? `Finish picking — ${cardsInHand} ${cardsInHand === 1 ? 'card' : 'cards'}`
-            : 'Close'}
+            just happened. */}
+        <button
+          type="button"
+          className="btn btn--primary btn--large btn--block"
+          onClick={onComplete}
+        >
+          {`Finish picking · ${cardsInHand} ${cardsInHand === 1 ? 'card' : 'cards'}`}
         </button>
-        <button type="button" className="order-finish__secondary" onClick={onBackToCards}>
+        <button type="button" className="btn btn--quiet" onClick={onBackToCards}>
           Back to the cards
         </button>
       </div>

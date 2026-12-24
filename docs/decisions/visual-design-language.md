@@ -50,13 +50,17 @@ A small, named token system — not arbitrary colors/spacing scattered per compo
 | Border | `#2B303B` | Subtle dividers/outlines — never a hard, high-contrast line |
 | Text Primary | `#F2F3F5` | Primary reading text — off-white, not pure white (reduces glare) |
 | Text Secondary | `#B4B8C2` | Secondary text, supporting labels |
-| Text Muted | `#7A7F8C` | Least-emphasis text — timestamps, placeholders, disabled labels |
+| Text Muted | `#8F94A1` | Least-emphasis text — timestamps, placeholders, disabled labels |
 | Brand Primary | `#34C77B` ("Loot green") | Primary actions, active states, key highlights (Principle 2) |
 | Brand Primary Hover | `#2CA868` | Hover/pressed state for Brand Primary |
 | Success | Brand Primary or its own close green | Positive outcomes (e.g., successful claim) — intentionally close to Brand Primary, since "success" and "the brand's primary action color" are naturally related |
 | Warning | `#E2A33D` | Needs-attention-soon states — distinct amber, not a shade of green |
 | Danger | `#E5484D` | Errors, destructive actions, blocking problems — distinct red |
-| Info | `#4C9FE8` | Neutral informational emphasis — distinct blue |
+| Info | `#62ADEE` | Neutral informational emphasis — distinct blue |
+| Status Ready / In Progress / Needs Attention / Picked / Packed | `#F2F3F5` / `#62ADEE` / `#E2A33D` / `#34C77B` / `#8F94A1` | One color per order status, never shared (Principle 8) |
+| Type Pickup / Type Shipping | `#B8A2F5` / `#C3CAD9` | In-store pickup and shipping orders, kept away from every status color |
+
+The approved design system, [`design/design-system.md`](../../design/design-system.md) with its `tokens.css`, holds the full set of tokens and their current values. Where a value here differs, the design system is right.
 
 Success sharing the Brand Primary hue is a deliberate exception, not a loophole: Principle 8's rule against green meaning five things is about the future picking-workflow's *status* colors (claimed / in progress / problem / completed, see below) — those MUST NOT reuse Brand Primary green interchangeably with Success. Warning, Danger, and Info must always stay visually distinct from Brand Primary/Success and from each other.
 

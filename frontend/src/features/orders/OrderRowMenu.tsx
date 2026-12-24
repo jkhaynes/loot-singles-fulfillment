@@ -33,10 +33,10 @@ export function OrderRowMenu({ order, onDelete }: OrderRowMenuProps) {
   }, [open])
 
   return (
-    <div className="order-row-menu" ref={containerRef}>
+    <div className="menu" ref={containerRef}>
       <button
         type="button"
-        className="order-row-menu__toggle"
+        className="btn btn--small"
         aria-label={`Actions for order ${order.tcgplayerOrderId}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -45,12 +45,12 @@ export function OrderRowMenu({ order, onDelete }: OrderRowMenuProps) {
         ⋯
       </button>
       {open && (
-        <div className="order-row-menu__popover" role="menu">
+        <div className="menu__popover" role="menu">
           {order.canDelete ? (
             <button
               type="button"
               role="menuitem"
-              className="order-row-menu__item"
+              className="menu__item"
               onClick={() => {
                 setOpen(false)
                 onDelete()
@@ -59,7 +59,7 @@ export function OrderRowMenu({ order, onDelete }: OrderRowMenuProps) {
               Delete order…
             </button>
           ) : order.deleteBlockedReason === 'claimed_before' ? (
-            <p className="order-row-menu__reason">{claimedBeforeMessage}</p>
+            <p className="order-row-menu__reason small secondary">{claimedBeforeMessage}</p>
           ) : null}
         </div>
       )}

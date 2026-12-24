@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react'
  * phone-shaped screen, and user-agent sniffing answers a different question.
  */
 
-export const PHONE_MAX_WIDTH = 767
+export const PHONE_MAX_WIDTH = 699
 
 const PHONE_QUERY = `(max-width: ${PHONE_MAX_WIDTH}px)`
 

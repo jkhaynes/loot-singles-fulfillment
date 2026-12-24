@@ -16,7 +16,7 @@ async function newLoggedInPage(
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
   return page
 }
 
@@ -47,7 +47,7 @@ test('confirming every line takes an order to Picked without a separate complete
   const imageSource = await charizardImage.getAttribute('src')
   expect(imageSource).toBeTruthy()
 
-  await lineCard(page, 'Charizard').getByRole('button', { name: 'Picked' }).click()
+  await lineCard(page, 'Charizard').getByRole('button', { name: 'Pulled all 2' }).click()
   await expect(charizardImage).toHaveAttribute('src', imageSource!)
   await expect(page.getByText('1 of 2 lines confirmed')).toBeVisible()
   await expect(page.getByLabel(/Order status: In Progress/)).toBeVisible()
@@ -83,7 +83,7 @@ test('a reported issue survives release and re-claim, then resolves to Picked', 
   await claimOrder(page, 'E2E-ORDER-00005')
   const orderUrl = page.url()
 
-  await lineCard(page, 'Venusaur').getByRole('button', { name: 'Report Issue' }).click()
+  await lineCard(page, 'Venusaur').getByRole('button', { name: 'Report issue' }).click()
   await lineCard(page, 'Venusaur').getByLabel('Issue type').selectOption('cardNotFound')
   await lineCard(page, 'Venusaur').getByLabel('Note (optional)').fill('Not in the bin')
   await lineCard(page, 'Venusaur').getByRole('button', { name: 'Submit Issue' }).click()

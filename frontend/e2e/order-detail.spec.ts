@@ -10,7 +10,7 @@ async function login(page: import('@playwright/test').Page) {
   await page.getByLabel(/username/i).fill('e2emanager')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 }
 
 test('opens an available order and shows its picking details', async ({ page }) => {
@@ -23,15 +23,14 @@ test('opens an available order and shows its picking details', async ({ page }) 
   await expect(heading).toBeVisible()
   await expect(page.locator('header').filter({ has: heading })).toContainText('Ready')
   const line = page.getByRole('article', { name: /Pikachu/i })
-  await expect(line).toContainText('Pokemon')
-  await expect(line).toContainText('Base Set')
+  await expect(page.getByRole('group', { name: 'Pokemon · Base Set' })).toContainText('Pikachu')
   await expect(line).toContainText('#58/102')
   await expect(line).toContainText('Near Mint')
   await expect(line).toContainText('2')
   await expect(line.getByText('2', { exact: true })).toHaveAttribute('data-emphasis', 'high')
   await page.addStyleTag({ content: 'html { filter: grayscale(1) }' })
   await expect(line.getByText('2', { exact: true })).toBeVisible()
-  await expect(line.getByText('2', { exact: true })).toHaveCSS('font-weight', '700')
+  await expect(line.getByText('2', { exact: true })).toHaveCSS('font-weight', '800')
   await expect(line.getByLabel('Card image unavailable')).toHaveCount(0)
   await expect(line.getByRole('img', { name: /Pikachu/i })).toHaveAttribute(
     'src',
@@ -43,8 +42,8 @@ test('opens an available order and shows its picking details', async ({ page }) 
   await expect(page.getByRole('button', { name: /^claim$/i })).toBeVisible()
   await expect(page.getByRole('button', { name: /^picked$|report issue|complete/i })).toHaveCount(0)
 
-  await page.getByRole('link', { name: 'Dashboard' }).click()
-  await page.getByRole('link', { name: /browse orders/i }).click()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
   await expect(page.getByRole('heading', { name: /E2E-ORDER-00001/i })).toBeVisible()
 
@@ -80,8 +79,9 @@ test('shows a Magic card image resolved by its own provider', async ({ page }) =
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
 
   const line = page.getByRole('article', { name: /Lightning Bolt/i })
-  await expect(line).toContainText('Magic')
-  await expect(line).toContainText('Alpha')
+  await expect(page.getByRole('group', { name: /^Magic.* · Alpha$/ })).toContainText(
+    'Lightning Bolt',
+  )
   await expect(line).toContainText('#161')
   await expect(line.getByLabel('Card image unavailable')).toHaveCount(0)
   await expect(line.getByRole('img', { name: /Lightning Bolt/i })).toHaveAttribute(
@@ -96,8 +96,9 @@ test('shows a Lorcana card image resolved by its own provider', async ({ page })
   await page.getByRole('link', { name: 'E2E-ORDER-00001' }).click()
 
   const line = page.getByRole('article', { name: /Elsa/i })
-  await expect(line).toContainText('Lorcana TCG')
-  await expect(line).toContainText('The First Chapter')
+  await expect(page.getByRole('group', { name: 'Lorcana TCG · The First Chapter' })).toContainText(
+    'Elsa',
+  )
   await expect(line).toContainText('#207')
   await expect(line.getByLabel('Card image unavailable')).toHaveCount(0)
   await expect(line.getByRole('img', { name: /Elsa/i })).toHaveAttribute(
