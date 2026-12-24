@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 
 namespace LootSingles.Infrastructure.Tcgplayer;
 
@@ -50,6 +51,20 @@ public sealed class TcgplayerApiClient
     private const string ReceivedPickupStatus = "Received";
     private const string InStorePickupDeliveryType = "InStorePickup";
 
+    private static readonly (string Name, CloseReason Reason)[] ClosingOrderStatuses =
+    [
+        ("Shipped", CloseReason.Finished),
+        ("Delivered", CloseReason.Finished),
+        ("Cancelled", CloseReason.Cancelled),
+    ];
+
+    private static readonly (string Name, CloseReason Reason)[] ClosingPickupStatuses =
+    [
+        ("Ready for Pickup", CloseReason.Finished),
+        ("Picked Up", CloseReason.Finished),
+        ("Cancelled", CloseReason.Cancelled),
+    ];
+
     /// <summary>
     /// <c>Tcgplayer:StoreKey</c> when configured; otherwise call #2, made once per process.
     /// </summary>
@@ -59,8 +74,8 @@ public sealed class TcgplayerApiClient
             : _storeKeyCache.GetAsync(ResolveStoreKeyAsync, cancellationToken);
 
     /// <summary>
-    /// Call #3: resolves the statuses that can be imported, the configured order types and the
-    /// in-store pickup delivery type to ids, matching each name exactly. Any name the manifest
+    /// Call #3: resolves the statuses that can be imported or that close an order, the configured
+    /// order types and the in-store pickup delivery type to ids, matching each name exactly. Any name the manifest
     /// lacks is <see cref="TcgplayerFeedFailure.ResponseInvalid"/>, naming every missing one; the
     /// import never falls back to searching every order.
     /// </summary>
@@ -85,6 +100,18 @@ public sealed class TcgplayerApiClient
             Resolve(
                 manifest.OrderPickupStatusTypes,
                 ReceivedPickupStatus,
+                "pickup status",
+                missing
+            ),
+            ResolveClosing(
+                manifest.OrderStatusTypes,
+                ClosingOrderStatuses,
+                "order status",
+                missing
+            ),
+            ResolveClosing(
+                manifest.OrderPickupStatusTypes,
+                ClosingPickupStatuses,
                 "pickup status",
                 missing
             ),
@@ -127,6 +154,19 @@ public sealed class TcgplayerApiClient
 
         missing.Add($"{what} named '{name}'{hint}");
         return 0;
+    }
+
+    private static Dictionary<int, CloseReason> ResolveClosing(
+        IReadOnlyList<TcgplayerManifestType>? types,
+        IEnumerable<(string Name, CloseReason Reason)> statuses,
+        string what,
+        List<string> missing
+    )
+    {
+        var reasons = new Dictionary<int, CloseReason>();
+        foreach (var (name, reason) in statuses)
+            reasons[Resolve(types, name, what, missing)] = reason;
+        return reasons;
     }
 
     private static int? FindId(IReadOnlyList<TcgplayerManifestType>? types, string name) =>
@@ -181,8 +221,10 @@ public sealed class TcgplayerApiClient
     }
 
     /// <summary>
-    /// Call #5, in batches of <c>PageSize</c>. Binds only the order number, delivery
-    /// type and <c>productCount</c>; customer, shipping and value fields are never read.
+    /// Call #5, in batches of <c>PageSize</c>. Binds only the order number, delivery type, statuses,
+    /// order date and <c>productCount</c>; customer, shipping and value fields are never read. An
+    /// order TCGplayer doesn't know is simply not in the result, also when a whole batch is
+    /// answered 404.
     /// </summary>
     public async Task<IReadOnlyList<TcgplayerOrderDetails>> GetOrderDetailsAsync(
         IReadOnlyList<string> orderNumbers,
@@ -202,7 +244,7 @@ public sealed class TcgplayerApiClient
             var response = await GetAsync<TcgplayerOrderDetails>(
                     $"{storeKey}/orders/{string.Join(',', batch.Select(Uri.EscapeDataString))}",
                     "The order details",
-                    notFoundMeansEmpty: false,
+                    notFoundMeansEmpty: true,
                     cancellationToken
                 )
                 .ConfigureAwait(false);

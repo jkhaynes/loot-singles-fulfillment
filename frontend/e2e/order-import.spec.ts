@@ -26,7 +26,7 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
   await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
   await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
-  await expect(page.getByText(/1 of 3 orders processed/i)).toBeVisible()
+  await expect(page.getByText(/1 of 3 orders checked/i)).toBeVisible()
 
   expect(
     await page.evaluate(() => {
@@ -37,10 +37,10 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
   ).toBe(true)
 
   await page.getByRole('link', { name: 'Home', exact: true }).click()
-  await expect(page.getByRole('alertdialog')).toContainText(/completed orders remain imported/i)
+  await expect(page.getByRole('alertdialog')).toContainText('Orders that already came in stay.')
   await page.getByRole('button', { name: /stay and continue/i }).click()
   await expect(page).toHaveURL(/\/import$/)
-  await expect(page.getByText(/2 of 3 orders processed/i)).toBeVisible()
+  await expect(page.getByText(/2 of 3 orders checked/i)).toBeVisible()
 
   await page.goBack()
   await expect(page.getByRole('alertdialog')).toBeVisible()
@@ -55,7 +55,7 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
   await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
   await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
-  await expect(page.getByText(/3 of 3 orders processed/i)).toBeVisible()
+  await expect(page.getByText(/3 of 3 orders checked/i)).toBeVisible()
   await expect(page.getByRole('button', { name: /import orders/i })).toBeEnabled({
     timeout: 15_000,
   })
@@ -65,13 +65,16 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
   await page.getByLabel(/packing slip/i).setInputFiles(multiOrderFixture)
   await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
-  await expect(page.getByText(/1 of 13 orders processed/i)).toBeVisible()
+  await expect(page.getByText(/1 of 13 orders checked/i)).toBeVisible()
   await page.getByRole('button', { name: /cancel import/i }).click()
   await page.getByRole('button', { name: /stop import/i }).click()
   await expect(page.getByText(/import cancelled/i)).toBeVisible()
-  await expect(page.getByText(/remaining processing stopped/i)).toBeVisible()
+  await expect(
+    // How many came in depends on whether another spec imported the same slip first.
+    page.getByText(/Press Import orders to try again\./),
+  ).toBeVisible()
   await expect(page.getByText(/connection lost/i)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /retry import/i })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Import orders' })).toBeEnabled()
 })
 
 for (const viewport of [
@@ -96,7 +99,7 @@ for (const viewport of [
     await page.getByLabel(/packing slip/i).setInputFiles(partialBatchFixture)
     await page.getByRole('radio', { name: 'Shipping' }).check()
     await page.getByRole('button', { name: /import orders/i }).click()
-    await expect(page.getByText(/[12] of 3 orders processed/i)).toBeVisible()
+    await expect(page.getByText(/[12] of 3 orders checked/i)).toBeVisible()
     await expect(page.getByText(/3 of 3/)).toBeVisible()
     await expect(page.getByText('1 order not imported')).toBeVisible()
     await page.getByRole('link', { name: 'Home', exact: true }).click()

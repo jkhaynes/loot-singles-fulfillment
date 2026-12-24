@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging;
 namespace LootSingles.IntegrationTests.Import;
 
 /// <summary>
-/// 021 T007: run as Development with no TCGplayer keys configured, "Get new orders" imports the
+/// 021 T007: run as Development with no TCGplayer keys configured, "Update orders" imports the
 /// fixed synthetic set through the real import pipeline (FR-001..FR-008).
 /// </summary>
 public sealed class SyntheticTcgplayerSourceTests

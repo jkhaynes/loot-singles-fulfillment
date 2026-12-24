@@ -184,7 +184,7 @@ test('prints the stored packing slip for an order that was imported', async ({ p
   await page.getByLabel(/packing slip/i).setInputFiles(importedBatchFixture)
   await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
-  await expect(page.getByText(/13 of 13 orders processed/i)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/13 of 13 orders checked/i)).toBeVisible({ timeout: 30_000 })
 
   // Pick it so it reaches the bench.
   await page.goto('/orders')

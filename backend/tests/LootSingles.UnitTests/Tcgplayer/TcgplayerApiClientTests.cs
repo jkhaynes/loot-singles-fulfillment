@@ -147,6 +147,13 @@ public sealed class TcgplayerApiClientTests
     [InlineData("orderStatusTypes", "Ready To Ship")]
     [InlineData("orderStatusTypes", "Processing")]
     [InlineData("orderPickupStatusTypes", "Received")]
+    // 023: the ones that close an order.
+    [InlineData("orderStatusTypes", "Shipped")]
+    [InlineData("orderStatusTypes", "Delivered")]
+    [InlineData("orderStatusTypes", "Cancelled")]
+    [InlineData("orderPickupStatusTypes", "Ready for Pickup")]
+    [InlineData("orderPickupStatusTypes", "Picked Up")]
+    [InlineData("orderPickupStatusTypes", "Cancelled")]
     public async Task A_status_the_manifest_spells_differently_is_ResponseInvalid_naming_it(
         string list,
         string status
@@ -595,6 +602,26 @@ public sealed class TcgplayerApiClientTests
         var skus = await harness.Client.GetSkusAsync([7000001, 7000002], CancellationToken.None);
 
         Assert.Empty(skus);
+    }
+
+    [Fact]
+    public async Task A_404_on_a_details_batch_leaves_out_its_orders_and_reads_the_others()
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey, pageSize: 1);
+        harness.Override(
+            Route.Details,
+            request =>
+                request.RequestUri!.AbsolutePath.EndsWith("SYN-0001-A1", StringComparison.Ordinal)
+                    ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                    : Json("""{"results":[{"orderNumber":"SYN-0002-A1"}]}""")(request)
+        );
+
+        var details = await harness.Client.GetOrderDetailsAsync(
+            ["SYN-0001-A1", "SYN-0002-A1"],
+            CancellationToken.None
+        );
+
+        Assert.Equal("SYN-0002-A1", Assert.Single(details).OrderNumber);
     }
 
     [Fact]

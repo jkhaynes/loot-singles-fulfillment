@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { getNewOrdersFromTcgplayer, importPackingSlip } from '../../src/features/import/importApi'
+import { updateOrdersFromTcgplayer, importPackingSlip } from '../../src/features/import/importApi'
 
 function response(body: string, status = 200) {
   return new Response(body, {
@@ -120,7 +120,7 @@ describe('importPackingSlip', () => {
   })
 })
 
-describe('getNewOrdersFromTcgplayer', () => {
+describe('updateOrdersFromTcgplayer', () => {
   const inProgress = {
     status: 'inProgress',
     ordersDetected: 2,
@@ -145,7 +145,7 @@ describe('getNewOrdersFromTcgplayer', () => {
       )
     vi.stubGlobal('fetch', fetchMock)
     const seen = []
-    for await (const snapshot of getNewOrdersFromTcgplayer(controller.signal)) seen.push(snapshot)
+    for await (const snapshot of updateOrdersFromTcgplayer(controller.signal)) seen.push(snapshot)
     expect(fetchMock).toHaveBeenCalledWith('/api/imports/tcgplayer', {
       method: 'POST',
       credentials: 'include',
@@ -169,7 +169,7 @@ describe('getNewOrdersFromTcgplayer', () => {
       ),
     )
     const seen = []
-    for await (const snapshot of getNewOrdersFromTcgplayer()) seen.push(snapshot)
+    for await (const snapshot of updateOrdersFromTcgplayer()) seen.push(snapshot)
     expect(seen).toHaveLength(1)
     expect(seen[0]).toMatchObject({
       status: 'failed',
@@ -180,7 +180,7 @@ describe('getNewOrdersFromTcgplayer', () => {
   it('derives Interrupted and retains the last snapshot when EOF arrives early', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(JSON.stringify(inProgress))))
     const seen = []
-    for await (const snapshot of getNewOrdersFromTcgplayer()) seen.push(snapshot)
+    for await (const snapshot of updateOrdersFromTcgplayer()) seen.push(snapshot)
     expect(seen.at(-1)).toMatchObject({ status: 'interrupted', ordersProcessed: 1 })
   })
 
@@ -189,7 +189,7 @@ describe('getNewOrdersFromTcgplayer', () => {
     const abortError = new DOMException('The operation was aborted.', 'AbortError')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(abortError))
     const consume = async () => {
-      for await (const _ of getNewOrdersFromTcgplayer(controller.signal)) void _
+      for await (const _ of updateOrdersFromTcgplayer(controller.signal)) void _
     }
     controller.abort()
     await expect(consume()).rejects.toBe(abortError)
@@ -211,7 +211,7 @@ describe('getNewOrdersFromTcgplayer', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 200 })))
     const seen = []
     const consume = async () => {
-      for await (const snapshot of getNewOrdersFromTcgplayer(controller.signal)) seen.push(snapshot)
+      for await (const snapshot of updateOrdersFromTcgplayer(controller.signal)) seen.push(snapshot)
     }
     await expect(consume()).rejects.toBe(abortError)
     expect(seen).toHaveLength(1)
@@ -223,7 +223,7 @@ describe('getNewOrdersFromTcgplayer', () => {
   ])('maps HTTP %s to a distinguishable message', async (status, message) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response('{}', status)))
     const consume = async () => {
-      for await (const _ of getNewOrdersFromTcgplayer()) void _
+      for await (const _ of updateOrdersFromTcgplayer()) void _
     }
     await expect(consume()).rejects.toThrow(message)
   })

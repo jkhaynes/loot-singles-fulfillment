@@ -55,6 +55,20 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
     /// </summary>
     public static string NoDeliveryTypeOrderNumber { get; } = OrderNumber(15);
 
+    private readonly Dictionary<string, Action<JsonObject>> _edits = [];
+
+    /// <summary>
+    /// Changes one order's details from now on, for example its status, as TCGplayer would. The
+    /// search filters see the change too.
+    /// </summary>
+    public void Edit(string orderNumber, Action<JsonObject> edit)
+    {
+        lock (_gate)
+        {
+            _edits[orderNumber] = edit;
+        }
+    }
+
     /// <summary>
     /// Runs before the fixtures for every non-token request; a non-null response is returned
     /// instead. It may await (the concurrency test uses that to hold requests).
@@ -162,7 +176,7 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         var statuses = request.QueryIds("orderStatusIds");
         var pickupStatuses = request.QueryIds("pickupStatusIds");
         var types = request.QueryIds("orderTypeIds");
-        var rows = JsonNode.Parse(Fixture("order-details.json"))!["results"]!
+        var rows = EditedDetails()["results"]!
             .AsArray()
             .ToDictionary(row => (string)row!["orderNumber"]!, row => row!);
         return store
@@ -182,10 +196,25 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
     private static bool Passes(int[]? filter, JsonNode? value) =>
         filter is null || (value is not null && filter.Contains((int)value));
 
-    /// <summary>The fixture details rows for the given order numbers, as the stub serves them.</summary>
-    public static string DetailsFor(string[] numbers)
+    private JsonNode EditedDetails()
     {
-        var all = JsonNode.Parse(Fixture("order-details.json"))!;
+        var details = JsonNode.Parse(Fixture("order-details.json"))!;
+        lock (_gate)
+        {
+            foreach (var row in details["results"]!.AsArray())
+            {
+                if (_edits.TryGetValue((string)row!["orderNumber"]!, out var edit))
+                    edit(row.AsObject());
+            }
+        }
+
+        return details;
+    }
+
+    // A number with no details row is left out, as TCGplayer leaves out an order it doesn't know.
+    private string DetailsFor(string[] numbers)
+    {
+        var all = EditedDetails();
         all["results"] = new JsonArray(
             all["results"]!
                 .AsArray()

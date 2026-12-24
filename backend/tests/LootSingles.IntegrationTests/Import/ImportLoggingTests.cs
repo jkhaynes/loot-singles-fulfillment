@@ -247,6 +247,7 @@ public class ImportLoggingTests
         var feed = new SyntheticOrderFeed([$"{prefix}-1", $"{prefix}-2", $"{prefix}-3"]);
         var service = new TcgplayerApiImportService(
             feed,
+            Updater(feed, context),
             new OrderImporter(repository, importerLogger),
             repository,
             new ImportSettingsRepository(context),
@@ -328,6 +329,11 @@ public class ImportLoggingTests
         Assert.DoesNotContain(existing, entry.Message, StringComparison.Ordinal);
     }
 
+    private static ExistingOrderUpdater Updater(
+        SyntheticOrderFeed feed,
+        LootSinglesDbContext context
+    ) => new(feed, new ExistingOrderRepository(context), NullLogger<ExistingOrderUpdater>.Instance);
+
     private static async Task RunApiImportAsync(
         LootSinglesDbContext context,
         ImportRepository repository,
@@ -337,6 +343,7 @@ public class ImportLoggingTests
     {
         var service = new TcgplayerApiImportService(
             feed,
+            Updater(feed, context),
             new OrderImporter(repository, NullLogger<OrderImporter>.Instance),
             repository,
             new ImportSettingsRepository(context),
@@ -354,6 +361,7 @@ public class ImportLoggingTests
         var feed = new SyntheticOrderFeed([]) { Unreachable = true };
         var service = new TcgplayerApiImportService(
             feed,
+            Updater(feed, context),
             new OrderImporter(repository, NullLogger<OrderImporter>.Instance),
             repository,
             new ImportSettingsRepository(context),
@@ -491,6 +499,11 @@ public class ImportLoggingTests
 
         /// <summary>Order numbers whose candidate has no lines, so the validator rejects them.</summary>
         public IReadOnlyList<string> NoLineOrders { get; init; } = [];
+
+        public Task<IReadOnlyList<TcgplayerOrderState>> GetOrderStatesAsync(
+            IReadOnlyList<string> orderNumbers,
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<TcgplayerOrderState>>([]);
 
         public Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
             ImportSettings settings,

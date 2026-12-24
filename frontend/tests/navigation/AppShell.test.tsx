@@ -24,7 +24,7 @@ vi.mock('../../src/features/dashboard/dashboardApi', async (original) => ({
 }))
 vi.mock('../../src/features/import/importApi', async (original) => ({
   ...(await original<typeof importApi>()),
-  getNewOrdersFromTcgplayer: vi.fn(),
+  updateOrdersFromTcgplayer: vi.fn(),
   getImportSettings: vi.fn(),
 }))
 vi.mock('../../src/features/orders/ordersApi', async (original) => ({
@@ -197,12 +197,12 @@ describe('navigation on a computer', () => {
 
   it('asks before logging out in the middle of an import', async () => {
     const user = userEvent.setup()
-    vi.mocked(importApi.getNewOrdersFromTcgplayer).mockImplementation(async function* () {
+    vi.mocked(importApi.updateOrdersFromTcgplayer).mockImplementation(async function* () {
       yield* []
       await new Promise(() => {})
     })
     renderApp('/import', COMPUTER)
-    await user.click(await screen.findByRole('button', { name: 'Get new orders' }))
+    await user.click(await screen.findByRole('button', { name: 'Update orders' }))
     await user.click(screen.getByRole('button', { name: /Robin/ }))
     await user.click(screen.getByRole('button', { name: 'Log out' }))
 

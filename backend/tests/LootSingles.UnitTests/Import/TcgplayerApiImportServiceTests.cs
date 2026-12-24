@@ -172,7 +172,7 @@ public sealed class TcgplayerApiImportServiceTests
     [InlineData(
         TcgplayerFeedFailure.Unavailable,
         FailureType.TcgplayerUnavailable,
-        "Couldn't reach TCGplayer. Orders already imported are kept. Try again in a few minutes, or upload a packing slip."
+        "Couldn't reach TCGplayer. Nothing was changed. Try again in a few minutes, or upload a packing slip below."
     )]
     [InlineData(
         TcgplayerFeedFailure.AccessRefused,
@@ -292,6 +292,11 @@ public sealed class TcgplayerApiImportServiceTests
     ) =>
         new(
             feed,
+            new ExistingOrderUpdater(
+                feed,
+                new NoExistingOrders(),
+                NullLogger<ExistingOrderUpdater>.Instance
+            ),
             new OrderImporter(persistence, NullLogger<OrderImporter>.Instance),
             persistence,
             new StartingSettings(),
@@ -331,6 +336,11 @@ public sealed class TcgplayerApiImportServiceTests
         public Dictionary<string, (FailureType, string)> Rejections { get; } = [];
 
         public List<List<string>> Fetched { get; } = [];
+
+        public Task<IReadOnlyList<TcgplayerOrderState>> GetOrderStatesAsync(
+            IReadOnlyList<string> orderNumbers,
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<TcgplayerOrderState>>([]);
 
         public Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
             ImportSettings settings,
@@ -381,6 +391,30 @@ public sealed class TcgplayerApiImportServiceTests
                 ImageUrl: null,
                 Quantity: 1
             );
+    }
+
+    // Updating the orders already here is covered over a real database by UpdateOrdersTests.
+    private sealed class NoExistingOrders : IExistingOrderRepository
+    {
+        public Task<IReadOnlyList<string>> GetNotClosedOrderNumbersAsync(
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<ExistingOrderChanges> ApplyAsync(
+            IReadOnlyList<TcgplayerOrderState> states,
+            DateTimeOffset now,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(ExistingOrderChanges.None);
+
+        public Task<IReadOnlyList<string>> GetClosedOrderNumbersAsync(
+            IReadOnlyList<string> orderNumbers,
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<int> ReopenAsync(
+            IReadOnlyList<string> orderNumbers,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(0);
     }
 
     private sealed class StartingSettings : IImportSettingsRepository

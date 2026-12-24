@@ -2,6 +2,13 @@
 
 **Feature**: `020-tcgplayer-api-import`. This extends `specs/004-order-import-ui/contracts/import-api.md`, which still governs `POST /api/imports` (PDF upload) unchanged.
 
+> **Changed by feature 023 (Update orders).** The button is now "Update orders", and the page's wording is the one in `specs/023-order-types/mockup/prototype.html`. The route first closes the orders already here that are finished or cancelled on TCGplayer, then imports. Every snapshot, on both routes, also has:
+>
+> - `closed[]`: `{ orderId, tcgplayerOrderId, reason: "finished" | "cancelled", fulfillmentType, wasPicked, claimedByEmployeeId?, claimedByEmployeeName? }`, always empty for a PDF. A claimed one stays listed until it is released. A snapshot is written as soon as orders are closed, before any order is detected.
+> - `reopenedCount`: closed orders that are open again on TCGplayer.
+>
+> `tcgplayerUnavailable` says "Nothing was changed." or "Changes made before that are kept." instead of "Orders already imported are kept."
+
 ## `POST /api/imports/tcgplayer`
 
 Pulls the store's open orders from TCGplayer and imports each one that isn't already in the application.

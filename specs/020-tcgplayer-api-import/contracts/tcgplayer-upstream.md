@@ -18,15 +18,15 @@
 |---|---|---|---|---|
 | 1 | `POST /token`, form `grant_type=client_credentials&client_id={PublicKey}&client_secret={PrivateKey}`, header `X-Tcg-Access-Token: {AccessToken}` | Bearer token from the **existing** credentials | No cached token, the cached token is within 24 h of expiry, or a 401 occurred (once) | Usually 0, and 1 per ~14 days |
 | 2 | `GET /{v}/stores/self` | Resolve the store key | Only when `Tcgplayer:StoreKey` is unset; cached for the process lifetime | 0 or 1 |
-| 3 | `GET /{v}/stores/{storeKey}/orders/manifest` | Map the statuses the store can import (Ready To Ship, Processing, Received), the configured order type names, and the `InStorePickup` delivery type, to ids | Each import | 1 |
+| 3 | `GET /{v}/stores/{storeKey}/orders/manifest` | Map the statuses the store can import (Ready To Ship, Processing, Received), the ones that close an order already here (Shipped, Delivered and Cancelled as order statuses; Ready for Pickup, Picked Up and Cancelled as pickup statuses; feature 023), the configured order type names, and the `InStorePickup` delivery type, to ids | Each import | 1 |
 | 4 | `GET /{v}/stores/{storeKey}/orders?orderStatusIds={ids}&pickupStatusIds={ids}&orderTypeIds={ids}&offset={o}&limit={PageSize}` | Order numbers (all three filters, always; see below), including Received in-store pickups | Each import, paged | ⌈open orders ÷ PageSize⌉ |
-| 5 | `GET /{v}/stores/{storeKey}/orders/{n1,n2,…}` | Delivery type, to skip orders of a type the store has turned off; `productCount` cross-check; customer fields are **not bound** | Every searched order, then **new** orders again, in batches of PageSize | ⌈searched ÷ PageSize⌉ + ⌈new ÷ PageSize⌉ |
+| 5 | `GET /{v}/stores/{storeKey}/orders/{n1,n2,…}` | For orders already here: order status, pickup status, delivery type and `orderedOn`, to close, correct and leave alone (feature 023). For searched ones: the same, to skip orders that are finished or of a type the store has turned off. For new ones: `productCount` cross-check. Customer fields are **not bound** | Every order here that is not closed or deleted, before the search; every searched order; then **new** orders again; each in batches of PageSize | ⌈here ÷ PageSize⌉ + ⌈searched ÷ PageSize⌉ + ⌈new ÷ PageSize⌉ |
 | 6 | `GET /{v}/stores/{storeKey}/orders/{orderNumber}/items?includeItemDetails=true&offset={o}&limit={PageSize}` | Lines | Per **new** order, paged | ≥ 1 per new order |
 | 7 | `GET /{v}/catalog/skus/{sku1,sku2,…}` | SKU → product | Per batch of 50 distinct SKUs on new orders | ⌈SKUs ÷ 50⌉ |
 | 8 | `GET /{v}/catalog/products/{p1,p2,…}?getExtendedFields=true` | Collector number, rarity, image | Per batch of 50 distinct products | ⌈products ÷ 50⌉ |
 
 **Typical day** (50 new orders, about 120 distinct cards): 1 + 1 + 1 + 1 + 50 + 3 + 3 ≈ **60 calls**, within one window.
-**Steady state** (a press with no new orders): manifest + ⌈open ÷ PageSize⌉ search pages + as many details calls, usually **3 calls**.
+**Steady state** (a press with no new orders): manifest + ⌈here ÷ PageSize⌉ details calls + ⌈open ÷ PageSize⌉ search pages + as many details calls, usually **4 calls**.
 **Large backlog** (200 new orders): about 225 calls, roughly 2 minutes at 120 a minute.
 
 ## The search filters are partial, so all three are sent
@@ -37,7 +37,7 @@ Search (#4) takes comma-separated id lists named `orderStatusIds`, `pickupStatus
 - `pickupStatusIds` narrows only in-store pickup orders, and returns every shipped order;
 - `orderTypeIds` is partial in the same way.
 
-Sending only `orderStatusIds` imported about 1,568 orders that were not open, mostly long-collected pickup orders. Sent together, the three filters returned exactly the orders then counted as open (confirmed live: 19 Ready To Ship plus 3 Received, matching the seller portal). So the search always sends all three, none may be empty, and the import does not re-check each order's status. Received in-store pickup orders, which are no longer imported, are skipped by the delivery type in their details (FR-004, research.md §3). A test pins the exact query, and the test stub's search leaks the orders a missing filter would let through.
+Sending only `orderStatusIds` imported about 1,568 orders that were not open, mostly long-collected pickup orders. Sent together, the three filters returned exactly the orders then counted as open (confirmed live: 19 Ready To Ship plus 3 Received, matching the seller portal). So the search always sends all three, and none may be empty. The import does check each listed order's own status in its details (feature 023): one that is finished or cancelled is not imported, and does not reopen an order that was just closed. Orders of a type the store has turned off are skipped by the delivery type in their details. A test pins the exact query, and the test stub's search leaks the orders a missing filter would let through.
 
 ## Forbidden requests
 
@@ -53,6 +53,7 @@ These are asserted by tests against the stub handler:
 |---|---|
 | 200, or 207 for catalog partial results | Parse into DTOs that declare only the fields read (data-model.md). IDs listed in `errors` mean "not found". |
 | 404 on catalog #7 or #8 | Every ID in that batch is not found, so those lines get no number and no image. |
+| 404 on details #5 | Every order in that batch is not found. An order already here that TCGplayer does not return is left as it is, never closed. |
 | 401 | Refresh the token once and retry the request once. A second 401 means `AccessRefused`. |
 | 403 | `AccessRefused` |
 | 429, 5xx, timeout (30 s per request), network error | `Unavailable` |

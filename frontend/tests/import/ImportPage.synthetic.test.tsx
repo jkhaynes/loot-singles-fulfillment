@@ -10,7 +10,7 @@ import * as importApi from '../../src/features/import/importApi'
 vi.mock('../../src/features/import/importApi', async (original) => ({
   ...(await original<typeof import('../../src/features/import/importApi')>()),
   importPackingSlip: vi.fn(),
-  getNewOrdersFromTcgplayer: vi.fn(),
+  updateOrdersFromTcgplayer: vi.fn(),
   getImportSettings: vi.fn(),
 }))
 
@@ -34,6 +34,8 @@ const firstPress: importApi.ImportSnapshot = {
   attemptFailureCode: null,
   attemptFailureMessage: null,
   operationFailureMessage: null,
+  closed: [],
+  reopenedCount: 0,
   results: ['SYN-0001-A1', 'SYN-0002-A1'].map((id, index) => ({
     sourceOrderIdentifier: id,
     outcome: 'succeeded',
@@ -70,7 +72,7 @@ describe('ImportPage with synthetic source results (021 FR-008)', () => {
   })
 
   it('shows synthetic results exactly like real ones, with no mock or synthetic wording', async () => {
-    vi.mocked(importApi.getNewOrdersFromTcgplayer)
+    vi.mocked(importApi.updateOrdersFromTcgplayer)
       .mockReturnValueOnce(snapshots(firstPress))
       .mockReturnValueOnce(snapshots(secondPress))
     const router = createMemoryRouter([{ path: '/import', element: <ImportPage /> }], {
@@ -82,12 +84,12 @@ describe('ImportPage with synthetic source results (021 FR-008)', () => {
       </AuthProvider>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: /get new orders/i }))
+    await userEvent.click(await screen.findByRole('button', { name: /update orders/i }))
     expect(await screen.findByText('2 new orders')).toBeInTheDocument()
     expect(container).not.toHaveTextContent(/mock|synthetic/i)
 
-    await userEvent.click(screen.getByRole('button', { name: /get new orders/i }))
-    expect(await screen.findAllByText(/already imported/i)).not.toHaveLength(0)
+    await userEvent.click(screen.getByRole('button', { name: /update orders/i }))
+    expect(await screen.findAllByText(/already here/i)).not.toHaveLength(0)
     expect(container).not.toHaveTextContent(/mock|synthetic/i)
   })
 })

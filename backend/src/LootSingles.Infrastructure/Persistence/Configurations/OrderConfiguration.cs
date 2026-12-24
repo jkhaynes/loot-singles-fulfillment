@@ -11,11 +11,23 @@ namespace LootSingles.Infrastructure.Persistence.Configurations;
 /// </summary>
 public class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
+    private const string DeletedFilter = "Deleted";
+
+    /// <summary>
+    /// Hides orders finished or cancelled on TCGplayer (023), except one somebody still holds, which
+    /// stays until it is released. Named so the import can still see that a closed order exists.
+    /// </summary>
+    public const string ClosedFilter = "Closed";
+
     public void Configure(EntityTypeBuilder<Order> builder)
     {
         // Soft-deleted orders are hidden from every query (021 R7), and their order number is free
         // to import again, so uniqueness only covers orders that are not deleted (FR-017).
-        builder.HasQueryFilter(order => order.DeletedAt == null);
+        builder.HasQueryFilter(DeletedFilter, order => order.DeletedAt == null);
+        builder.HasQueryFilter(
+            ClosedFilter,
+            order => order.ClosedAt == null || order.ClaimedByEmployeeId != null
+        );
 
         builder
             .HasIndex(order => order.TcgplayerOrderId)

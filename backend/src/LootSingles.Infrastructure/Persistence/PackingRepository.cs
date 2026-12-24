@@ -270,6 +270,17 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
             return (false, "This order has already been packed.");
         }
 
+        // Only while someone still holds it; after that the desk no longer finds it.
+        if (order.CloseReason is { } reason)
+        {
+            return (
+                false,
+                reason == CloseReason.Cancelled
+                    ? "This order was cancelled on TCGplayer."
+                    : "This order is already finished on TCGplayer."
+            );
+        }
+
         var unfinished = order.Status switch
         {
             OrderStatus.NeedsAttention =>

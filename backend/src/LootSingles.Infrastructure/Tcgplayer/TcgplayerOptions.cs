@@ -33,7 +33,7 @@ public sealed class TcgplayerOptions
 
     /// <summary>
     /// True only when all three secrets are present. When false the app still starts and PDF import
-    /// keeps working; "Get new orders" reports not configured without calling TCGplayer.
+    /// keeps working; "Update orders" reports not configured without calling TCGplayer.
     /// </summary>
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(PublicKey)

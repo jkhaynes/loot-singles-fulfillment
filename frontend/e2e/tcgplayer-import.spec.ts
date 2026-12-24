@@ -6,7 +6,7 @@ import path from 'node:path'
 // listing the fixture orders that import cleanly: eight shipping orders in Ready To Ship, the
 // in-store pickup SYN-0014 in Received, and SYN-0016 in Processing, which comes in only when a
 // manager chooses Processing. SYN-0006 and SYN-0007 are left out: they are rejected, so they would
-// be attempted again on every press and the second press could never read "No new orders".
+// be attempted again on every press and the second press could never read "Nothing has changed".
 // Like the live search, whose filters are each partial, the stub's search would also return three
 // orders that are not open (SYN-0011 Delivered, SYN-0012 Picked Up, SYN-0013 Direct) if the
 // import left out the filter that excludes each one; with all three filters sent they never appear.
@@ -14,6 +14,8 @@ const syntheticOrders = [1, 2, 3, 4, 5, 8, 9, 10, 14, 16].map(
   (index) => `SYN-${String(index).padStart(4, '0')}-A1`,
 )
 const notOpenOrders = [11, 12, 13].map((index) => `SYN-${String(index).padStart(4, '0')}-A1`)
+// The two of those the host seeds as orders that are already here, for the update to take off.
+const finishedOrders = notOpenOrders.slice(0, 2)
 
 // A single-order packing slip no other spec imports, so it can never collide as a duplicate.
 const fallbackSlip = path.resolve(
@@ -34,7 +36,7 @@ async function login(page: Page, username: string) {
   await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 }
 
-test('A manager chooses what is imported, and Get new orders brings in exactly that, once', async ({
+test('A manager chooses what is imported, and Update orders brings in exactly that, once', async ({
   page,
   browser,
 }) => {
@@ -55,18 +57,28 @@ test('A manager chooses what is imported, and Get new orders brings in exactly t
   await expect(page.getByText('Ready To Ship, Processing')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Change what gets imported' })).toHaveCount(0)
 
-  // Progress shows mid-import, then how many of each type came in.
-  await page.getByRole('button', { name: 'Get new orders' }).click()
-  await expect(page.getByText(/^[1-9] of 10 orders processed$/)).toBeVisible()
+  // Two seeded orders are finished on TCGplayer: a shipping order that was delivered and a pickup
+  // that was collected.
+  await page.goto('/orders')
+  for (const order of finishedOrders) {
+    await expect(page.getByRole('link', { name: order, exact: true })).toBeVisible()
+  }
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
+
+  // Progress shows mid-import, then how many of each type came in, and what left.
+  await page.getByRole('button', { name: 'Update orders' }).click()
+  await expect(page.getByText(/^[1-9] of 10 orders checked$/)).toBeVisible()
   await expect(page.getByText('10 new orders')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText('1 pickup, 9 shipping orders')).toBeVisible()
+  await expect(page.getByText('2 orders finished on TCGplayer')).toBeVisible()
+  await expect(page.getByText('Taken off the list.')).toBeVisible()
   await expect(page.getByText(/not imported/i)).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Get new orders' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Update orders' })).toBeEnabled()
 
   // Nothing new the second time. Already-imported orders collapse into one line (FR-011).
-  await page.getByRole('button', { name: 'Get new orders' }).click()
-  await expect(page.getByText('No new orders.')).toBeVisible({ timeout: 20_000 })
-  await expect(page.getByText('10 already imported')).toBeVisible()
+  await page.getByRole('button', { name: 'Update orders' }).click()
+  await expect(page.getByText('Nothing has changed.')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('10 already here')).toBeVisible()
 
   // The Orders list has the new orders.
   await page.getByRole('link', { name: /^orders/i }).click()
@@ -144,7 +156,7 @@ test('A manager chooses what is imported, and Get new orders brings in exactly t
 // T047 (US3, FR-016): the E2E host's stub TCGplayer answers 503 to any request carrying this
 // header, and only to that request, so the outage stays on this page and never reaches the import
 // above when the two run at the same time.
-test('When TCGplayer is down, Get new orders says so and a packing slip uploads on the same screen', async ({
+test('When TCGplayer is down, Update orders says so and a packing slip uploads on the same screen', async ({
   page,
 }) => {
   test.setTimeout(60_000)
@@ -157,10 +169,10 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
   await page.getByRole('link', { name: 'Import', exact: true }).click()
   await expect(page).toHaveURL(/\/import$/)
 
-  await page.getByRole('button', { name: 'Get new orders' }).click()
+  await page.getByRole('button', { name: 'Update orders' }).click()
   const outage = page.getByRole('alert').filter({ hasText: "Couldn't reach TCGplayer" })
   await expect(outage).toContainText(
-    "Couldn't reach TCGplayer. Orders already imported are kept. Try again in a few minutes, or upload a packing slip.",
+    "Couldn't reach TCGplayer. Nothing was changed. Try again in a few minutes, or upload a packing slip below.",
     { timeout: 20_000 },
   )
   // The message already points to the packing slip, so the banner doesn't say it a second time.

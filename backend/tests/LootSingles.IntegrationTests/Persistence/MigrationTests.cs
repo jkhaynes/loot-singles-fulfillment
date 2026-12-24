@@ -35,6 +35,9 @@ public sealed class MigrationTests(SqlServerContainerFixture fixture)
                 "20261224013013_AddOrderFulfillmentType",
                 // 023. Additive only: a new table, with the one row of settings.
                 "20261224015110_AddImportSettings",
+                // 023. Additive only: two nullable columns. A restored earlier version ignores them
+                // and shows closed orders again; the next update after that hides them.
+                "20261224032601_AddOrderClosing",
             ],
             migrations
         );

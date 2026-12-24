@@ -434,7 +434,7 @@ public sealed class TcgplayerImportControllerTests
                 snapshot.GetProperty("attemptFailureCode").GetString()
             );
             Assert.Equal(
-                "Couldn't reach TCGplayer. Orders already imported are kept. Try again in a few minutes, or upload a packing slip.",
+                "Couldn't reach TCGplayer. Changes made before that are kept. Try again in a few minutes, or upload a packing slip below.",
                 snapshot.GetProperty("attemptFailureMessage").GetString()
             );
             Assert.Equal(2, snapshot.GetProperty("succeededCount").GetInt32());

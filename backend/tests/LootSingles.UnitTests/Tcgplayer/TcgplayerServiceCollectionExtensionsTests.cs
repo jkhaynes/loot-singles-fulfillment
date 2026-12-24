@@ -127,7 +127,7 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
     private static readonly DateTimeOffset Start = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
 
     private const string ManifestBody =
-        """{"results":[{"orderStatusTypes":[{"id":1,"name":"Processing"},{"id":2,"name":"Ready To Ship"}],"orderPickupStatusTypes":[{"id":1,"name":"Received"}],"orderDeliveryTypes":[{"id":4,"name":"InStorePickup"}],"orderTypes":[{"id":1,"name":"Normal"}]}]}""";
+        """{"results":[{"orderStatusTypes":[{"id":1,"name":"Processing"},{"id":2,"name":"Ready To Ship"},{"id":3,"name":"Shipped"},{"id":4,"name":"Delivered"},{"id":5,"name":"Cancelled"}],"orderPickupStatusTypes":[{"id":1,"name":"Received"},{"id":3,"name":"Ready for Pickup"},{"id":4,"name":"Picked Up"},{"id":5,"name":"Cancelled"}],"orderDeliveryTypes":[{"id":4,"name":"InStorePickup"}],"orderTypes":[{"id":1,"name":"Normal"}]}]}""";
 
     private static ServiceProvider BuildWithClock(
         FakeTimeProvider time,

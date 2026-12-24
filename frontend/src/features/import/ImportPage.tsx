@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog'
 import {
+  emptySnapshot,
   getImportSettings,
-  getNewOrdersFromTcgplayer,
   importPackingSlip,
-  isAlreadyImported,
+  importSources,
+  updateOrdersFromTcgplayer,
 } from './importApi'
-import type { ImportSettings, ImportSnapshot } from './importApi'
+import type { ImportSettings, ImportSnapshot, ImportSource } from './importApi'
 import { LoadError, Loading } from '../../components/LoadState'
 import { PageHeader } from '../../components/PageHeader'
 import { useLoad } from '../../components/useLoad'
@@ -18,8 +19,6 @@ import { fulfillmentTypeNames, fulfillmentTypes } from '../orders/ordersApi'
 import type { FulfillmentType } from '../orders/ordersApi'
 import { useWorkCounts } from '../navigation/workCounts'
 import './ImportPage.css'
-
-type ImportSource = 'tcgplayer' | 'pdf'
 
 export function ImportPage() {
   const { data: settings, setData: setSettings, hasError, reload } = useLoad(getImportSettings)
@@ -70,7 +69,7 @@ export function ImportPage() {
     try {
       const stream =
         next === 'tcgplayer'
-          ? getNewOrdersFromTcgplayer(controller.signal)
+          ? updateOrdersFromTcgplayer(controller.signal)
           : importPackingSlip(file as File, fulfillmentType as FulfillmentType, controller.signal)
       for await (const update of stream) setSnapshot(update)
     } catch (caught) {
@@ -115,42 +114,55 @@ export function ImportPage() {
   }
 
   const attemptFailed = snapshot?.attemptFailureCode?.startsWith('tcgplayer') ?? false
-  const noNewOrders =
-    source === 'tcgplayer' &&
-    snapshot?.status === 'completed' &&
-    !snapshot.attemptFailureCode &&
-    snapshot.results.every(isAlreadyImported)
-  // Pressing Get new orders again is the API retry, so only a PDF import offers a Retry button.
+  // Pressing Update orders again is the API retry, so only a PDF import offers a Retry button.
   const retry =
-    source === 'pdf' &&
-    (snapshot?.status === 'failed' ||
-      snapshot?.status === 'interrupted' ||
-      snapshot?.status === 'cancelled')
-  // A count of 0 of 0 says nothing when the attempt failed before finding any orders.
-  const showProgress = !(snapshot?.attemptFailureCode && snapshot.ordersDetected === 0)
+    source === 'pdf' && (snapshot?.status === 'failed' || snapshot?.status === 'interrupted')
   // These server messages already point to packing-slip upload, so the banner doesn't repeat it.
   const failureMessageMentionsPackingSlip =
     snapshot?.attemptFailureCode === 'tcgplayerNotConfigured' ||
     snapshot?.attemptFailureCode === 'tcgplayerUnavailable' ||
     snapshot?.attemptFailureCode === 'tcgplayerAccessRefused'
 
-  // Cancel sits with the control that started the run: under Get new orders for an API press,
-  // next to the progress in the packing-slip section for a PDF import.
-  function renderCancel(placement: ImportSource) {
-    if (!running || placement !== source) return null
+  const sourceName = importSources[source].name
+
+  // Cancel takes the place of the button that started the run.
+  function renderStart(from: ImportSource, className: string, start: ReactNode) {
+    if (!running || from !== source) return start
     return (
-      <button
-        type="button"
-        className="btn btn--danger-quiet"
-        onClick={() => setCancelConfirmationOpen(true)}
-      >
-        Cancel Import
+      <button type="button" className={className} onClick={() => setCancelConfirmationOpen(true)}>
+        Cancel {sourceName.toLowerCase()}
       </button>
     )
   }
 
+  function renderProgress() {
+    if (snapshot && snapshot.ordersDetected > 0) {
+      const { ordersProcessed, ordersDetected } = snapshot
+      return (
+        <>
+          <p>
+            <strong>{ordersProcessed}</strong> of <strong>{ordersDetected}</strong> orders checked
+          </p>
+          <div className="progress">
+            <div
+              className="progress__fill"
+              style={{ width: `${(ordersProcessed / ordersDetected) * 100}%` }}
+            />
+          </div>
+        </>
+      )
+    }
+    if (!running) return null
+    return (
+      <p className="import-waiting secondary">
+        <span className="spinner" />
+        {source === 'tcgplayer' ? 'Asking TCGplayer for orders…' : 'Reading the packing slip…'}
+      </p>
+    )
+  }
+
   // Progress, results and banners for the latest run. They render under the control that started
-  // it: the API results under Get new orders, the PDF results in the packing-slip section.
+  // it: the API results under Update orders, the PDF results in the packing-slip section.
   function renderStatus(placement: ImportSource) {
     if (placement !== source) return null
     return (
@@ -160,84 +172,70 @@ export function ImportPage() {
             <p>{error}</p>
           </div>
         )}
-        {snapshot && (
+        {(running || snapshot) && (
           <div className="stack" aria-live="polite">
-            {showProgress && (
-              <p className="import-progress">
-                {snapshot.ordersProcessed} of {snapshot.ordersDetected} orders processed
-              </p>
-            )}
-            {snapshot.attemptFailureCode === 'summaryMismatch' && (
-              <div role="alert" className="alert alert--warning">
-                <p>Summary mismatch: {snapshot.attemptFailureMessage}</p>
-              </div>
-            )}
-            {snapshot.attemptFailureCode === 'unreadablePdf' && (
-              <div role="alert" className="alert alert--danger">
+            {renderProgress()}
+            {snapshot && renderResult(snapshot)}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  function renderResult(snapshot: ImportSnapshot) {
+    return (
+      <>
+        {snapshot.attemptFailureCode === 'summaryMismatch' && (
+          <div role="alert" className="alert alert--warning">
+            <p>Summary mismatch: {snapshot.attemptFailureMessage}</p>
+          </div>
+        )}
+        {snapshot.attemptFailureCode === 'unreadablePdf' && (
+          <div role="alert" className="alert alert--danger">
+            <p>This PDF could not be read as a packing slip. {snapshot.attemptFailureMessage}</p>
+          </div>
+        )}
+        {attemptFailed && (
+          <div role="alert" className="alert alert--danger">
+            {snapshot.attemptFailureCode === 'tcgplayerResponseInvalid' ? (
+              <>
                 <p>
-                  This PDF could not be read as a packing slip. {snapshot.attemptFailureMessage}
+                  TCGplayer sent a reply the app didn't understand. A manager should check the
+                  TCGplayer setup.
                 </p>
-              </div>
-            )}
-            {attemptFailed && (
-              <div role="alert" className="alert alert--danger">
-                {snapshot.attemptFailureCode === 'tcgplayerResponseInvalid' ? (
-                  <>
-                    <p>
-                      TCGplayer sent a reply the app didn't understand. A manager should check the
-                      TCGplayer setup.
-                    </p>
-                    <p className="import-alert__detail small secondary">
-                      {snapshot.attemptFailureMessage}
-                    </p>
-                  </>
-                ) : (
-                  <p>{snapshot.attemptFailureMessage}</p>
-                )}
-                {!failureMessageMentionsPackingSlip && (
-                  <p>You can still upload a packing slip below.</p>
-                )}
-              </div>
-            )}
-            {noNewOrders && (
-              <div className="alert">
-                <p>No new orders.</p>
-              </div>
-            )}
-            {snapshot.status === 'failed' && !attemptFailed && (
-              <div role="alert" className="alert alert--danger">
-                <p>
-                  Import failed. {snapshot.operationFailureMessage} Completed orders remain
-                  imported.
+                <p className="import-alert__detail small secondary">
+                  {snapshot.attemptFailureMessage}
                 </p>
-              </div>
+              </>
+            ) : (
+              <p>{snapshot.attemptFailureMessage}</p>
             )}
-            {snapshot.status === 'interrupted' && (
-              <div role="alert" className="alert alert--warning">
-                <p>
-                  Connection lost. These results are incomplete and potentially stale; some orders
-                  may already have imported.
-                </p>
-              </div>
-            )}
-            {snapshot.status === 'cancelled' && (
-              <div role="alert" className="alert alert--warning">
-                <p>
-                  Import cancelled. Completed orders remain imported and remaining processing
-                  stopped.{' '}
-                  {source === 'tcgplayer'
-                    ? 'Press Get new orders to try again.'
-                    : 'You can safely retry.'}
-                </p>
-              </div>
-            )}
-            {!running && <ImportOutcome results={snapshot.results} />}
-            {retry && (
-              <button type="button" className="btn" onClick={() => void run(source)}>
-                Retry import
-              </button>
+            {!failureMessageMentionsPackingSlip && (
+              <p>You can still upload a packing slip below.</p>
             )}
           </div>
+        )}
+        {snapshot.status === 'failed' && !attemptFailed && (
+          <div role="alert" className="alert alert--danger">
+            <p>
+              {sourceName} failed. {snapshot.operationFailureMessage} Completed orders remain
+              imported.
+            </p>
+          </div>
+        )}
+        {snapshot.status === 'interrupted' && (
+          <div role="alert" className="alert alert--warning">
+            <p>
+              Connection lost. These results are incomplete and potentially stale; some orders may
+              already have imported.
+            </p>
+          </div>
+        )}
+        {!running && <ImportOutcome snapshot={snapshot} source={source} />}
+        {retry && (
+          <button type="button" className="btn" onClick={() => void run(source)}>
+            Retry import
+          </button>
         )}
       </>
     )
@@ -248,16 +246,21 @@ export function ImportPage() {
       <section className="card card--panel import-panel">
         <ImportSettingsSection settings={current} onSaved={saveChoice} />
         <div className="stack">
-          <p className="secondary">Get the store's open orders from TCGplayer.</p>
-          <button
-            type="button"
-            className="btn btn--primary btn--large btn--block"
-            disabled={running}
-            onClick={() => void run('tcgplayer')}
-          >
-            {running && source === 'tcgplayer' ? 'Getting orders…' : 'Get new orders'}
-          </button>
-          {renderCancel('tcgplayer')}
+          {renderStart(
+            'tcgplayer',
+            'btn btn--block',
+            <button
+              type="button"
+              className="btn btn--primary btn--large btn--block"
+              disabled={running}
+              onClick={() => void run('tcgplayer')}
+            >
+              {importSources.tcgplayer.start}
+            </button>,
+          )}
+          <p className="secondary small">
+            Brings in new orders, and takes off the ones finished or cancelled on TCGplayer.
+          </p>
           {renderStatus('tcgplayer')}
         </div>
         <section className="stack">
@@ -302,11 +305,14 @@ export function ImportPage() {
                 ))}
               </fieldset>
             )}
-            <button className="btn" disabled={!file || !fulfillmentType || running}>
-              {running && source === 'pdf' ? 'Importing…' : 'Import orders'}
-            </button>
+            {renderStart(
+              'pdf',
+              'btn',
+              <button className="btn" disabled={!file || !fulfillmentType || running}>
+                {importSources.pdf.start}
+              </button>,
+            )}
           </form>
-          {renderCancel('pdf')}
           {renderStatus('pdf')}
         </section>
       </section>
@@ -321,13 +327,13 @@ export function ImportPage() {
       {settings && renderPanel(settings)}
       {cancelConfirmationOpen && (
         <ConfirmationDialog
-          title="Stop this import?"
-          keepLabel="Keep importing"
-          confirmLabel="Stop import"
+          title={`Stop this ${sourceName.toLowerCase()}?`}
+          keepLabel={source === 'tcgplayer' ? 'Keep updating' : 'Keep importing'}
+          confirmLabel={`Stop ${sourceName.toLowerCase()}`}
           onKeep={() => setCancelConfirmationOpen(false)}
           onConfirm={confirmCancel}
         >
-          <p>Completed orders remain imported. Remaining processing will stop.</p>
+          <p>Changes made so far stay. The rest of the new orders will not come in.</p>
         </ConfirmationDialog>
       )}
       {blocker.state === 'blocked' && (
@@ -338,21 +344,9 @@ export function ImportPage() {
           onKeep={() => blocker.reset()}
           onConfirm={confirmNavigation}
         >
-          <p>Completed orders remain imported. Remaining processing will stop.</p>
+          <p>Orders that already came in stay. The rest will not be imported.</p>
         </ConfirmationDialog>
       )}
     </main>
   )
-}
-
-const emptySnapshot: ImportSnapshot = {
-  status: 'cancelled',
-  ordersDetected: 0,
-  ordersProcessed: 0,
-  succeededCount: 0,
-  failedCount: 0,
-  attemptFailureCode: null,
-  attemptFailureMessage: null,
-  operationFailureMessage: null,
-  results: [],
 }

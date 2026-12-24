@@ -76,7 +76,7 @@ builder
 // TCGplayer client only, so the real auth, rate-limit, timeout and User-Agent handlers still run in
 // front of it and no request can leave the process. Added last, so these values override any
 // TCGplayer setting the environment carries. The stub lists only the eight orders that import
-// cleanly: the two the fixtures make invalid would be retried on every press, and "Get new orders"
+// cleanly: the two the fixtures make invalid would be retried on every press, and "Update orders"
 // could then never report that nothing is new.
 builder.Configuration.AddInMemoryCollection(
     new Dictionary<string, string?>
@@ -136,6 +136,8 @@ builder.Services.AddScoped<IPackingSlipSlicer, PdfPigPackingSlipSlicer>();
 builder.Services.AddScoped<OrderImporter>();
 builder.Services.AddScoped<PackingSlipImportService>();
 builder.Services.AddScoped<IPackingSlipImportService, ObservableProgressImportService>();
+builder.Services.AddScoped<IExistingOrderRepository, ExistingOrderRepository>();
+builder.Services.AddScoped<ExistingOrderUpdater>();
 builder.Services.AddScoped<TcgplayerApiImportService>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IPackingRepository, PackingRepository>();
@@ -519,6 +521,29 @@ static async Task SeedAsync(IServiceProvider services)
                 // out of existence (spec FR-005, Constitution V).
                 SetAwareLine("Pokemon", "", "Mystery Promo", "#PR-01", 1),
             ],
+        }
+    );
+    // 023: two orders that TCGplayer says are finished, for "Update orders" to take off. Neither is
+    // ready to pick or waiting to be packed, so no other spec's order or count changes with them.
+    context.Orders.Add(
+        new Order
+        {
+            TcgplayerOrderId = SyntheticTcgplayerHandler.OrderNumber(11),
+            FulfillmentType = FulfillmentType.Shipping,
+            Status = OrderStatus.Packed,
+            PackedAt = DateTimeOffset.UtcNow,
+            ImportedAt = DateTimeOffset.UtcNow.AddMinutes(30),
+            OrderLines = [SetAwareLine("Pokemon", "Finished Set", "Finished Card", "#001/050", 1)],
+        }
+    );
+    context.Orders.Add(
+        new Order
+        {
+            TcgplayerOrderId = SyntheticTcgplayerHandler.OrderNumber(12),
+            FulfillmentType = FulfillmentType.InStorePickup,
+            Status = OrderStatus.Picked,
+            ImportedAt = DateTimeOffset.UtcNow.AddMinutes(30),
+            OrderLines = [SetAwareLine("Pokemon", "Finished Set", "Finished Card", "#001/050", 1)],
         }
     );
     // 017-pick-completion-handoff T030: one order that finishes clean and one that ends held,

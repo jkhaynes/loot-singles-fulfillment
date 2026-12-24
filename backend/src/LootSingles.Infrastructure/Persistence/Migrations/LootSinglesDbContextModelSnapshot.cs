@@ -207,6 +207,12 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ClaimedByEmployeeId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CloseReason")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("datetimeoffset");
 

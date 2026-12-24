@@ -18,6 +18,13 @@ public sealed record TcgplayerOrderDetails
     [JsonPropertyName("orderDeliveryTypeId")]
     public int? OrderDeliveryTypeId { get; init; }
 
+    /// <summary>The status of a shipping order. A pickup's is the pickup status (023).</summary>
+    [JsonPropertyName("orderStatusTypeId")]
+    public int? OrderStatusTypeId { get; init; }
+
+    [JsonPropertyName("orderPickupStatusTypeId")]
+    public int? OrderPickupStatusTypeId { get; init; }
+
     /// <summary>
     /// When the customer ordered, read by <see cref="TcgplayerOrderTime"/>. Unparsed, so a date in
     /// an unexpected form costs only the date and never the response.

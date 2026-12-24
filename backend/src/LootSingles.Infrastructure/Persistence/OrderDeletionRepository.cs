@@ -10,7 +10,8 @@ namespace LootSingles.Infrastructure.Persistence;
 /// order serialize on the row lock and exactly one of them succeeds.
 /// </summary>
 /// <remarks>
-/// The <c>DeletedAt == null</c> part of every condition comes from the <c>Order</c> query filter.
+/// The <c>DeletedAt == null</c> part of every condition comes from the <c>Order</c> query filters,
+/// which also hide a closed order nobody holds: it has left the lists, so it can't be selected.
 /// </remarks>
 public sealed class OrderDeletionRepository(LootSinglesDbContext context) : IOrderDeletionRepository
 {
@@ -114,10 +115,18 @@ public sealed class OrderDeletionRepository(LootSinglesDbContext context) : IOrd
             ))
             .ToListAsync(cancellationToken);
 
-        int[] keptIds = [.. kept.Select(order => order.OrderId)];
+        // Only the deleted ones: an order kept, or closed meanwhile, keeps its slip.
         await context
             .OrderPackingSlips.IgnoreQueryFilters()
-            .Where(slip => ids.Contains(slip.OrderId) && !keptIds.Contains(slip.OrderId))
+            .Where(slip =>
+                context
+                    .Orders.IgnoreQueryFilters()
+                    .Any(order =>
+                        ids.Contains(order.Id)
+                        && order.Id == slip.OrderId
+                        && order.DeletedAt != null
+                    )
+            )
             .ExecuteDeleteAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);

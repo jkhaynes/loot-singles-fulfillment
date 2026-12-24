@@ -109,8 +109,8 @@ public sealed class ImportsController(
             : null;
 
     /// <summary>
-    /// "Get new orders" (feature 020, contracts/import-api.md): imports the store's open TCGplayer
-    /// orders and streams the same snapshots as the PDF route. It takes no parameters: the store's
+    /// "Update orders" (features 020 and 023): closes the orders finished or cancelled on TCGplayer,
+    /// imports the store's open ones and streams the same snapshots as the PDF route. It takes no parameters: the store's
     /// saved settings say which statuses to import, and nothing a client sends here changes them.
     /// </summary>
     [HttpPost("tcgplayer")]
@@ -136,6 +136,7 @@ public sealed class ImportsController(
     {
         ImportSnapshot? lastSnapshot = null;
         var lastProcessedCount = 0;
+        var lastClosedCount = 0;
         var terminalSnapshotWritten = false;
 
         try
@@ -151,7 +152,11 @@ public sealed class ImportsController(
 
                 lastSnapshot = ImportSnapshot.From(update, status);
 
-                if (!update.IsComplete && update.OrdersProcessed <= lastProcessedCount)
+                if (
+                    !update.IsComplete
+                    && update.OrdersProcessed <= lastProcessedCount
+                    && update.Closed.Count <= lastClosedCount
+                )
                 {
                     continue;
                 }
@@ -163,6 +168,7 @@ public sealed class ImportsController(
                 else
                 {
                     lastProcessedCount = update.OrdersProcessed;
+                    lastClosedCount = update.Closed.Count;
                 }
 
                 await WriteSnapshotAsync(lastSnapshot, cancellationToken);
@@ -276,7 +282,9 @@ public sealed class ImportsController(
         FailureType? AttemptFailureCode,
         string? AttemptFailureMessage,
         string? OperationFailureMessage,
-        IReadOnlyList<ImportResultSnapshot> Results
+        IReadOnlyList<ImportResultSnapshot> Results,
+        IReadOnlyList<ClosedOrder> Closed,
+        int ReopenedCount
     )
     {
         public static ImportSnapshot Empty(ImportOperationStatus status) =>
@@ -289,7 +297,9 @@ public sealed class ImportsController(
                 AttemptFailureCode: null,
                 AttemptFailureMessage: null,
                 OperationFailureMessage: null,
-                Results: []
+                Results: [],
+                Closed: [],
+                ReopenedCount: 0
             );
 
         public static ImportSnapshot From(
@@ -314,7 +324,9 @@ public sealed class ImportsController(
                         result.ResultingOrderId,
                         result.FulfillmentType
                     ))
-                    .ToArray()
+                    .ToArray(),
+                update.Closed,
+                update.ReopenedCount
             );
     }
 }

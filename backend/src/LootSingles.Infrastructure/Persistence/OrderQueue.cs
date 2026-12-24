@@ -23,6 +23,7 @@ internal static class OrderQueue
         orders.Where(order =>
             order.Status == OrderStatus.Picked
             && order.PackedAt == null
+            && order.ClosedAt == null
             && order.FulfillmentType == FulfillmentType.Shipping
         );
 

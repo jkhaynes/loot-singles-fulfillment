@@ -5,7 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace LootSingles.Application.Import;
 
 /// <summary>
-/// The "Get new orders" import (research.md §3, §10): lists the store's open orders of the
+/// "Update orders": first brings the orders already here in line with TCGplayer
+/// (<see cref="ExistingOrderUpdater"/>, 023), then imports the new ones (020 research.md §3, §10). It lists the store's open orders of the
 /// kinds its <see cref="ImportSettings"/> choose, reports the
 /// ones already imported as duplicates without fetching them, fetches the rest in batches of
 /// <see cref="ITcgplayerOrderFeed.PageSize"/>, and runs each through <see cref="OrderImporter"/>.
@@ -20,6 +21,7 @@ namespace LootSingles.Application.Import;
 /// </remarks>
 public sealed class TcgplayerApiImportService(
     ITcgplayerOrderFeed feed,
+    ExistingOrderUpdater existingOrders,
     OrderImporter orderImporter,
     IImportPersistence persistence,
     IImportSettingsRepository settingsRepository,
@@ -46,21 +48,53 @@ public sealed class TcgplayerApiImportService(
         // Read once, so a change made while this runs applies from the next import.
         var settings = await settingsRepository.GetAsync(cancellationToken);
 
-        IReadOnlyList<string> openOrders;
-        try
-        {
-            openOrders = await feed.GetOpenOrderNumbersAsync(settings, cancellationToken);
-        }
-        catch (TcgplayerFeedException exception)
-        {
-            Fail(attempt, exception);
-            openOrders = [];
-        }
-
-        var detected = openOrders.Count;
+        var detected = 0;
         var processed = 0;
         var succeeded = 0;
         var failed = 0;
+        var changes = ExistingOrderChanges.None;
+        var reopened = 0;
+        ImportProgressUpdate Progress(bool isComplete = false) =>
+            new(detected, processed, succeeded, failed, isComplete, attempt)
+            {
+                Closed = changes.Closed,
+                ReopenedCount = reopened,
+            };
+        void FailWith(TcgplayerFeedException exception) =>
+            Fail(
+                attempt,
+                exception,
+                isAnythingChanged: succeeded + reopened + changes.CorrectedCount > 0
+                    || changes.Closed.Count > 0
+            );
+
+        try
+        {
+            changes = await existingOrders.UpdateAsync(attempt, cancellationToken);
+        }
+        catch (TcgplayerFeedException exception)
+        {
+            FailWith(exception);
+        }
+
+        // Sent before anything else can fail or be cancelled: these orders are already gone.
+        if (changes.Closed.Count > 0)
+            yield return Progress();
+
+        IReadOnlyList<string> openOrders = [];
+        if (attempt.AttemptFailureCode is null)
+        {
+            try
+            {
+                openOrders = await feed.GetOpenOrderNumbersAsync(settings, cancellationToken);
+                detected = openOrders.Count;
+                reopened = await existingOrders.ReopenAsync(attempt, openOrders, cancellationToken);
+            }
+            catch (TcgplayerFeedException exception)
+            {
+                FailWith(exception);
+            }
+        }
 
         var newOrders = new List<string>();
         foreach (var orderNumber in openOrders)
@@ -85,7 +119,7 @@ public sealed class TcgplayerApiImportService(
             failed++;
             processed++;
             await persistence.SaveChangesAsync(cancellationToken);
-            yield return new(detected, processed, succeeded, failed, false, attempt);
+            yield return Progress();
         }
 
         foreach (var batch in newOrders.Chunk(feed.PageSize))
@@ -98,7 +132,7 @@ public sealed class TcgplayerApiImportService(
             }
             catch (TcgplayerFeedException exception)
             {
-                Fail(attempt, exception);
+                FailWith(exception);
                 break;
             }
 
@@ -123,7 +157,7 @@ public sealed class TcgplayerApiImportService(
 
                 processed++;
                 await persistence.SaveChangesAsync(cancellationToken);
-                yield return new(detected, processed, succeeded, failed, false, attempt);
+                yield return Progress();
             }
         }
 
@@ -134,7 +168,7 @@ public sealed class TcgplayerApiImportService(
             attempt,
             checked((int)(feed.CallCount - callCountAtStart))
         );
-        yield return new(detected, processed, succeeded, failed, true, attempt);
+        yield return Progress(isComplete: true);
     }
 
     /// <summary>
@@ -142,7 +176,11 @@ public sealed class TcgplayerApiImportService(
     /// failure, never on message text (Principle XII). Only a malformed response has a message
     /// specific enough to show; the feed guarantees it names no body, token or key.
     /// </summary>
-    private static void Fail(ImportAttempt attempt, TcgplayerFeedException exception)
+    private static void Fail(
+        ImportAttempt attempt,
+        TcgplayerFeedException exception,
+        bool isAnythingChanged
+    )
     {
         (attempt.AttemptFailureCode, attempt.AttemptFailureMessage) = exception.Failure switch
         {
@@ -152,7 +190,9 @@ public sealed class TcgplayerApiImportService(
             ),
             TcgplayerFeedFailure.Unavailable => (
                 FailureType.TcgplayerUnavailable,
-                "Couldn't reach TCGplayer. Orders already imported are kept. Try again in a few minutes, or upload a packing slip."
+                isAnythingChanged
+                    ? "Couldn't reach TCGplayer. Changes made before that are kept. Try again in a few minutes, or upload a packing slip below."
+                    : "Couldn't reach TCGplayer. Nothing was changed. Try again in a few minutes, or upload a packing slip below."
             ),
             TcgplayerFeedFailure.AccessRefused => (
                 FailureType.TcgplayerAccessRefused,

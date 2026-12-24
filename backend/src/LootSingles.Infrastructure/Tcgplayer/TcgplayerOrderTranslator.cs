@@ -44,7 +44,7 @@ public static class TcgplayerOrderTranslator
         var candidate = new OrderCandidate(
             order.OrderNumber,
             lines,
-            ReadFulfillmentType(order, inStorePickupDeliveryTypeId),
+            FulfillmentTypeOf(order, inStorePickupDeliveryTypeId),
             TcgplayerOrderTime.Read(order.OrderedOn)
         );
 
@@ -99,7 +99,7 @@ public static class TcgplayerOrderTranslator
             ? product
             : null;
 
-    private static FulfillmentType? ReadFulfillmentType(
+    internal static FulfillmentType? FulfillmentTypeOf(
         TcgplayerOrderDetails order,
         int inStorePickupDeliveryTypeId
     )

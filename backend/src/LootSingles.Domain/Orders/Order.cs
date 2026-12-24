@@ -27,7 +27,7 @@ public class Order
 
     /// <summary>
     /// Whether the customer collects this order or it is shipped (023). Set when the order is
-    /// created.
+    /// created; only an update from TCGplayer corrects it.
     /// </summary>
     public required FulfillmentType FulfillmentType { get; set; }
 
@@ -86,6 +86,19 @@ public class Order
     /// The Manager/Admin who deleted this order. Null iff <see cref="DeletedAt"/> is null.
     /// </summary>
     public int? DeletedByEmployeeId { get; set; }
+
+    /// <summary>
+    /// When an update learned that this order is finished or cancelled on TCGplayer (023). Null
+    /// while it is open. A closed order is hidden from every query by the global query filter once
+    /// nobody holds it; unlike a deleted one, it still counts as already imported. Set together
+    /// with <see cref="CloseReason"/>.
+    /// </summary>
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>
+    /// Why the order was closed. Null iff <see cref="ClosedAt"/> is null.
+    /// </summary>
+    public CloseReason? CloseReason { get; set; }
 
     /// <summary>
     /// Navigation to the claiming employee, for surfacing the claimant's display name (FR-005).
