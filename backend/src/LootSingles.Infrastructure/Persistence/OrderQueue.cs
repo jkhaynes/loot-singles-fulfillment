@@ -2,7 +2,7 @@ using LootSingles.Domain.Orders;
 
 namespace LootSingles.Infrastructure.Persistence;
 
-/// <summary>Which orders wait to be picked, and in what order (023).</summary>
+/// <summary>Which orders wait to be picked or packed, and in what order (023).</summary>
 internal static class OrderQueue
 {
     public static IQueryable<Order> ReadyToPick(
@@ -13,6 +13,17 @@ internal static class OrderQueue
             order.Status == OrderStatus.Ready
             && order.ClaimedByEmployeeId == null
             && order.FulfillmentType == type
+        );
+
+    /// <summary>
+    /// The one meaning of "waiting to be packed", for the packing desk and every count of it.
+    /// Shipping orders only: a finished pickup waits in the pickup bin.
+    /// </summary>
+    public static IQueryable<Order> WaitingToBePacked(this IQueryable<Order> orders) =>
+        orders.Where(order =>
+            order.Status == OrderStatus.Picked
+            && order.PackedAt == null
+            && order.FulfillmentType == FulfillmentType.Shipping
         );
 
     /// <summary>

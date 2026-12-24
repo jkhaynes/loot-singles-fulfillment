@@ -1,9 +1,12 @@
-import type { LabelContributor } from '../orders/ordersApi'
+import type { FulfillmentType, LabelContributor } from '../orders/ordersApi'
 
 /** What the packing desk shows for one resolved order (FR-025). */
 export interface PackingView {
   orderId: number
   tcgplayerOrderId: string
+  fulfillmentType: FulfillmentType
+  /** When the customer ordered; null when it isn't known. */
+  orderedAt: string | null
   cardCount: number
   /** Every contributor — the desk has no size constraint, unlike the label (FR-043). */
   pickedBy: LabelContributor[]
@@ -26,6 +29,21 @@ export class OrderAlreadyPackedError extends Error {
   constructor() {
     super('This order has already been packed')
     this.name = 'OrderAlreadyPackedError'
+  }
+}
+
+/** Pickups go in the pickup bin and are never packed. */
+export class OrderIsPickupError extends Error {
+  constructor() {
+    super('This order is a pickup')
+    this.name = 'OrderIsPickupError'
+  }
+}
+
+export class OrderNotPickedError extends Error {
+  constructor() {
+    super('This order has not finished picking')
+    this.name = 'OrderNotPickedError'
   }
 }
 
@@ -56,6 +74,9 @@ export async function resolvePackingCode(code: string): Promise<PackingView> {
   return (await response.json()) as PackingView
 }
 
+/** The most orders the server lists as waiting (PackingLimits.AwaitingPageSize). */
+export const awaitingPageSize = 50
+
 export async function getAwaitingPacking(): Promise<PackingView[]> {
   const response = await fetch('/api/packing/awaiting', { credentials: 'include' })
 
@@ -85,6 +106,9 @@ export async function markPacked(orderId: number): Promise<PackingView> {
     if (body.error === 'order_has_unresolved_issue') {
       throw new OrderHasUnresolvedIssueError(body.unresolvedProducts ?? [])
     }
+
+    if (body.error === 'order_is_pickup') throw new OrderIsPickupError()
+    if (body.error === 'order_not_awaiting_packing') throw new OrderNotPickedError()
 
     throw new OrderAlreadyPackedError()
   }

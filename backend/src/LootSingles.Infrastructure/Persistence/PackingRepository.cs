@@ -72,13 +72,15 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
         // counts are computed in SQL, and the list is bounded (BR-002).
         var rows = await context
             .Orders.AsNoTracking()
-            .Where(order => order.Status == OrderStatus.Picked && order.PackedAt == null)
-            .OrderBy(order => order.ImportedAt)
+            .WaitingToBePacked()
+            .OldestFirst()
             .Take(PackingLimits.AwaitingPageSize)
             .Select(order => new
             {
                 order.Id,
                 order.TcgplayerOrderId,
+                order.FulfillmentType,
+                order.OrderedAt,
                 CardCount = order
                     .OrderLines.Where(line => line.PickOutcome == PickOutcome.Picked)
                     .Sum(line => line.Quantity),
@@ -102,6 +104,8 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
         return rows.Select(row => new PackingView(
                 OrderId: row.Id,
                 TcgplayerOrderId: row.TcgplayerOrderId,
+                FulfillmentType: row.FulfillmentType,
+                OrderedAt: row.OrderedAt,
                 CardCount: row.CardCount,
                 PickedBy: row.ContributorIds.Select(id => new LabelContributor(
                         id,
@@ -139,10 +143,9 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
         // Every condition that decides whether this order may be packed now lives in the WHERE
         // clause, so the database evaluates them against the same rows it updates.
         var rowsAffected = await context
-            .Orders.Where(candidate =>
+            .Orders.WaitingToBePacked()
+            .Where(candidate =>
                 candidate.Id == orderId
-                && candidate.PackedAt == null
-                && candidate.Status == OrderStatus.Picked
                 && !candidate.OrderLines.Any(line => line.PickOutcome == PickOutcome.HasIssue)
             )
             .ExecuteUpdateAsync(
@@ -176,6 +179,11 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
             return PackOutcome.AlreadyPacked;
         }
 
+        if (order.FulfillmentType == FulfillmentType.InStorePickup)
+        {
+            return PackOutcome.IsPickup;
+        }
+
         if (order.OrderLines.Any(line => line.PickOutcome == PickOutcome.HasIssue))
         {
             return PackOutcome.HasUnresolvedIssue;
@@ -203,8 +211,8 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
 
         if (content is null)
         {
-            // Normal, not an error: every order imported before this feature is in this state,
-            // as is any order whose slip could not be sliced (FR-022).
+            // Normal, not an error: orders from TCGplayer's own feed, pickups, and any order whose
+            // slip could not be sliced have none (FR-022, 023).
             return new PackingSlipResult(PackingSlipOutcome.Unavailable);
         }
 
@@ -235,6 +243,8 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
         return new PackingView(
             OrderId: order.Id,
             TcgplayerOrderId: order.TcgplayerOrderId,
+            FulfillmentType: order.FulfillmentType,
+            OrderedAt: order.OrderedAt,
             CardCount: label.CardCount,
             PickedBy: label.PickedBy,
             PickedAt: label.PickedAt,
@@ -253,12 +263,33 @@ public sealed class PackingRepository(LootSinglesDbContext context) : IPackingRe
 
     // NeedsAttention is derived from a reported issue on any line. The label's IsHeld is wider and
     // also covers products nobody looked at, which here are "not finished picking", not a manager's.
-    private static (bool CanPack, string? BlockedReason) Packability(Order order) =>
-        order.PackedAt is not null ? (false, "This order has already been packed.")
-        : order.Status == OrderStatus.NeedsAttention
-            ? (false, "A manager still has to decide what happens to one of its products.")
-        : order.Status != OrderStatus.Picked ? (false, "This order has not finished picking yet.")
-        : (true, null);
+    private static (bool CanPack, string? BlockedReason) Packability(Order order)
+    {
+        if (order.PackedAt is not null)
+        {
+            return (false, "This order has already been packed.");
+        }
+
+        var unfinished = order.Status switch
+        {
+            OrderStatus.NeedsAttention =>
+                "A manager still has to decide what happens to one of its products.",
+            OrderStatus.Picked => null,
+            _ => "This order has not finished picking yet.",
+        };
+
+        if (order.FulfillmentType == FulfillmentType.Shipping)
+        {
+            return (unfinished is null, unfinished);
+        }
+
+        return (
+            false,
+            unfinished is null
+                ? "This is an in-store pickup. It goes in the pickup bin on the front desk."
+                : $"{unfinished} After that, it goes in the pickup bin on the front desk."
+        );
+    }
 
     private Task<Dictionary<int, string>> NamesForAsync(
         Order order,

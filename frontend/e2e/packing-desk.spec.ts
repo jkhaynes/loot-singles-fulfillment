@@ -136,7 +136,7 @@ test('reprints a label and shows the queue falling when an order is packed', asy
   // would fail whenever one of them happened to be mid-flight, which is a race in the test
   // rather than anything wrong with the count.
   await page.goto('/packing')
-  const queue = page.getByRole('region', { name: 'Awaiting packing' })
+  const queue = page.getByRole('region', { name: 'Waiting to be packed' })
   await expect(queue).toContainText(`Order ${orderId}`)
 
   // ---- Scenario 6: the label can be produced again from the desk ----

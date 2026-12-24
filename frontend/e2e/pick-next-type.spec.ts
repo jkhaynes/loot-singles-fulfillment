@@ -62,4 +62,16 @@ test('picks pickups on a computer until they run out', async ({ page }) => {
   await expect(ranOut(page)).toBeVisible()
   await expect(page.getByText(/shipping orders? (is|are) ready to pick\./)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pick a shipping order' })).toBeEnabled()
+
+  // A finished pickup never reaches packing: it isn't waiting there, and scanning it says so.
+  await page.goto('/packing')
+  const scan = page.getByLabel(/scan a label/i)
+  await scan.fill('E2E-PICKUP-00001')
+  await scan.press('Enter')
+  const order = page.getByRole('region', { name: /^Order \d+$/ })
+  await expect(order).toContainText('It goes in the pickup bin on the front desk.')
+  await expect(order.getByRole('button', { name: /mark packed/i })).toHaveCount(0)
+  const waiting = page.getByRole('region', { name: 'Waiting to be packed' })
+  await expect(waiting.getByRole('heading')).toContainText('·')
+  await expect(waiting).not.toContainText('E2E-PICKUP-00001')
 })

@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ScanBox } from './ScanBox'
+import { WaitingRow } from './WaitingRow'
 import { PrintLabelButton } from '../labels/PrintLabelButton'
 import {
+  awaitingPageSize,
   getAwaitingPacking,
   markPacked,
   packingSlipUrl,
   resolvePackingCode,
   OrderAlreadyPackedError,
   OrderHasUnresolvedIssueError,
+  OrderIsPickupError,
+  OrderNotPickedError,
   PackingOrderNotFoundError,
 } from './packingApi'
 import type { PackingView } from './packingApi'
@@ -29,7 +33,10 @@ export function PackingDeskPage() {
   const [error, setError] = useState<string | null>(null)
   const [isBusy, setIsBusy] = useState(false)
   const [queueState, setQueueState] = useState<'loading' | 'loaded' | 'error'>('loading')
-  const { refresh: refreshWorkCounts } = useWorkCounts()
+  const { waitingToBePacked, refresh: refreshWorkCounts } = useWorkCounts()
+  // A full list may be only the start of what is waiting; the navigation's count is all of it.
+  const waitingCount =
+    awaiting.length < awaitingPageSize ? awaiting.length : (waitingToBePacked ?? awaiting.length)
 
   const refreshAwaiting = useCallback(async () => {
     try {
@@ -72,8 +79,6 @@ export function PackingDeskPage() {
     setError(null)
     try {
       setOrder(await markPacked(order.orderId))
-      refreshWorkCounts()
-      await refreshAwaiting()
     } catch (caught) {
       if (caught instanceof OrderHasUnresolvedIssueError) {
         setError(
@@ -81,6 +86,10 @@ export function PackingDeskPage() {
         )
       } else if (caught instanceof OrderAlreadyPackedError) {
         setError('This order has already been packed.')
+      } else if (caught instanceof OrderIsPickupError) {
+        setError('This is an in-store pickup. It goes in the pickup bin on the front desk.')
+      } else if (caught instanceof OrderNotPickedError) {
+        setError('This order has not finished picking yet.')
       } else if (caught instanceof PackingOrderNotFoundError) {
         // FR-018: the order was deleted while it sat on the desk.
         setOrder(null)
@@ -89,6 +98,9 @@ export function PackingDeskPage() {
         setError("Couldn't mark that order packed. Try again.")
       }
     } finally {
+      // After a refusal too: it means someone else changed the order.
+      refreshWorkCounts()
+      await refreshAwaiting()
       setIsBusy(false)
     }
   }
@@ -155,11 +167,14 @@ export function PackingDeskPage() {
                 Print packing slip
               </a>
             ) : (
-              // Normal, not an error: every order imported before this feature is like this.
-              <p className="packing-desk__noSlip small secondary">
-                No packing slip is stored for this order. Print it from TCGplayer using the order
-                number above.
-              </p>
+              // Normal, not an error: orders from TCGplayer's own feed are all like this. A pickup
+              // needs no slip, so for one there is nothing to say.
+              order.fulfillmentType === 'shipping' && (
+                <p className="packing-desk__noSlip small secondary">
+                  No packing slip is stored for this order. Print it from TCGplayer using the order
+                  number above.
+                </p>
+              )
             )}
 
             {order.canPack && (
@@ -182,8 +197,8 @@ export function PackingDeskPage() {
         </section>
       )}
 
-      <section className="stack" aria-label="Awaiting packing">
-        <h2>{`Awaiting packing${queueState === 'loaded' ? ` · ${awaiting.length}` : ''}`}</h2>
+      <section className="stack" aria-label="Waiting to be packed">
+        <h2>{`Waiting to be packed${queueState === 'loaded' ? ` · ${waitingCount}` : ''}`}</h2>
         {queueState === 'loading' ? (
           <Loading what="the orders waiting to be packed" />
         ) : queueState === 'error' ? (
@@ -197,17 +212,20 @@ export function PackingDeskPage() {
         ) : awaiting.length === 0 ? (
           <p className="secondary">Nothing is waiting to be packed.</p>
         ) : (
-          <ul className="rows">
-            {awaiting.map((waiting) => (
-              <li key={waiting.orderId} className="row packing-desk__waiting">
-                <strong>Order {waiting.orderId}</strong>
-                <span className="small secondary">{waiting.tcgplayerOrderId}</span>
-                <span className="small secondary">
-                  {waiting.cardCount} {waiting.cardCount === 1 ? 'card' : 'cards'}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <div className="orders--columns">
+            <div className="orders__head" aria-hidden="true">
+              <span>Order</span>
+              <span>Type</span>
+              <span>Cards</span>
+              <span>Ordered</span>
+              <span>TCGplayer order</span>
+            </div>
+            <ul className="orders">
+              {awaiting.map((waiting) => (
+                <WaitingRow key={waiting.orderId} order={waiting} />
+              ))}
+            </ul>
+          </div>
         )}
       </section>
     </main>

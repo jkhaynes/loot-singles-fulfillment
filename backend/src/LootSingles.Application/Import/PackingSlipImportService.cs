@@ -120,7 +120,12 @@ public sealed class PackingSlipImportService(
                 OrderImportSource.PackingSlipPdf,
                 order =>
                 {
-                    if (!TryAttachPackingSlip(order, documentBytes, block))
+                    // Slips exist only for packing, and hold the customer's address. A pickup is
+                    // never packed, so none is kept (023).
+                    if (
+                        fulfillmentType == FulfillmentType.Shipping
+                        && !TryAttachPackingSlip(order, documentBytes, block)
+                    )
                     {
                         withoutPackingSlip++;
                     }

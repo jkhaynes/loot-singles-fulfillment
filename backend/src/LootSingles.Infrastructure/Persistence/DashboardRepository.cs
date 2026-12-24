@@ -30,7 +30,7 @@ public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboa
             },
             await GetNeedingAttentionAsync(cancellationToken),
             await GetBeingPickedAsync(cancellationToken),
-            await Orders.CountAsync(order => order.Status == OrderStatus.Picked, cancellationToken),
+            await Orders.WaitingToBePacked().CountAsync(cancellationToken),
             await GetActiveClaimAsync(employeeId, cancellationToken)
         );
 

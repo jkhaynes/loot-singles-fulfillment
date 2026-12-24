@@ -84,8 +84,9 @@
 }
 
 @media (min-width: 700px) {
-  .packing-desk__waiting {
-    display: grid;
-    grid-template-columns: 110px minmax(0, 1fr) auto;
+  /* Where the Orders list has the status. */
+  .packing-desk__waitingNumber {
+    grid-column: 5;
+    overflow-wrap: anywhere;
   }
 }

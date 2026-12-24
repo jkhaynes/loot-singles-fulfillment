@@ -4,6 +4,7 @@ using LootSingles.Infrastructure.Import;
 using LootSingles.Infrastructure.Persistence;
 using LootSingles.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LootSingles.IntegrationTests.Import;
@@ -41,6 +42,26 @@ public sealed class PackingSlipStorageTests(SqlServerContainerFixture fixture)
         // slicing rather than retaining the batch document (FR-019, FR-020).
         var orderCount = await context.Orders.CountAsync();
         Assert.Equal(orderCount, slips.Count);
+    }
+
+    // 023: a slip exists only for packing, and a pickup is never packed. Keeping one would hold a
+    // customer's address for no purpose, so none is kept, and nothing is reported as missing.
+    [Fact]
+    public async Task Import_Pickups_StoresNoPackingSlip()
+    {
+        await using var lease = await fixture.CreateDatabaseLeaseAsync();
+        await using var context = lease.CreateDbContext();
+        var logger = new ImportTestSupport.CapturingLogger<PackingSlipImportService>();
+        var service = NewService(context, new PdfPigPackingSlipSlicer(), logger);
+
+        await RunImportAsync(service, "valid-multi-order-batch.pdf", FulfillmentType.InStorePickup);
+
+        Assert.NotEqual(0, await context.Orders.CountAsync());
+        Assert.Equal(0, await context.OrderPackingSlips.CountAsync());
+        Assert.DoesNotContain(
+            logger.Entries,
+            entry => entry.Message.Contains("without a packing slip")
+        );
     }
 
     [Fact]
@@ -109,7 +130,8 @@ public sealed class PackingSlipStorageTests(SqlServerContainerFixture fixture)
 
     private static PackingSlipImportService NewService(
         LootSinglesDbContext context,
-        IPackingSlipSlicer slicer
+        IPackingSlipSlicer slicer,
+        ILogger<PackingSlipImportService>? logger = null
     )
     {
         var repository = new ImportRepository(context);
@@ -118,14 +140,18 @@ public sealed class PackingSlipStorageTests(SqlServerContainerFixture fixture)
             slicer,
             new OrderImporter(repository, NullLogger<OrderImporter>.Instance),
             repository,
-            NullLogger<PackingSlipImportService>.Instance
+            logger ?? NullLogger<PackingSlipImportService>.Instance
         );
     }
 
-    private static async Task RunImportAsync(PackingSlipImportService service, string fixture)
+    private static async Task RunImportAsync(
+        PackingSlipImportService service,
+        string fixture,
+        FulfillmentType type = FulfillmentType.Shipping
+    )
     {
         await using var stream = File.OpenRead(FixturePath(fixture));
-        await foreach (var _ in service.ImportAsync(stream, FulfillmentType.Shipping)) { }
+        await foreach (var _ in service.ImportAsync(stream, type)) { }
     }
 
     private static string FixturePath(string name) =>

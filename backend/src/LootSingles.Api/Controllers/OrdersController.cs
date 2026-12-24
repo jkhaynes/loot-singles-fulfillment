@@ -61,6 +61,7 @@ public sealed class OrdersController(
             ),
             PackOutcome.OrderNotFound => NotFound(new { error = "order_not_found" }),
             PackOutcome.AlreadyPacked => Conflict(new { error = "order_already_packed" }),
+            PackOutcome.IsPickup => Conflict(new { error = "order_is_pickup" }),
             // Named products, not a bare conflict: a packer has to be able to tell whether it
             // is theirs to fix, and it is not (FR-028).
             PackOutcome.HasUnresolvedIssue => Conflict(
