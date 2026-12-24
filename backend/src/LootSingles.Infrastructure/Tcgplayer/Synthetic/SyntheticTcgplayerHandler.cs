@@ -20,9 +20,12 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
     private readonly Lock _gate = new();
     private readonly List<RecordedRequest> _requests = [];
 
-    /// <summary>The open orders the search reports, in order. Defaults to the 10 fixture orders.</summary>
+    /// <summary>
+    /// The orders the search reports under the store's starting settings, in order: 10 ready to
+    /// ship and <see cref="InStorePickupOrderNumber"/>.
+    /// </summary>
     public IReadOnlyList<string> OpenOrderNumbers { get; set; } =
-        Enumerable.Range(1, 10).Select(OrderNumber).ToArray();
+        Enumerable.Range(1, 10).Append(14).Select(OrderNumber).ToArray();
 
     /// <summary>
     /// Orders the store also has that are not open, each excluded by one filter only:
@@ -36,10 +39,15 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
 
     /// <summary>
     /// A Received in-store pickup order. The search returns it even with all three filters, as the
-    /// live search does, and the import must skip it by its delivery type (FR-004). It has details
-    /// but no items.
+    /// live search does, so an import with pickups off must skip it by its delivery type.
     /// </summary>
     public static string InStorePickupOrderNumber { get; } = OrderNumber(14);
+
+    /// <summary>
+    /// A shipping order in Processing, which every store here has. The search leaves it out unless
+    /// it asks for Processing.
+    /// </summary>
+    public static string ProcessingOrderNumber { get; } = OrderNumber(16);
 
     /// <summary>
     /// An open order whose details have no delivery type, so the import must reject it alone. Not
@@ -149,7 +157,7 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         }
 
         store.AddRange(LeakedOrderNumbers.Skip(OpenOrderNumbers.Count));
-        store.Add(InStorePickupOrderNumber);
+        store.Add(ProcessingOrderNumber);
 
         var statuses = request.QueryIds("orderStatusIds");
         var pickupStatuses = request.QueryIds("pickupStatusIds");
@@ -194,11 +202,11 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         return Fixture(
             orderNumber switch
             {
-                "SYN-0001-A1" => "items-normal.json",
+                "SYN-0001-A1" or "SYN-0016-A1" => "items-normal.json",
                 "SYN-0002-A1" => "items-quantity-greater-than-one.json",
                 "SYN-0003-A1" => "items-foil.json",
                 "SYN-0004-A1" => "items-non-english.json",
-                "SYN-0005-A1" => request.QueryInt("offset") == 0
+                "SYN-0005-A1" or "SYN-0014-A1" => request.QueryInt("offset") == 0
                     ? "items-paged-page1.json"
                     : "items-paged-page2.json",
                 "SYN-0006-A1" => "items-count-mismatch.json",

@@ -51,8 +51,13 @@ public interface ITcgplayerOrderFeed
     /// </summary>
     int PageSize { get; }
 
-    /// <summary>Lists the order numbers of the store's open orders.</summary>
-    Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// Lists the order numbers of the store's open orders that <paramref name="settings"/> imports.
+    /// </summary>
+    Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
+        ImportSettings settings,
+        CancellationToken cancellationToken
+    );
 
     /// <summary>Fetches the given orders, with their items, as import candidates.</summary>
     /// <returns>

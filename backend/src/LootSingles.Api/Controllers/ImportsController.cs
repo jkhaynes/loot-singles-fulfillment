@@ -110,8 +110,8 @@ public sealed class ImportsController(
 
     /// <summary>
     /// "Get new orders" (feature 020, contracts/import-api.md): imports the store's open TCGplayer
-    /// orders and streams the same snapshots as the PDF route. It takes no parameters, so nothing a
-    /// client sends can change the statuses, store or credentials used.
+    /// orders and streams the same snapshots as the PDF route. It takes no parameters: the store's
+    /// saved settings say which statuses to import, and nothing a client sends here changes them.
     /// </summary>
     [HttpPost("tcgplayer")]
     public async Task PostTcgplayer([FromServices] TcgplayerApiImportService tcgplayerImport)
@@ -263,7 +263,8 @@ public sealed class ImportsController(
         ImportOutcome Outcome,
         FailureType? FailureCode,
         string? FailureMessage,
-        int? ResultingOrderId
+        int? ResultingOrderId,
+        FulfillmentType? FulfillmentType
     );
 
     private sealed record ImportSnapshot(
@@ -310,7 +311,8 @@ public sealed class ImportsController(
                         result.Outcome,
                         result.FailureCode,
                         result.FailureMessage,
-                        result.ResultingOrderId
+                        result.ResultingOrderId,
+                        result.FulfillmentType
                     ))
                     .ToArray()
             );

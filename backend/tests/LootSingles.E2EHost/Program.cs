@@ -106,7 +106,7 @@ builder
     {
         OpenOrderNumbers =
         [
-            .. new[] { 1, 2, 3, 4, 5, 8, 9, 10 }.Select(SyntheticTcgplayerHandler.OrderNumber),
+            .. new[] { 1, 2, 3, 4, 5, 8, 9, 10, 14 }.Select(SyntheticTcgplayerHandler.OrderNumber),
         ],
         // Each order's items call is held back, as ObservableProgressImportService holds back
         // PDF progress, so Playwright can see an import part-way through.
@@ -135,6 +135,7 @@ builder.Services.AddScoped<EmployeeSessionCookieEvents>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<IImportPersistence, ImportRepository>();
+builder.Services.AddScoped<IImportSettingsRepository, ImportSettingsRepository>();
 builder.Services.AddScoped<IPackingSlipParser, PdfPigPackingSlipParser>();
 builder.Services.AddScoped<IPackingSlipSlicer, PdfPigPackingSlipSlicer>();
 builder.Services.AddScoped<OrderImporter>();

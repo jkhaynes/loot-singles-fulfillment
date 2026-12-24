@@ -43,10 +43,11 @@ public sealed class TcgplayerApiClient
         _storeKeyCache = storeKeyCache;
     }
 
-    /// <summary>
-    /// The manifest's <c>orderDeliveryTypes</c> name for an in-store pickup order. A constant, not
-    /// configuration: it names a kind of order rather than choosing which orders are open.
-    /// </summary>
+    // The manifest's names for what this application treats specially. Constants, not
+    // configuration: which statuses to import is chosen in the application (023).
+    private const string ReadyToShipStatus = "Ready To Ship";
+    private const string ProcessingStatus = "Processing";
+    private const string ReceivedPickupStatus = "Received";
     private const string InStorePickupDeliveryType = "InStorePickup";
 
     /// <summary>
@@ -58,15 +59,12 @@ public sealed class TcgplayerApiClient
             : _storeKeyCache.GetAsync(ResolveStoreKeyAsync, cancellationToken);
 
     /// <summary>
-    /// Call #3: resolves the configured open order status, open pickup status and order type
-    /// names, and the <see cref="InStorePickupDeliveryType"/> name, to ids, matching each name
-    /// exactly. Any name the manifest lacks is
-    /// <see cref="TcgplayerFeedFailure.ResponseInvalid"/>, naming every missing one; the import
-    /// never falls back to searching every order.
+    /// Call #3: resolves the statuses that can be imported, the configured order types and the
+    /// in-store pickup delivery type to ids, matching each name exactly. Any name the manifest
+    /// lacks is <see cref="TcgplayerFeedFailure.ResponseInvalid"/>, naming every missing one; the
+    /// import never falls back to searching every order.
     /// </summary>
-    public async Task<TcgplayerOpenOrderIds> GetOpenOrderIdsAsync(
-        CancellationToken cancellationToken
-    )
+    public async Task<TcgplayerManifestIds> GetManifestIdsAsync(CancellationToken cancellationToken)
     {
         var storeKey = await StorePathAsync(cancellationToken).ConfigureAwait(false);
         var response = await GetAsync<TcgplayerOrderManifest>(
@@ -81,64 +79,54 @@ public sealed class TcgplayerApiClient
             : throw Invalid("The order manifest is empty.");
 
         var missing = new List<string>();
-        var statusIds = ResolveNames(
-            manifest.OrderStatusTypes,
-            _options.OpenOrderStatuses,
-            "order status",
-            $"Tcgplayer:{nameof(TcgplayerOptions.OpenOrderStatuses)}",
-            missing
+        var ids = new TcgplayerManifestIds(
+            Resolve(manifest.OrderStatusTypes, ReadyToShipStatus, "order status", missing),
+            Resolve(manifest.OrderStatusTypes, ProcessingStatus, "order status", missing),
+            Resolve(
+                manifest.OrderPickupStatusTypes,
+                ReceivedPickupStatus,
+                "pickup status",
+                missing
+            ),
+            _options
+                .OrderTypes.Select(name =>
+                    Resolve(
+                        manifest.OrderTypes,
+                        name,
+                        "order type",
+                        missing,
+                        $" (check Tcgplayer:{nameof(TcgplayerOptions.OrderTypes)})"
+                    )
+                )
+                .Distinct()
+                .ToList(),
+            Resolve(
+                manifest.OrderDeliveryTypes,
+                InStorePickupDeliveryType,
+                "delivery type",
+                missing
+            )
         );
-        var pickupStatusIds = ResolveNames(
-            manifest.OrderPickupStatusTypes,
-            _options.OpenPickupStatuses,
-            "pickup status",
-            $"Tcgplayer:{nameof(TcgplayerOptions.OpenPickupStatuses)}",
-            missing
-        );
-        var orderTypeIds = ResolveNames(
-            manifest.OrderTypes,
-            _options.OrderTypes,
-            "order type",
-            $"Tcgplayer:{nameof(TcgplayerOptions.OrderTypes)}",
-            missing
-        );
-        var inStorePickup = FindId(manifest.OrderDeliveryTypes, InStorePickupDeliveryType);
-        if (inStorePickup is null)
-            missing.Add($"delivery type named '{InStorePickupDeliveryType}'");
 
         return missing.Count == 0
-            ? new TcgplayerOpenOrderIds(
-                statusIds,
-                pickupStatusIds,
-                orderTypeIds,
-                inStorePickup!.Value
-            )
+            ? ids
             : throw Invalid("The order manifest has no " + string.Join("; no ", missing) + ".");
     }
 
-    // Each configured name's id, in order and once each; a name the list lacks is added to missing.
-    private static List<int> ResolveNames(
+    // The name's id. A name the list lacks is added to missing, and the 0 returned is never used.
+    private static int Resolve(
         IReadOnlyList<TcgplayerManifestType>? types,
-        IReadOnlyList<string> names,
+        string name,
         string what,
-        string configurationKey,
-        List<string> missing
+        List<string> missing,
+        string hint = ""
     )
     {
-        var ids = new List<int>();
-        foreach (var name in names)
-        {
-            if (FindId(types, name) is not { } id)
-            {
-                missing.Add($"{what} named '{name}' (check {configurationKey})");
-            }
-            else if (!ids.Contains(id))
-            {
-                ids.Add(id);
-            }
-        }
+        if (FindId(types, name) is { } id)
+            return id;
 
-        return ids;
+        missing.Add($"{what} named '{name}'{hint}");
+        return 0;
     }
 
     private static int? FindId(IReadOnlyList<TcgplayerManifestType>? types, string name) =>
@@ -152,32 +140,35 @@ public sealed class TcgplayerApiClient
     /// Call #4, paged: the searched order numbers, each once, in the order first seen. The order
     /// status, pickup status and order type filters are always sent together: each is partial
     /// (it narrows only some orders and returns the rest unfiltered), and only all three keep
-    /// out every order that is not open. In-store pickup orders in an open pickup status still
-    /// come back; the feed skips those (FR-004, research.md §3).
+    /// out every order that is not open. The feed skips orders of a type the store has turned off
+    /// (research.md §3).
     /// </summary>
     public async Task<IReadOnlyList<string>> SearchOrderNumbersAsync(
-        TcgplayerOpenOrderIds ids,
+        TcgplayerSearchFilters filters,
         CancellationToken cancellationToken
     )
     {
-        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(filters);
         // An empty filter could mean "every order"; that is never what an import wants.
         if (
-            ids.OrderStatusIds.Count == 0
-            || ids.PickupStatusIds.Count == 0
-            || ids.OrderTypeIds.Count == 0
+            filters.OrderStatusIds.Count == 0
+            || filters.PickupStatusIds.Count == 0
+            || filters.OrderTypeIds.Count == 0
         )
         {
-            throw new ArgumentException("Each search filter needs at least one id.", nameof(ids));
+            throw new ArgumentException(
+                "Each search filter needs at least one id.",
+                nameof(filters)
+            );
         }
 
         var storeKey = await StorePathAsync(cancellationToken).ConfigureAwait(false);
-        var filters =
-            $"orderStatusIds={IdList(ids.OrderStatusIds)}"
-            + $"&pickupStatusIds={IdList(ids.PickupStatusIds)}"
-            + $"&orderTypeIds={IdList(ids.OrderTypeIds)}";
+        var query =
+            $"orderStatusIds={IdList(filters.OrderStatusIds)}"
+            + $"&pickupStatusIds={IdList(filters.PickupStatusIds)}"
+            + $"&orderTypeIds={IdList(filters.OrderTypeIds)}";
         var (numbers, _) = await GetAllPagesAsync<string?>(
-                offset => $"{storeKey}/orders?{filters}&{Page(offset)}",
+                offset => $"{storeKey}/orders?{query}&{Page(offset)}",
                 "The order search",
                 cancellationToken
             )

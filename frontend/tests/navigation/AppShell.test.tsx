@@ -25,6 +25,7 @@ vi.mock('../../src/features/dashboard/dashboardApi', async (original) => ({
 vi.mock('../../src/features/import/importApi', async (original) => ({
   ...(await original<typeof importApi>()),
   getNewOrdersFromTcgplayer: vi.fn(),
+  getImportSettings: vi.fn(),
 }))
 vi.mock('../../src/features/orders/ordersApi', async (original) => ({
   ...(await original<typeof ordersApi>()),
@@ -79,6 +80,11 @@ beforeEach(() => {
   vi.mocked(packingApi.getAwaitingPacking).mockResolvedValue([])
   vi.mocked(adminApi.listEmployees).mockResolvedValue([])
   vi.mocked(authApi.logout).mockResolvedValue(undefined)
+  vi.mocked(importApi.getImportSettings).mockResolvedValue({
+    readyToShip: true,
+    processing: false,
+    received: true,
+  })
 })
 
 afterEach(() => screenSize.restore())

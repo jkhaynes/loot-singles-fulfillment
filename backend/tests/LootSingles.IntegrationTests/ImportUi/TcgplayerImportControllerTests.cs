@@ -22,7 +22,7 @@ public sealed class TcgplayerImportControllerTests
     private const string Route = "/api/imports/tcgplayer";
 
     // The fixtures' two orders the shared validation rejects: SYN-0006 (units 2, productCount 5)
-    // and SYN-0007 (no product name). The other eight import.
+    // and SYN-0007 (no product name). The other nine import.
     private static readonly string[] RejectedOrders = ["SYN-0006-A1", "SYN-0007-A1"];
 
     [Fact]
@@ -52,20 +52,20 @@ public sealed class TcgplayerImportControllerTests
         var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
 
         // One snapshot per finished order, then the terminal one.
-        Assert.Equal(11, lines.Length);
-        for (var index = 0; index < 10; index++)
+        Assert.Equal(12, lines.Length);
+        for (var index = 0; index < 11; index++)
         {
             using var snapshot = JsonDocument.Parse(lines[index]);
             Assert.Equal("inProgress", snapshot.RootElement.GetProperty("status").GetString());
-            Assert.Equal(10, snapshot.RootElement.GetProperty("ordersDetected").GetInt32());
+            Assert.Equal(11, snapshot.RootElement.GetProperty("ordersDetected").GetInt32());
             Assert.Equal(index + 1, snapshot.RootElement.GetProperty("ordersProcessed").GetInt32());
         }
 
         using var terminal = JsonDocument.Parse(lines[^1]);
         var root0 = terminal.RootElement;
         Assert.Equal("completed", root0.GetProperty("status").GetString());
-        Assert.Equal(10, root0.GetProperty("ordersProcessed").GetInt32());
-        Assert.Equal(8, root0.GetProperty("succeededCount").GetInt32());
+        Assert.Equal(11, root0.GetProperty("ordersProcessed").GetInt32());
+        Assert.Equal(9, root0.GetProperty("succeededCount").GetInt32());
         Assert.Equal(2, root0.GetProperty("failedCount").GetInt32());
         Assert.Equal(JsonValueKind.Null, root0.GetProperty("attemptFailureCode").ValueKind);
         var rejected = root0
@@ -80,7 +80,7 @@ public sealed class TcgplayerImportControllerTests
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
         var orders = await context.Orders.Include(order => order.OrderLines).ToListAsync();
-        Assert.Equal(8, orders.Count);
+        Assert.Equal(9, orders.Count);
         Assert.All(
             orders,
             order =>
@@ -108,7 +108,7 @@ public sealed class TcgplayerImportControllerTests
     }
 
     [Fact]
-    public async Task Imported_orders_are_shipping_and_carry_the_customer_order_time_when_known()
+    public async Task Imported_orders_carry_their_type_and_the_customer_order_time_when_known()
     {
         await using var root = new AuthWebApplicationFactory();
         await using var factory = ImportUiTestSupport.WithTcgplayerStub(
@@ -124,11 +124,16 @@ public sealed class TcgplayerImportControllerTests
             .RootElement.EnumerateArray()
             .ToDictionary(order => order.GetProperty("tcgplayerOrderId").GetString()!);
         Assert.All(
-            orders.Values,
+            orders,
             order =>
             {
-                Assert.Equal("shipping", order.GetProperty("fulfillmentType").GetString());
-                Assert.False(order.TryGetProperty("importedAt", out _));
+                Assert.Equal(
+                    order.Key == SyntheticTcgplayerHandler.InStorePickupOrderNumber
+                        ? "inStorePickup"
+                        : "shipping",
+                    order.Value.GetProperty("fulfillmentType").GetString()
+                );
+                Assert.False(order.Value.TryGetProperty("importedAt", out _));
             }
         );
         Assert.Equal(
@@ -172,7 +177,11 @@ public sealed class TcgplayerImportControllerTests
             result => result.GetProperty("outcome").GetString() == "rejected"
         );
         Assert.Equal(noDeliveryType, rejected.GetProperty("sourceOrderIdentifier").GetString());
-        Assert.Contains("no delivery type", rejected.GetProperty("failureMessage").GetString());
+        Assert.Equal("missingFulfillmentType", rejected.GetProperty("failureCode").GetString());
+        Assert.Equal(
+            $"Order '{noDeliveryType}': TCGplayer didn't say whether it's pickup or shipping. A manager should check it on TCGplayer.",
+            rejected.GetProperty("failureMessage").GetString()
+        );
     }
 
     [Fact]
@@ -193,8 +202,7 @@ public sealed class TcgplayerImportControllerTests
         );
         using var client = await ImportUiTestSupport.LoginAsync(factory);
         var leaked = SyntheticTcgplayerHandler.LeakedOrderNumbers;
-        var pickup = SyntheticTcgplayerHandler.InStorePickupOrderNumber;
-        string[] notOpen = [.. leaked, pickup];
+        string[] notOpen = [.. leaked, SyntheticTcgplayerHandler.ProcessingOrderNumber];
 
         var first = await ImportUiTestSupport.PostTcgplayerAsync(client);
         var second = await ImportUiTestSupport.PostTcgplayerAsync(client);
@@ -212,32 +220,26 @@ public sealed class TcgplayerImportControllerTests
         );
         Assert.DoesNotContain(
             stub.Requests,
-            request => leaked.Any(number => request.Path.Contains(number))
-        );
-        // The search does return the in-store pickup order, so its details are read, but no items.
-        Assert.Contains(stub.Requests, request => request.Path.Contains(pickup));
-        Assert.DoesNotContain(
-            stub.Requests,
-            request => request.Route == "items" && request.Path.Contains(pickup)
+            request => notOpen.Any(number => request.Path.Contains(number))
         );
         // No snapshot counts or lists them, on the first press or as "already imported" on the
         // second.
         foreach (var line in first.Concat(second))
         {
             using var snapshot = JsonDocument.Parse(line);
-            Assert.Equal(10, snapshot.RootElement.GetProperty("ordersDetected").GetInt32());
+            Assert.Equal(11, snapshot.RootElement.GetProperty("ordersDetected").GetInt32());
             Assert.All(notOpen, number => Assert.DoesNotContain(number, line));
         }
         using (var terminal = JsonDocument.Parse(second[^1]))
         {
-            Assert.Equal(10, terminal.RootElement.GetProperty("results").GetArrayLength());
+            Assert.Equal(11, terminal.RootElement.GetProperty("results").GetArrayLength());
         }
         Assert.All(
             logs.Entries,
             entry => Assert.All(notOpen, number => Assert.DoesNotContain(number, entry.Message))
         );
         var stored = await OrderNumbersAsync(factory);
-        Assert.Equal(8, stored.Count);
+        Assert.Equal(9, stored.Count);
         Assert.Empty(stored.Intersect(notOpen));
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
@@ -278,7 +280,7 @@ public sealed class TcgplayerImportControllerTests
         var stub = new SyntheticTcgplayerHandler();
         await using var factory = ImportUiTestSupport.WithTcgplayerStub(root, stub);
         using var client = await ImportUiTestSupport.LoginAsync(factory);
-        // Only the eight that import, so every listed order is already in the application.
+        // Only the nine that import, so every listed order is already in the application.
         stub.OpenOrderNumbers = stub.OpenOrderNumbers.Except(RejectedOrders).ToArray();
         await ImportUiTestSupport.PostTcgplayerAsync(client);
         var requestsBefore = stub.Requests.Count;
@@ -289,7 +291,7 @@ public sealed class TcgplayerImportControllerTests
         Assert.Equal("completed", terminal.RootElement.GetProperty("status").GetString());
         Assert.Equal(0, terminal.RootElement.GetProperty("succeededCount").GetInt32());
         var results = terminal.RootElement.GetProperty("results").EnumerateArray().ToArray();
-        Assert.Equal(8, results.Length);
+        Assert.Equal(9, results.Length);
         Assert.All(
             results,
             result =>
@@ -305,7 +307,7 @@ public sealed class TcgplayerImportControllerTests
             stub.Requests.Skip(requestsBefore),
             request => request.Route is "items" or "skus" or "products"
         );
-        Assert.Equal(8, await CountOrdersAsync(factory));
+        Assert.Equal(9, await CountOrdersAsync(factory));
     }
 
     [Fact]
@@ -395,8 +397,8 @@ public sealed class TcgplayerImportControllerTests
             );
         }
 
-        Assert.Equal(8, succeeded.Count);
-        Assert.Equal(8, succeeded.Distinct().Count());
+        Assert.Equal(9, succeeded.Count);
+        Assert.Equal(9, succeeded.Distinct().Count());
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
         var stored = await context.Orders.Select(order => order.TcgplayerOrderId).ToListAsync();
@@ -447,7 +449,7 @@ public sealed class TcgplayerImportControllerTests
 
         using var retried = JsonDocument.Parse(retry[^1]);
         Assert.Equal("completed", retried.RootElement.GetProperty("status").GetString());
-        Assert.Equal(6, retried.RootElement.GetProperty("succeededCount").GetInt32());
+        Assert.Equal(7, retried.RootElement.GetProperty("succeededCount").GetInt32());
         Assert.Equal(
             2,
             retried
@@ -456,7 +458,7 @@ public sealed class TcgplayerImportControllerTests
                 .Count(result => result.GetProperty("failureCode").GetString() == "duplicateOrder")
         );
         var stored = await OrderNumbersAsync(factory);
-        Assert.Equal(8, stored.Count);
+        Assert.Equal(9, stored.Count);
         Assert.Equal(stored.Distinct().Count(), stored.Count);
     }
 

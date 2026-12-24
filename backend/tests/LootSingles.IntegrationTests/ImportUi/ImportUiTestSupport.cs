@@ -17,7 +17,11 @@ namespace LootSingles.IntegrationTests.ImportUi;
 
 internal static class ImportUiTestSupport
 {
-    public static async Task<HttpClient> LoginAsync(WebApplicationFactory<Program> factory)
+    public static async Task<HttpClient> LoginAsync(
+        WebApplicationFactory<Program> factory,
+        EmployeeRole role = EmployeeRole.Picker,
+        string username = "importer"
+    )
     {
         using (var scope = factory.Services.CreateScope())
         {
@@ -25,11 +29,11 @@ internal static class ImportUiTestSupport
             context.Employees.Add(
                 new Employee
                 {
-                    Username = "importer",
-                    NormalizedUsername = "IMPORTER",
+                    Username = username,
+                    NormalizedUsername = username.ToUpperInvariant(),
                     DisplayName = "Import User",
                     PinHash = new Pbkdf2PinHasher().Hash("1234"),
-                    Role = EmployeeRole.Picker,
+                    Role = role,
                     CreatedAt = DateTimeOffset.UtcNow,
                 }
             );
@@ -44,10 +48,7 @@ internal static class ImportUiTestSupport
         Assert.Equal(
             HttpStatusCode.OK,
             (
-                await client.PostAsJsonAsync(
-                    "/api/auth/login",
-                    new LoginRequest("importer", "1234")
-                )
+                await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(username, "1234"))
             ).StatusCode
         );
         return client;

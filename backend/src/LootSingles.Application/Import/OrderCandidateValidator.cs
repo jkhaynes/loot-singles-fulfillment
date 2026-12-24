@@ -22,7 +22,7 @@ public static class OrderCandidateValidator
         if (candidate.FulfillmentType is null)
             return (
                 FailureType.MissingFulfillmentType,
-                $"Order '{orderId}' doesn't say whether it is an in-store pickup or a shipping order."
+                $"Order '{orderId}': TCGplayer didn't say whether it's pickup or shipping. A manager should check it on TCGplayer."
             );
         if (candidate.Lines.Count == 0)
             return (FailureType.NoProductLines, $"Order '{orderId}' contains no product lines.");

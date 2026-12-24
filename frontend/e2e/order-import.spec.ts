@@ -59,12 +59,8 @@ test('guards navigation and distinguishes deliberate cancellation from interrupt
   await expect(page.getByRole('button', { name: /import orders/i })).toBeEnabled({
     timeout: 15_000,
   })
-  await expect(
-    page.locator('[data-outcome="rejected"]').filter({ hasText: 'PARTIAL-BATCH-VALID-1' }),
-  ).toContainText(/already imported/i)
-  await expect(
-    page.locator('[data-outcome="succeeded"]').filter({ hasText: 'PARTIAL-BATCH-VALID-2' }),
-  ).toBeVisible()
+  await expect(page.getByText('1 already imported')).toBeVisible()
+  await expect(page.getByText('1 new order')).toBeVisible()
 
   await page.getByLabel(/packing slip/i).setInputFiles(multiOrderFixture)
   await page.getByRole('radio', { name: 'Shipping' }).check()
@@ -102,7 +98,7 @@ for (const viewport of [
     await page.getByRole('button', { name: /import orders/i }).click()
     await expect(page.getByText(/[12] of 3 orders processed/i)).toBeVisible()
     await expect(page.getByText(/3 of 3/)).toBeVisible()
-    await expect(page.locator('[data-outcome="rejected"]').first()).toBeVisible()
+    await expect(page.getByText('1 order not imported')).toBeVisible()
     await page.getByRole('link', { name: 'Home', exact: true }).click()
     await page.getByRole('link', { name: /^orders/i }).click()
     await expect(page).toHaveURL(/\/orders$/)

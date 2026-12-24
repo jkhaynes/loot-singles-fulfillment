@@ -58,6 +58,7 @@ public sealed class OrderImporter(IImportPersistence persistence, ILogger<OrderI
         {
             await persistence.SaveChangesAsync(cancellationToken);
             result.ResultingOrderId = order.Id;
+            result.FulfillmentType = order.FulfillmentType;
         }
         catch (UniqueConstraintViolationException)
         {

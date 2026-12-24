@@ -52,6 +52,7 @@ builder.Services.AddDbContext<LootSinglesDbContext>(options =>
     options.UseSqlServer(databaseConnectionString)
 );
 builder.Services.AddScoped<IImportPersistence, ImportRepository>();
+builder.Services.AddScoped<IImportSettingsRepository, ImportSettingsRepository>();
 builder.Services.AddScoped<IPackingSlipParser, PdfPigPackingSlipParser>();
 builder.Services.AddScoped<IPackingSlipSlicer, PdfPigPackingSlipSlicer>();
 builder.Services.AddScoped<OrderImporter>();

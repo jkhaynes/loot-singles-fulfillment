@@ -138,8 +138,8 @@ public sealed record TcgplayerStoreSelf
 }
 
 /// <summary>
-/// One row of <c>GET /stores/{storeKey}/orders/manifest</c>: the id lists the configured open
-/// order names resolve in (FR-004). The manifest's other lists are not read.
+/// One row of <c>GET /stores/{storeKey}/orders/manifest</c>: the id lists that the statuses,
+/// order types and delivery type the import needs are looked up in by name. The manifest's other lists are not read.
 /// </summary>
 public sealed record TcgplayerOrderManifest
 {

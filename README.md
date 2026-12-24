@@ -208,7 +208,7 @@ exits. `/health` answers without touching the database. `/health/database` exist
 
 ## TCGplayer Integration
 
-The normal way orders enter the application is TCGplayer's Seller API. An employee presses **Get new orders** on the Import page, and the application pulls the store's open orders (status "Ready To Ship" by default) and imports the ones it does not already have. Nothing polls in the background. An API-imported order stores no packing slip and no customer address, so packers print that slip from the TCGplayer seller portal, and its card images come from TCGplayer's own product data rather than a catalog provider.
+The normal way orders enter the application is TCGplayer's Seller API. An employee presses **Get new orders** on the Import page, and the application pulls the store's open orders and imports the ones it does not already have. Which orders those are is chosen on the same page: shipping orders in TCGplayer's **Ready To Ship** and **Processing**, and in-store pickups in **Received**. The store starts with Ready To Ship and Received. Everyone can see the choice, only a manager can change it, and it applies from the next import. Nothing polls in the background. An API-imported order stores no packing slip and no customer address, so packers print that slip from the TCGplayer seller portal, and its card images come from TCGplayer's own product data rather than a catalog provider.
 
 Uploading TCGplayer packing-slip PDFs remains as the fallback for when the API is unavailable. A packing slip doesn't say which kind of orders it holds, so the employee chooses in-store pickup or shipping for the whole file. It parses defensively and rejects what it cannot read with confidence, and orders imported this way keep their stored slip.
 

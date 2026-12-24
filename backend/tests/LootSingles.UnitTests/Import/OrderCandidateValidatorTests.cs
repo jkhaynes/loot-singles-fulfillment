@@ -62,7 +62,7 @@ public class OrderCandidateValidatorTests
 
         Assert.Equal(FailureType.MissingFulfillmentType, result!.Value.Type);
         Assert.Equal(
-            "Order 'SYN-0001' doesn't say whether it is an in-store pickup or a shipping order.",
+            "Order 'SYN-0001': TCGplayer didn't say whether it's pickup or shipping. A manager should check it on TCGplayer.",
             result.Value.Message
         );
     }

@@ -35,7 +35,7 @@ These end the stream with `status: "failed"` and `attemptFailureCode` set. Resul
 | `tcgplayerNotConfigured` | No credentials in this environment. No call is made. | "Getting orders from TCGplayer isn't set up here. Use packing-slip upload instead." |
 | `tcgplayerUnavailable` | TCGplayer is unreachable, times out, or returns 5xx or 429 | "Couldn't reach TCGplayer. Orders already imported are kept. Try again in a few minutes, or upload a packing slip." |
 | `tcgplayerAccessRefused` | Credentials rejected (401 after one refresh, or 403) | "TCGplayer refused the store's connection. A manager needs to check the TCGplayer API setup. You can upload a packing slip meanwhile." |
-| `tcgplayerResponseInvalid` | The manifest, search or details response didn't have the expected shape; the manifest lacks a configured open order status, open pickup status or order type name; or paging stalled | A specific message naming every missing name, for example "The order manifest has no pickup status named 'Awaiting Collection' (check Tcgplayer:OpenPickupStatuses)." |
+| `tcgplayerResponseInvalid` | The manifest, search or details response didn't have the expected shape; the manifest lacks a status the store can import or a configured order type name; or paging stalled | A specific message naming every missing name, for example "The order manifest has no order type named 'Wholesale' (check Tcgplayer:OrderTypes)." |
 
 None of these messages contains credentials, raw response content or customer data (FR-023, FR-017).
 

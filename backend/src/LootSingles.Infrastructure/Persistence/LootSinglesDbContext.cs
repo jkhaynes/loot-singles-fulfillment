@@ -59,6 +59,11 @@ public class LootSinglesDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<ImportOrderResult> ImportOrderResults => Set<ImportOrderResult>();
 
     /// <summary>
+    /// The store's one row of <see cref="Application.Import.ImportSettings"/> (023).
+    /// </summary>
+    public DbSet<ImportSettings> ImportSettings => Set<ImportSettings>();
+
+    /// <summary>
     /// DbSet for Employee entities.
     /// </summary>
     public DbSet<Employee> Employees => Set<Employee>();

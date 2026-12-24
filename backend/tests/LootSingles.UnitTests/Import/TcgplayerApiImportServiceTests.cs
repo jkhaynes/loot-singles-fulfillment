@@ -294,6 +294,7 @@ public sealed class TcgplayerApiImportServiceTests
             feed,
             new OrderImporter(persistence, NullLogger<OrderImporter>.Instance),
             persistence,
+            new StartingSettings(),
             NullLogger<TcgplayerApiImportService>.Instance
         );
 
@@ -332,6 +333,7 @@ public sealed class TcgplayerApiImportServiceTests
         public List<List<string>> Fetched { get; } = [];
 
         public Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
+            ImportSettings settings,
             CancellationToken cancellationToken
         )
         {
@@ -379,6 +381,22 @@ public sealed class TcgplayerApiImportServiceTests
                 ImageUrl: null,
                 Quantity: 1
             );
+    }
+
+    private sealed class StartingSettings : IImportSettingsRepository
+    {
+        public Task<ImportSettings> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(
+                new ImportSettings
+                {
+                    ReadyToShip = true,
+                    Processing = false,
+                    Received = true,
+                }
+            );
+
+        public Task SaveAsync(ImportSettings settings, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakePersistence(IEnumerable<string>? existing = null) : IImportPersistence

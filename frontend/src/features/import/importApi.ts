@@ -17,7 +17,13 @@ export interface ImportOrderResult {
   failureCode: ImportFailureCode | null
   failureMessage: string | null
   resultingOrderId: number | null
+  /** Null for an order that didn't come in. */
+  fulfillmentType: FulfillmentType | null
 }
+// An order that is already here is a normal outcome, so it is counted and never called a failure.
+export const isAlreadyImported = (result: ImportOrderResult) =>
+  result.failureCode === 'duplicateOrder'
+
 export interface ImportSnapshot {
   status: ImportStatus
   ordersDetected: number
@@ -29,6 +35,29 @@ export interface ImportSnapshot {
   operationFailureMessage: string | null
   results: ImportOrderResult[]
 }
+/** Which TCGplayer orders the store imports, by their status there. */
+export interface ImportSettings {
+  readyToShip: boolean
+  processing: boolean
+  received: boolean
+}
+
+export async function getImportSettings(): Promise<ImportSettings> {
+  const response = await fetch('/api/imports/settings', { credentials: 'include' })
+  if (!response.ok) throw new Error(`Failed to load the import settings: ${response.status}`)
+  return (await response.json()) as ImportSettings
+}
+
+export async function saveImportSettings(settings: ImportSettings): Promise<void> {
+  const response = await fetch('/api/imports/settings', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(settings),
+  })
+  if (!response.ok) throw new Error(`Failed to save the import settings: ${response.status}`)
+}
+
 const errors: Record<number, string> = {
   400: 'Choose one PDF file and say which kind of orders it holds.',
   401: 'Your session expired. Please log in again.',

@@ -9,11 +9,11 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 /// search and the searched orders' details, to list the open orders; then, for the orders asked
 /// for, details, each order's items, and the SKU and product lookups shared by all of them.
 ///
-/// Open orders (FR-004): the search sends the order status, pickup status and order type filters
-/// together. No filter leaves out in-store pickup orders, so listing drops those by the delivery
-/// type in their details, before they are detected, counted or reported. No order's status is
-/// re-checked. An order whose delivery type can't be read stays listed and is rejected on its own
-/// when fetched: never silently skipped, never imported on a guess.
+/// Open orders: the search sends the order status, pickup status and order type filters together.
+/// No filter leaves out a whole type, so listing drops the orders of a type the store has turned
+/// off by the delivery type in their details, before they are detected, counted or reported. No
+/// order's status is re-checked. An order whose delivery type can't be read stays listed and has
+/// no type, so the import rejects it alone: never silently skipped, never imported on a guess.
 ///
 /// Failure scope (research.md section 10): a data problem confined to one order (its items body is
 /// unreadable or its items stall, or TCGplayer returned no details or delivery type for it) becomes
@@ -30,26 +30,62 @@ public sealed class TcgplayerOrderFeed(
 ) : ITcgplayerOrderFeed
 {
     // One feed serves one import, so its manifest is read once.
-    private TcgplayerOpenOrderIds? _ids;
+    private TcgplayerManifestIds? _ids;
 
     public long CallCount => limiter.CallCount;
 
     public int PageSize => options.PageSize;
 
     public async Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
+        ImportSettings settings,
         CancellationToken cancellationToken
     )
     {
+        ArgumentNullException.ThrowIfNull(settings);
         ThrowIfNotConfigured();
         var ids = await GetIdsAsync(cancellationToken);
-        var searched = await client.SearchOrderNumbersAsync(ids, cancellationToken);
+        var searched = await client.SearchOrderNumbersAsync(
+            SearchFilters(settings, ids),
+            cancellationToken
+        );
         var detailsByNumber = await GetDetailsByNumberAsync(searched, cancellationToken);
         return searched
             .Where(number =>
                 !detailsByNumber.TryGetValue(number, out var details)
-                || details.OrderDeliveryTypeId != ids.InStorePickupDeliveryTypeId
+                || IsTypeImported(details, settings, ids)
             )
             .ToList();
+    }
+
+    // Turning a type off never drops its filter: TCGplayer would then return every past order of
+    // that type. The filter still names a status, and IsTypeImported leaves those orders out.
+    private static TcgplayerSearchFilters SearchFilters(
+        ImportSettings settings,
+        TcgplayerManifestIds ids
+    )
+    {
+        List<int> orderStatuses = [];
+        if (settings.Processing)
+            orderStatuses.Add(ids.Processing);
+        if (settings.ReadyToShip || !settings.Processing)
+            orderStatuses.Add(ids.ReadyToShip);
+
+        return new(orderStatuses, [ids.Received], ids.OrderTypeIds);
+    }
+
+    // An order with no delivery type stays, for the import to reject it on its own.
+    private static bool IsTypeImported(
+        TcgplayerOrderDetails details,
+        ImportSettings settings,
+        TcgplayerManifestIds ids
+    )
+    {
+        if (details.OrderDeliveryTypeId is null)
+            return true;
+
+        return details.OrderDeliveryTypeId == ids.InStorePickupDeliveryTypeId
+            ? settings.Received
+            : settings.ReadyToShip || settings.Processing;
     }
 
     public async Task<IReadOnlyList<OrderCandidate>> GetOrdersAsync(
@@ -78,14 +114,9 @@ public sealed class TcgplayerOrderFeed(
                 continue;
             }
 
+            // Returned below with no type, which the import rejects: its items aren't needed.
             if (details.OrderDeliveryTypeId is null)
-            {
-                rejections[number] = (
-                    FailureType.TcgplayerResponseInvalid,
-                    $"{number}: TCGplayer returned no delivery type for this order, so it can't be told apart from an in-store pickup"
-                );
                 continue;
-            }
 
             try
             {
@@ -129,13 +160,13 @@ public sealed class TcgplayerOrderFeed(
             .Select(number =>
                 rejections.TryGetValue(number, out var rejection)
                     ? new OrderCandidate(number, [], RejectedBySource: rejection)
-                    : translated[number]
+                    : translated.GetValueOrDefault(number) ?? new OrderCandidate(number, [])
             )
             .ToList();
     }
 
-    private async Task<TcgplayerOpenOrderIds> GetIdsAsync(CancellationToken cancellationToken) =>
-        _ids ??= await client.GetOpenOrderIdsAsync(cancellationToken);
+    private async Task<TcgplayerManifestIds> GetIdsAsync(CancellationToken cancellationToken) =>
+        _ids ??= await client.GetManifestIdsAsync(cancellationToken);
 
     // The client batches this at PageSize. It returns what TCGplayer sent, so an order it left out
     // is simply absent here.

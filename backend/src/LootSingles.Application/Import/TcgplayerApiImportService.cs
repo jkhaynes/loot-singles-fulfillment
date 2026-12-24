@@ -5,7 +5,8 @@ using Microsoft.Extensions.Logging;
 namespace LootSingles.Application.Import;
 
 /// <summary>
-/// The "Get new orders" import (research.md §3, §10): lists the store's open orders, reports the
+/// The "Get new orders" import (research.md §3, §10): lists the store's open orders of the
+/// kinds its <see cref="ImportSettings"/> choose, reports the
 /// ones already imported as duplicates without fetching them, fetches the rest in batches of
 /// <see cref="ITcgplayerOrderFeed.PageSize"/>, and runs each through <see cref="OrderImporter"/>.
 /// It streams the same <see cref="ImportProgressUpdate"/> shape as
@@ -21,6 +22,7 @@ public sealed class TcgplayerApiImportService(
     ITcgplayerOrderFeed feed,
     OrderImporter orderImporter,
     IImportPersistence persistence,
+    IImportSettingsRepository settingsRepository,
     ILogger<TcgplayerApiImportService> logger
 )
 {
@@ -41,10 +43,13 @@ public sealed class TcgplayerApiImportService(
         // Save now so attempt.Id is assigned before any result or log statement references it.
         await persistence.SaveChangesAsync(cancellationToken);
 
+        // Read once, so a change made while this runs applies from the next import.
+        var settings = await settingsRepository.GetAsync(cancellationToken);
+
         IReadOnlyList<string> openOrders;
         try
         {
-            openOrders = await feed.GetOpenOrderNumbersAsync(cancellationToken);
+            openOrders = await feed.GetOpenOrderNumbersAsync(settings, cancellationToken);
         }
         catch (TcgplayerFeedException exception)
         {

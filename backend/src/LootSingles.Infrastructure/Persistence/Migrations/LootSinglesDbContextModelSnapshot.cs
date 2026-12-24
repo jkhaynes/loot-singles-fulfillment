@@ -87,6 +87,34 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
                     b.ToTable("ImportOrderResults");
                 });
 
+            modelBuilder.Entity("LootSingles.Application.Import.ImportSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Processing")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ReadyToShip")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Received")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ImportSettings");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Processing = false,
+                            ReadyToShip = true,
+                            Received = true
+                        });
+                });
+
             modelBuilder.Entity("LootSingles.Domain.Employees.Employee", b =>
                 {
                     b.Property<int>("Id")

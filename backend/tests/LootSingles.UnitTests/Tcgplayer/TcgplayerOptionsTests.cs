@@ -21,8 +21,6 @@ public sealed class TcgplayerOptionsTests
     {
         var options = TcgplayerOptions.FromConfiguration(Config());
 
-        Assert.Equal(["Ready To Ship"], options.OpenOrderStatuses);
-        Assert.Equal(["Received"], options.OpenPickupStatuses);
         Assert.Equal(["Normal"], options.OrderTypes);
         Assert.Equal(120, options.CallsPerMinute);
         Assert.Equal(50, options.PageSize);
@@ -52,10 +50,6 @@ public sealed class TcgplayerOptionsTests
                 ("RarityField", "Rare"),
                 ("BaseUrl", "http://localhost:5999/"),
                 ("ApiVersion", "v9.9.9"),
-                ("OpenOrderStatuses:0", "Ready To Ship"),
-                ("OpenOrderStatuses:1", "Processing"),
-                ("OpenPickupStatuses:0", "Received"),
-                ("OpenPickupStatuses:1", "Pulling"),
                 ("OrderTypes:0", "Normal"),
                 ("OrderTypes:1", "Direct")
             )
@@ -68,67 +62,49 @@ public sealed class TcgplayerOptionsTests
         Assert.Equal("Rare", options.RarityField);
         Assert.Equal("http://localhost:5999/", options.BaseUrl);
         Assert.Equal("v9.9.9", options.ApiVersion);
-        Assert.Equal(["Ready To Ship", "Processing"], options.OpenOrderStatuses);
-        Assert.Equal(["Received", "Pulling"], options.OpenPickupStatuses);
         Assert.Equal(["Normal", "Direct"], options.OrderTypes);
     }
 
-    [Theory]
-    [InlineData("OpenOrderStatuses")]
-    [InlineData("OpenPickupStatuses")]
-    [InlineData("OrderTypes")]
-    public void A_name_list_that_is_present_but_has_only_blank_entries_fails_startup(string key)
+    [Fact]
+    public void A_name_list_that_is_present_but_has_only_blank_entries_fails_startup()
     {
         // A list can never be empty: an empty filter could mean "every order" (FR-004).
         var ex = Assert.Throws<InvalidOperationException>(() =>
-            TcgplayerOptions.FromConfiguration(Config(($"{key}:0", ""), ($"{key}:1", "  ")))
+            TcgplayerOptions.FromConfiguration(Config(("OrderTypes:0", ""), ("OrderTypes:1", "  ")))
         );
 
-        Assert.Contains($"Tcgplayer:{key}", ex.Message);
+        Assert.Contains("Tcgplayer:OrderTypes", ex.Message);
     }
 
-    [Theory]
-    [InlineData("OpenOrderStatuses")]
-    [InlineData("OpenPickupStatuses")]
-    [InlineData("OrderTypes")]
-    public void A_name_list_set_as_a_single_value_fails_startup_and_shows_the_list_form(string key)
+    [Fact]
+    public void A_name_list_set_as_a_single_value_fails_startup_and_shows_the_list_form()
     {
-        // Tcgplayer__OpenOrderStatuses=Ready To Ship (no __0) binds as a value with no children.
+        // Tcgplayer__OrderTypes=Normal (no __0) binds as a value with no children.
         // Taking the defaults then would leave a manager believing the filter had changed.
         var ex = Assert.Throws<InvalidOperationException>(() =>
-            TcgplayerOptions.FromConfiguration(Config((key, "Ready To Ship")))
+            TcgplayerOptions.FromConfiguration(Config(("OrderTypes", "Normal")))
         );
 
-        Assert.Contains($"Tcgplayer:{key}", ex.Message);
-        Assert.Contains($"Tcgplayer__{key}__0", ex.Message);
+        Assert.Contains("Tcgplayer:OrderTypes", ex.Message);
+        Assert.Contains("Tcgplayer__OrderTypes__0", ex.Message);
     }
 
-    [Theory]
-    [InlineData("OpenOrderStatuses")]
-    [InlineData("OpenPickupStatuses")]
-    [InlineData("OrderTypes")]
-    public void A_name_list_set_to_a_blank_single_value_takes_its_default(string key)
+    [Fact]
+    public void A_name_list_set_to_a_blank_single_value_takes_its_default()
     {
-        var options = TcgplayerOptions.FromConfiguration(Config((key, " ")));
+        var options = TcgplayerOptions.FromConfiguration(Config(("OrderTypes", " ")));
 
-        Assert.NotEmpty(
-            key switch
-            {
-                "OpenOrderStatuses" => options.OpenOrderStatuses,
-                "OpenPickupStatuses" => options.OpenPickupStatuses,
-                _ => options.OrderTypes,
-            }
-        );
+        Assert.Equal(["Normal"], options.OrderTypes);
     }
 
     [Fact]
     public void Blank_entries_beside_real_names_are_ignored()
     {
         var options = TcgplayerOptions.FromConfiguration(
-            Config(("OpenPickupStatuses:0", " "), ("OpenPickupStatuses:1", "Received"))
+            Config(("OrderTypes:0", " "), ("OrderTypes:1", "Direct"))
         );
 
-        Assert.Equal(["Received"], options.OpenPickupStatuses);
+        Assert.Equal(["Direct"], options.OrderTypes);
     }
 
     [Theory]

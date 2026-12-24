@@ -28,4 +28,9 @@
   #root > main.page {
     padding-top: 0;
   }
+
+  /* Above the bottom menu, not over it. */
+  .toast {
+    bottom: calc(var(--size-target-large) + var(--space-5));
+  }
 }

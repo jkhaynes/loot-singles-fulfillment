@@ -2,19 +2,18 @@ import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import path from 'node:path'
 
-// 020-tcgplayer-api-import T040 — quickstart.md §B steps 1–3. The E2E host serves the synthetic
-// fixtures through a stub TCGplayer handler (never the live API), listing the eight fixture orders
-// that import cleanly. SYN-0006 and SYN-0007 are left out: they are rejected, so they would be
-// attempted again on every press and the second press could never read "No new orders".
+// The E2E host serves the synthetic fixtures through a stub TCGplayer handler (never the live API),
+// listing the fixture orders that import cleanly: eight shipping orders in Ready To Ship, the
+// in-store pickup SYN-0014 in Received, and SYN-0016 in Processing, which comes in only when a
+// manager chooses Processing. SYN-0006 and SYN-0007 are left out: they are rejected, so they would
+// be attempted again on every press and the second press could never read "No new orders".
 // Like the live search, whose filters are each partial, the stub's search would also return three
 // orders that are not open (SYN-0011 Delivered, SYN-0012 Picked Up, SYN-0013 Direct) if the
-// import left out the filter that excludes each one; with all three filters sent they never
-// appear, and the totals stay at eight. The search does return SYN-0014, an in-store pickup order,
-// which the import skips by its delivery type.
-const syntheticOrders = [1, 2, 3, 4, 5, 8, 9, 10].map(
+// import left out the filter that excludes each one; with all three filters sent they never appear.
+const syntheticOrders = [1, 2, 3, 4, 5, 8, 9, 10, 14, 16].map(
   (index) => `SYN-${String(index).padStart(4, '0')}-A1`,
 )
-const notOpenOrders = [11, 12, 13, 14].map((index) => `SYN-${String(index).padStart(4, '0')}-A1`)
+const notOpenOrders = [11, 12, 13].map((index) => `SYN-${String(index).padStart(4, '0')}-A1`)
 
 // A single-order packing slip no other spec imports, so it can never collide as a duplicate.
 const fallbackSlip = path.resolve(
@@ -35,36 +34,39 @@ async function login(page: Page, username: string) {
   await expect(page.getByRole('heading', { name: /^home$|E2E/i })).toBeVisible()
 }
 
-test('Get new orders imports every open TCGplayer order once and lists them as Ready', async ({
+test('A manager chooses what is imported, and Get new orders brings in exactly that, once', async ({
   page,
   browser,
 }) => {
   test.setTimeout(60_000)
+
+  // The choice is the store's, so it is made here rather than in a test that runs beside this one.
+  const managerPage = await (await browser.newContext()).newPage()
+  await login(managerPage, 'e2emanager')
+  await managerPage.goto('/import')
+  await managerPage.getByRole('button', { name: 'Change what gets imported' }).click()
+  await managerPage.getByRole('checkbox', { name: 'Processing' }).check()
+  await managerPage.getByRole('button', { name: 'Save' }).click()
+  await expect(managerPage.getByText('Saved. The next update will use this.')).toBeVisible()
+
   await login(page, 'e2epicker')
   await page.getByRole('link', { name: 'Import', exact: true }).click()
   await expect(page).toHaveURL(/\/import$/)
+  await expect(page.getByText('Ready To Ship, Processing')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change what gets imported' })).toHaveCount(0)
 
-  // Step 2: progress shows mid-import, then every synthetic order is reported imported.
+  // Progress shows mid-import, then how many of each type came in.
   await page.getByRole('button', { name: 'Get new orders' }).click()
-  await expect(page.getByText(/^[1-7] of 8 orders processed$/)).toBeVisible()
-  await expect(page.getByText('8 of 8 orders processed')).toBeVisible({ timeout: 20_000 })
-  for (const order of syntheticOrders) {
-    await expect(
-      page.locator('[data-outcome="succeeded"]').filter({ hasText: order }),
-    ).toContainText('Imported successfully')
-  }
-  await expect(page.locator('[data-outcome="rejected"]')).toHaveCount(0)
-  for (const order of notOpenOrders) {
-    await expect(page.getByText(order)).toHaveCount(0)
-  }
+  await expect(page.getByText(/^[1-9] of 10 orders processed$/)).toBeVisible()
+  await expect(page.getByText('10 new orders')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('1 pickup, 9 shipping orders')).toBeVisible()
+  await expect(page.getByText(/not imported/i)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Get new orders' })).toBeEnabled()
 
-  // Step 3: nothing new the second time.
+  // Nothing new the second time. Already-imported orders collapse into one line (FR-011).
   await page.getByRole('button', { name: 'Get new orders' }).click()
   await expect(page.getByText('No new orders.')).toBeVisible({ timeout: 20_000 })
-  // Already-imported orders collapse into one line, not one row each (FR-011).
-  await expect(page.getByText('8 already imported')).toBeVisible()
-  await expect(page.locator('.import-order-list li')).toHaveCount(0)
+  await expect(page.getByText('10 already imported')).toBeVisible()
 
   // The dashboard lists the new orders as ready to pick.
   await page.getByRole('link', { name: 'Home', exact: true }).click()
@@ -74,6 +76,9 @@ test('Get new orders imports every open TCGplayer order once and lists them as R
   })
   for (const order of syntheticOrders) {
     await expect(available.getByRole('link', { name: order, exact: true })).toBeVisible()
+  }
+  for (const order of notOpenOrders) {
+    await expect(page.getByText(order)).toHaveCount(0)
   }
 
   // quickstart.md §B step 4: imported orders show TCGplayer's image, "No number" and the language.
@@ -168,9 +173,8 @@ test('When TCGplayer is down, Get new orders says so and a packing slip uploads 
   await page.getByLabel(/packing slip/i).setInputFiles(fallbackSlip)
   await page.getByRole('radio', { name: 'In-store pickup' }).check()
   await page.getByRole('button', { name: 'Import orders', exact: true }).click()
-  await expect(
-    page.locator('[data-outcome="succeeded"]').filter({ hasText: fallbackSlipOrder }),
-  ).toContainText('Imported successfully', { timeout: 20_000 })
+  await expect(page.getByText('1 new order')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('1 pickup', { exact: true })).toBeVisible()
   await expect(page.getByText("Couldn't reach TCGplayer")).toHaveCount(0)
 
   // The uploaded order is on the dashboard, ready to pick.

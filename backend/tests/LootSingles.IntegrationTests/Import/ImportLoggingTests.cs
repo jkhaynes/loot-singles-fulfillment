@@ -249,6 +249,7 @@ public class ImportLoggingTests
             feed,
             new OrderImporter(repository, importerLogger),
             repository,
+            new ImportSettingsRepository(context),
             logger
         );
 
@@ -279,11 +280,11 @@ public class ImportLoggingTests
         var repository = new ImportRepository(context);
         var prefix = $"SYN-{Guid.NewGuid():N}"[..16];
         var existing = new[] { $"{prefix}-1", $"{prefix}-2" };
-        await RunApiImportAsync(repository, new SyntheticOrderFeed(existing));
+        await RunApiImportAsync(context, repository, new SyntheticOrderFeed(existing));
 
         var logger = new ImportTestSupport.CapturingLogger<TcgplayerApiImportService>();
         var feed = new SyntheticOrderFeed([.. existing, $"{prefix}-3"]);
-        await RunApiImportAsync(repository, feed, logger);
+        await RunApiImportAsync(context, repository, feed, logger);
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Information, entry.Level);
@@ -305,7 +306,7 @@ public class ImportLoggingTests
         var repository = new ImportRepository(context);
         var prefix = $"SYN-{Guid.NewGuid():N}"[..16];
         var existing = $"{prefix}-1";
-        await RunApiImportAsync(repository, new SyntheticOrderFeed([existing]));
+        await RunApiImportAsync(context, repository, new SyntheticOrderFeed([existing]));
 
         var logger = new ImportTestSupport.CapturingLogger<TcgplayerApiImportService>();
         var rejected = $"{prefix}-2";
@@ -313,7 +314,7 @@ public class ImportLoggingTests
         {
             NoLineOrders = [rejected],
         };
-        await RunApiImportAsync(repository, feed, logger);
+        await RunApiImportAsync(context, repository, feed, logger);
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
@@ -328,6 +329,7 @@ public class ImportLoggingTests
     }
 
     private static async Task RunApiImportAsync(
+        LootSinglesDbContext context,
         ImportRepository repository,
         SyntheticOrderFeed feed,
         ImportTestSupport.CapturingLogger<TcgplayerApiImportService>? logger = null
@@ -337,6 +339,7 @@ public class ImportLoggingTests
             feed,
             new OrderImporter(repository, NullLogger<OrderImporter>.Instance),
             repository,
+            new ImportSettingsRepository(context),
             logger ?? new ImportTestSupport.CapturingLogger<TcgplayerApiImportService>()
         );
         await foreach (var _ in service.ImportAsync()) { }
@@ -353,6 +356,7 @@ public class ImportLoggingTests
             feed,
             new OrderImporter(repository, NullLogger<OrderImporter>.Instance),
             repository,
+            new ImportSettingsRepository(context),
             logger
         );
 
@@ -489,6 +493,7 @@ public class ImportLoggingTests
         public IReadOnlyList<string> NoLineOrders { get; init; } = [];
 
         public Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
+            ImportSettings settings,
             CancellationToken cancellationToken
         )
         {

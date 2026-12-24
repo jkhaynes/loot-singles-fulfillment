@@ -2,9 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog'
-import { getNewOrdersFromTcgplayer, importPackingSlip } from './importApi'
-import type { ImportSnapshot } from './importApi'
+import {
+  getImportSettings,
+  getNewOrdersFromTcgplayer,
+  importPackingSlip,
+  isAlreadyImported,
+} from './importApi'
+import type { ImportSettings, ImportSnapshot } from './importApi'
+import { LoadError, Loading } from '../../components/LoadState'
 import { PageHeader } from '../../components/PageHeader'
+import { useLoad } from '../../components/useLoad'
+import { ImportOutcome } from './ImportOutcome'
+import { ImportSettingsSection } from './ImportSettingsSection'
 import { fulfillmentTypeNames } from '../orders/ordersApi'
 import type { FulfillmentType } from '../orders/ordersApi'
 import { useWorkCounts } from '../navigation/workCounts'
@@ -15,6 +24,7 @@ type ImportSource = 'tcgplayer' | 'pdf'
 const fulfillmentTypes: FulfillmentType[] = ['inStorePickup', 'shipping']
 
 export function ImportPage() {
+  const { data: settings, setData: setSettings, hasError, reload } = useLoad(getImportSettings)
   const [file, setFile] = useState<File | null>(null)
   const [fulfillmentType, setFulfillmentType] = useState<FulfillmentType | null>(null)
   const [snapshot, setSnapshot] = useState<ImportSnapshot | null>(null)
@@ -85,6 +95,12 @@ export function ImportPage() {
     }
   }
 
+  function saveChoice(saved: ImportSettings) {
+    setSettings(saved)
+    // The last result was for the old choice.
+    if (!running) setSnapshot(null)
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     void run('pdf')
@@ -105,17 +121,7 @@ export function ImportPage() {
     source === 'tcgplayer' &&
     snapshot?.status === 'completed' &&
     !snapshot.attemptFailureCode &&
-    snapshot.results.every((result) => result.failureCode === 'duplicateOrder')
-  // On an API press an already-imported order is a normal outcome (FR-011): count them in one line
-  // instead of listing each. PDF imports keep one row per result.
-  const isAlreadyImported = (result: ImportSnapshot['results'][number]) =>
-    result.failureCode === 'duplicateOrder'
-  const alreadyImportedCount =
-    source === 'tcgplayer' ? (snapshot?.results.filter(isAlreadyImported).length ?? 0) : 0
-  const listedResults =
-    source === 'tcgplayer'
-      ? (snapshot?.results.filter((result) => !isAlreadyImported(result)) ?? [])
-      : (snapshot?.results ?? [])
+    snapshot.results.every(isAlreadyImported)
   // Pressing Get new orders again is the API retry, so only a PDF import offers a Retry button.
   const retry =
     source === 'pdf' &&
@@ -200,11 +206,6 @@ export function ImportPage() {
                 <p>No new orders.</p>
               </div>
             )}
-            {alreadyImportedCount > 0 && (
-              <div className="alert">
-                <p>{alreadyImportedCount} already imported</p>
-              </div>
-            )}
             {snapshot.status === 'failed' && !attemptFailed && (
               <div role="alert" className="alert alert--danger">
                 <p>
@@ -232,22 +233,7 @@ export function ImportPage() {
                 </p>
               </div>
             )}
-            <ul className="rows import-order-list">
-              {listedResults.map((result, index) => (
-                <li
-                  key={`${result.sourceOrderIdentifier ?? 'unknown'}-${index}`}
-                  className={`row ${result.outcome === 'succeeded' ? 'row--success' : 'row--danger'}`}
-                  data-outcome={result.outcome}
-                >
-                  <strong>{result.sourceOrderIdentifier ?? 'Unknown order'}</strong>
-                  <span>
-                    {result.outcome === 'succeeded'
-                      ? 'Imported successfully'
-                      : (result.failureMessage ?? result.failureCode ?? 'Rejected')}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {!running && <ImportOutcome results={snapshot.results} />}
             {retry && (
               <button type="button" className="btn" onClick={() => void run(source)}>
                 Retry import
@@ -259,10 +245,10 @@ export function ImportPage() {
     )
   }
 
-  return (
-    <main className="page">
-      <PageHeader title="Import" />
+  function renderPanel(current: ImportSettings) {
+    return (
       <section className="card card--panel import-panel">
+        <ImportSettingsSection settings={current} onSaved={saveChoice} />
         <div className="stack">
           <p className="secondary">Get the store's open orders from TCGplayer.</p>
           <button
@@ -326,6 +312,15 @@ export function ImportPage() {
           {renderStatus('pdf')}
         </section>
       </section>
+    )
+  }
+
+  return (
+    <main className="page">
+      <PageHeader title="Import" />
+      {hasError && <LoadError what="the import settings" onRetry={reload} />}
+      {!hasError && !settings && <Loading what="the import settings" />}
+      {settings && renderPanel(settings)}
       {cancelConfirmationOpen && (
         <ConfirmationDialog
           title="Stop this import?"
