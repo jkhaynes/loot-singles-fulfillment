@@ -1,10 +1,10 @@
-# Quickstart: Automated Stage and Production Deployment
+# Quickstart: Automated Production Deployment
 
 **Feature**: 019 | **Date**: 2026-09-22
 
 > **Stage was retired on 2026-12-23 (Product Owner decision).** Production is the only environment,
-> and every merge to `main` starts a deployment to it. Part H is current. Part I covers taking stage
-> down.
+> and merging to `main` deploys to it (Part H). Stage's Azure resources, DNS records and GitHub
+> environment were deleted the same day.
 >
 > Parts A to G are kept as the record of how Azure was set up, for both environments. If you ever
 > rebuild production from them, skip every stage step, read `stage` in a resource name as `prod`,
@@ -28,44 +28,61 @@ operator dashboard (Part G).
 
 No Azure account needed. Do this before any infrastructure exists.
 
+The commands are for Windows PowerShell, run from the repository root, one at a time.
+
 ### Build
 
-```bash
+```powershell
 dotnet build backend/LootSingles.sln
-cd frontend && npm ci && npm run build && cd ..
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
 ### Automated tests
 
-```bash
+The integration tests need Docker Desktop running.
+
+```powershell
 dotnet test backend/tests/LootSingles.UnitTests
-dotnet test backend/tests/LootSingles.IntegrationTests   # needs Docker for Testcontainers
+dotnet test backend/tests/LootSingles.IntegrationTests
 ```
 
-Expect all green, including the new `ForwardedHeadersTests`, `HealthEndpointTests`,
-`DatabaseHealthEndpointTests`, `SpaFallbackTests`, `DataProtectionPersistenceTests` and
-`MigrateCommandTests`.
+Expect all green.
 
 ### The container image
 
-```bash
+Start Docker Desktop first. An error naming `dockerDesktopLinuxEngine` means it is not running.
+
+```powershell
 docker build -t loot-singles:local .
-docker run --rm loot-singles:local migrate          # must fail WITHOUT printing a connection string
-docker run --rm -p 8080:8080 \
-  -e "ConnectionStrings__LootSingles=<your local connection string>" \
-  loot-singles:local
 ```
 
-Against the running container:
+This one must fail, **without** printing a connection string:
+
+```powershell
+docker run --rm loot-singles:local migrate
+```
+
+Now serve the app. `/health/database` exists only where the second setting is on:
+
+```powershell
+docker run --rm -p 8080:8080 -e "ConnectionStrings__LootSingles=<your connection string>" -e "HealthChecks__ExposeDatabaseEndpoint=true" loot-singles:local
+```
+
+A connection string that relies on your own Microsoft sign-in may not work here, because the
+container cannot see that sign-in. For everyday local use, run `./scripts/start-dev.ps1` instead.
+
+In a second window, check the running container. Type `curl.exe`, not `curl`: in Windows PowerShell
+plain `curl` is a different command.
 
 | Command | Expected |
 |---|---|
-| `curl -i localhost:8080/health` | `200`, empty body |
-| `curl -i localhost:8080/health/database` | `200` with a reachable database |
-| `curl -i localhost:8080/api/unknown` | **`404`**, not HTML |
-| `curl -i localhost:8080/api/orders` | **`401`**, not HTML |
-| `curl -s localhost:8080/ \| grep 'id="root"'` | Matches — the web build is in the image |
-| `curl -s localhost:8080/orders/1 \| grep 'id="root"'` | Matches — deep links serve the web app |
+| `curl.exe -i http://localhost:8080/health` | `200`, empty body |
+| `curl.exe -i http://localhost:8080/health/database` | `200` with a reachable database |
+| `curl.exe -i http://localhost:8080/api/unknown` | **`404`**, not HTML |
+| `curl.exe -i http://localhost:8080/api/orders` | **`401`**, not HTML |
+| `curl.exe -s http://localhost:8080/ \| Select-String 'id="root"'` | Matches: the web build is in the image |
+| `curl.exe -s http://localhost:8080/orders/1 \| Select-String 'id="root"'` | Matches: deep links serve the web app |
 | `docker inspect -f '{{.Config.User}}' loot-singles:local` | **Not** `root` or empty |
 
 > The image has an `ENTRYPOINT` and no `CMD`, so an argument is passed *to the application*, not run
@@ -74,12 +91,14 @@ Against the running container:
 
 ### The failure that matters most
 
-Stop the database, or point the container at an unreachable one, and check both endpoints:
+Point the container at a database it cannot reach, and check both endpoints:
 
-```bash
-curl -i localhost:8080/health           # MUST still be 200 — this is the contract
-curl -i localhost:8080/health/database  # MUST be 503
+```powershell
+curl.exe -i http://localhost:8080/health
+curl.exe -i http://localhost:8080/health/database
 ```
+
+The first MUST still be `200`. The second MUST be `503`.
 
 If `/health` returns anything but `200` here, Azure would destroy a *working* application because of
 a database problem. That is the exact failure FR-023 exists to prevent.
@@ -1369,6 +1388,10 @@ checks again on the merged code, builds the image, runs the migration, switches 
 image and checks the live site, including that the app can read its database. It takes 10 to 15
 minutes, most of it the backend tests.
 
+**A merge that changes only documentation starts nothing.** That means Markdown files and anything
+under `docs/` or `specs/`. If the same merge changes any other file, it deploys. To deploy anyway,
+use **Actions** → **Deploy to production** → **Run workflow** on `main`.
+
 **There is no test environment before the shop.** Try the change locally before merging it.
 
 Watch it under the repository's **Actions** tab → **Deploy to production**. If the `production`
@@ -1391,29 +1414,6 @@ Revert the pull request on GitHub and merge the revert. It deploys like any othe
 Any time, including mid-shift (FR-030): an in-progress pick survives a release, at worst as one
 failed request that succeeds on retry. The first release during a real shift is still the check
 that proves it (T049) — until then, a quiet moment is the cautious choice.
-
----
-
-## Part I — Taking stage down
-
-Once, by hand, after the change that retired stage has merged. Nothing in the repository depends on
-it any more.
-
-1. **DNS first.** Ask the domain's owner to delete two Namecheap rows: CNAME `fulfillment-test` and
-   TXT `asuid.fulfillment-test`. Doing this before deleting the app avoids leaving a shop address
-   pointing at something that no longer exists. Leave `fulfillment` and `asuid.fulfillment` alone.
-2. **Delete the resource group `rg-loot-singles-stage`.** Read the list it shows first: container
-   app, migrate job, SQL server and database, two identities. **This permanently deletes stage's
-   database**, which may hold real orders and packing slips.
-   **Do not delete `rg-loot-singles-shared`**; production runs in it.
-3. **Delete stage's certificate**, if it remains: `cae-loot-singles` → **Certificates** → the managed
-   certificate for `fulfillment-test.lootcardshop.com`.
-4. **Delete the app registration** `github-loot-singles-stage` (Microsoft Entra ID → App
-   registrations).
-5. **Delete the GitHub environment** `stage` (Settings → Environments).
-
-The monthly cost barely changes: stage used free tiers, and the shared public IP stays for
-production.
 
 ---
 
