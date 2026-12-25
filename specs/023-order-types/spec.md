@@ -136,7 +136,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 
 - An order gains an optional time the customer ordered. It comes from the order date in TCGplayer's order details, a response the import already reads, so it costs no extra API calls.
 - If TCGplayer sends no usable date, the order is still imported, without a time. PDF orders have none until an update finds them on TCGplayer.
-- TCGplayer's documentation doesn't say which time zone the date uses. The conversion lives in one place. Before release a person compares one order with the seller portal and says only whether the times match (see Further Notes).
+- TCGplayer's documentation doesn't say which time zone the date uses. The conversion lives in one place. Right after release a person compares one order with the seller portal and says only whether the times match (see Further Notes).
 - The import time is still stored, but no screen shows it as an order's time.
 - "Oldest first" means by customer order time. Orders with no known time come before the rest, by import time. The order number breaks ties, so the order is always the same.
 
@@ -280,7 +280,7 @@ Nobody has to delete and re-import. The first "Update orders" after the release 
 
 ### Checks a person must do
 
-Agents must not call TCGplayer or see its responses, so a person checks these with Loot's own account and reports only yes or no:
+Agents must not call TCGplayer or see its responses, so a person checks these with Loot's own account, right after release (Product Owner decision, 2026-12-25), and reports only yes or no:
 
 - Pickups come in, with their cards, and none that were already collected.
 - The order time matches the seller portal. The app reads TCGplayer's date as UTC, because the documentation doesn't say. If the times differ by whole hours, that assumption is wrong and one method changes (`TcgplayerOrderTime`).
