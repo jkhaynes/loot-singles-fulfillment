@@ -229,6 +229,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     setActionError(null)
     try {
       const claimed = await claimOrder(order.orderId)
+      // Cards looked at before claiming don't move where picking starts.
+      setPickingLineId(null)
       setOrder({
         ...order,
         status: claimed.status,

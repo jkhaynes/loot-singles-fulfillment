@@ -13,6 +13,7 @@ import type { MatchMediaController } from '../support/matchMedia'
 vi.mock('../../src/features/orders/ordersApi', async (original) => ({
   ...(await original<typeof import('../../src/features/orders/ordersApi')>()),
   getOrderDetail: vi.fn(),
+  claimOrder: vi.fn(),
   recordPicked: vi.fn(),
   reportIssue: vi.fn(),
 }))
@@ -43,10 +44,12 @@ function Browser() {
   )
 }
 
+/** `state` is what a refresh finds in the history, on top of the order's own entry. */
 function renderPage(state?: unknown) {
+  const refreshed = state === undefined ? [] : [{ pathname: '/orders/1', state }]
   return render(
     <AuthProvider>
-      <MemoryRouter initialEntries={['/orders', { pathname: '/orders/1', state }]}>
+      <MemoryRouter initialEntries={['/orders', '/orders/1', ...refreshed]}>
         <Browser />
         <Routes>
           <Route path="/orders/:orderId" element={<OrderDetailPage />} />
@@ -219,6 +222,48 @@ describe('OrderDetailPage — a card image, larger', () => {
       act(() => media.setWidth(390))
 
       expect(screen.getByRole('heading', { name: 'Second Card' })).toBeInTheDocument()
+    })
+
+    describe('on an order nobody holds yet', () => {
+      beforeEach(() => {
+        vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
+          buildUnclaimedOrder({ lines: lines() }),
+        )
+        vi.mocked(ordersApi.claimOrder).mockResolvedValue({
+          orderId: 1,
+          tcgplayerOrderId: 'TCG-1',
+          status: 'inProgress',
+          claimedByEmployeeId: 1,
+          claimedByEmployeeName: 'Sam',
+          closeReason: null,
+        })
+      })
+
+      async function closeAndClaim() {
+        fireEvent.click(viewer()!)
+        await waitFor(() => expect(viewer()).not.toBeInTheDocument())
+        await tapsWorkAgain()
+        await userEvent.click(screen.getByRole('button', { name: 'Claim' }))
+        await screen.findByRole('button', { name: 'Next card' })
+      }
+
+      it('starts picking at the first card, whichever was looked at before claiming', async () => {
+        renderPage()
+        await userEvent.click(await opener('Second Card'))
+
+        await closeAndClaim()
+
+        expect(screen.getByRole('heading', { name: 'First Card' })).toBeInTheDocument()
+      })
+
+      it('starts picking at the first card after a refresh with another one open', async () => {
+        renderPage({ openCard: { lineId: 2, shownSrc: scryfall('second') } })
+        await screen.findByRole('dialog', { name: 'Second Card' })
+
+        await closeAndClaim()
+
+        expect(screen.getByRole('heading', { name: 'First Card' })).toBeInTheDocument()
+      })
     })
 
     it('stays open while the phone is turned, and on the same card when turned back', async () => {
