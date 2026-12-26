@@ -17,6 +17,8 @@ function renderView(
     onPicked: vi.fn(),
     onReportIssue: vi.fn(),
     onCompleted: vi.fn(),
+    initialLineId: null,
+    onOpenImage: vi.fn(),
     ...overrides,
   }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   getOrderDetail,
   releaseOrder,
@@ -37,8 +37,18 @@ import type { LabelContent } from './ordersApi'
 import { ReportIssueForm } from './ReportIssueForm'
 import { ReportedIssueDetails } from './ReportedIssueDetails'
 import { LineCardImage } from './LineCardImage'
+import { CardViewer } from './CardViewer'
 import { LoadError, Loading } from '../../components/LoadState'
 import './OrderDetailPage.css'
+
+/**
+ * The card whose image is open larger. It lives in the history entry, so the back button closes it
+ * and a refresh keeps it (024).
+ */
+interface OpenCard {
+  lineId: number
+  src: string
+}
 
 type LoadState = 'loading' | 'loaded' | 'not-found' | 'error'
 
@@ -369,6 +379,10 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const progress = useMemo(() => computeProgress(setGroups, null), [setGroups])
   const pulledCards = pulledCardCount(setGroups)
   const untouchedProducts = progress.totalProducts - progress.resolvedProducts
+  const openCard = (useLocation().state as { openCard?: OpenCard } | null)?.openCard
+  const openLine = order?.lines.find((line) => line.id === openCard?.lineId)
+  const openImage = (lineId: number, src: string) =>
+    navigate('.', { state: { openCard: { lineId, src } satisfies OpenCard } })
   const isPhone = useIsPhone()
   // Picking on a phone is one card and one action (FR-029): the order's own title and status
   // pushed the record button below the fold. Until the order is this
@@ -496,6 +510,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       ) : isFocused ? (
         <FocusedPickView
           groups={setGroups}
+          initialLineId={openLine?.id ?? null}
           recordingLineId={recordingLineId}
           isFinishing={isFinishing}
           onPicked={handlePicked}
@@ -503,6 +518,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           // Finishing releases the claim — one claim per employee is enforced server-side, so a
           // picker still holding a finished order could never start another.
           onCompleted={handleFinish}
+          onOpenImage={openImage}
         />
       ) : (
         <section className="order-lines" aria-label="Products to pick" inert={isFinishing}>
@@ -544,6 +560,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                       sizes="112px"
                       alt={line.productName}
                       placeholder={lineNoImage}
+                      onOpen={(shownSrc) => openImage(line.id, shownSrc)}
                     />
                   ) : (
                     lineNoImage
@@ -713,6 +730,18 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           </div>
         )}
       {deletion.dialog}
+
+      {/* Here rather than beside each image, so it outlives the switch between the two layouts
+          when a phone is turned, and its touches never reach the picking view's swipe. */}
+      {openCard && openLine?.imageUrl && ending === null && (
+        <CardViewer
+          key={openLine.id}
+          name={openLine.productName}
+          imageUrl={openLine.imageUrl}
+          shownSrc={openCard.src}
+          onClose={() => navigate(-1)}
+        />
+      )}
     </main>
   )
 }

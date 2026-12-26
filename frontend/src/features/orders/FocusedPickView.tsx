@@ -26,12 +26,15 @@ import { LineCardImage } from './LineCardImage'
 
 export interface FocusedPickViewProps {
   groups: SetGroup[]
+  /** The card to start on, for a phone turned while its image was open; null is the first. */
+  initialLineId: number | null
   recordingLineId: number | null
   isFinishing: boolean
   onPicked: (lineId: number) => void
   onReportIssue: (lineId: number, request: ReportIssueRequest) => void
   /** The picker has completed the order from the final review. */
   onCompleted: () => void
+  onOpenImage: (lineId: number, shownSrc: string) => void
 }
 
 /** Minimum horizontal travel before a drag counts as a swipe rather than a tap. */
@@ -49,16 +52,18 @@ const newSetLabel = (set: SetGroup) =>
 
 export function FocusedPickView({
   groups,
+  initialLineId,
   recordingLineId,
   isFinishing,
   onPicked,
   onReportIssue,
   onCompleted,
+  onOpenImage,
 }: FocusedPickViewProps) {
   const orderedLines = useMemo(() => groups.flatMap((group) => group.lines), [groups])
 
   const [currentLineId, setCurrentLineId] = useState<number | null>(
-    () => orderedLines[0]?.id ?? null,
+    () => initialLineId ?? orderedLines[0]?.id ?? null,
   )
   const [isReviewing, setIsReviewing] = useState(false)
   const [isReportingIssue, setIsReportingIssue] = useState(false)
@@ -169,6 +174,8 @@ export function FocusedPickView({
             sizes="31vh"
             alt={line.productName}
             placeholder={noImage}
+            hasMark
+            onOpen={(shownSrc) => onOpenImage(line.id, shownSrc)}
           />
         ) : (
           noImage

@@ -1,0 +1,206 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { OrderDetailPage } from '../../src/features/orders/OrderDetailPage'
+import * as ordersApi from '../../src/features/orders/ordersApi'
+import { AuthProvider } from '../../src/features/auth/AuthContext'
+import * as authApi from '../../src/features/auth/authApi'
+import { buildLine, buildOrder, buildUnclaimedOrder } from '../support/orderBuilders'
+import { installMatchMedia } from '../support/matchMedia'
+import type { MatchMediaController } from '../support/matchMedia'
+
+vi.mock('../../src/features/orders/ordersApi', async (original) => ({
+  ...(await original<typeof import('../../src/features/orders/ordersApi')>()),
+  getOrderDetail: vi.fn(),
+  recordPicked: vi.fn(),
+  reportIssue: vi.fn(),
+}))
+vi.mock('../../src/features/auth/authApi', async (original) => ({
+  ...(await original<typeof import('../../src/features/auth/authApi')>()),
+  me: vi.fn(),
+}))
+
+const scryfall = (name: string) => `https://cards.scryfall.io/large/${name}.jpg`
+
+const lines = () => [
+  buildLine({ id: 1, set: 'Alpha', productName: 'First Card', imageUrl: scryfall('first') }),
+  buildLine({ id: 2, set: 'Alpha', productName: 'Second Card', imageUrl: scryfall('second') }),
+  buildLine({ id: 3, set: 'Alpha', productName: 'Plain Card', imageUrl: null }),
+]
+
+/** Stands in for the browser: its Back button, and how many steps the history has moved. */
+function Browser() {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  return (
+    <>
+      <button type="button" onClick={() => navigate(-1)}>
+        Browser back
+      </button>
+      <p>At {pathname}</p>
+    </>
+  )
+}
+
+function renderPage(state?: unknown) {
+  return render(
+    <AuthProvider>
+      <MemoryRouter initialEntries={['/orders', { pathname: '/orders/1', state }]}>
+        <Browser />
+        <Routes>
+          <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+          <Route path="/orders" element={<p>Orders list</p>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
+  )
+}
+
+const opener = (name: string) => screen.findByRole('button', { name: `See ${name} larger` })
+const viewer = () => screen.queryByRole('dialog')
+/** After a tap closes the viewer, the page ignores taps for a moment. */
+const tapsWorkAgain = () => act(() => new Promise((resolve) => setTimeout(resolve, 450)))
+const back = () => fireEvent.click(screen.getByRole('button', { name: 'Browser back' }))
+
+describe('OrderDetailPage — a card image, larger', () => {
+  let media: MatchMediaController
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    media = installMatchMedia(1280)
+    vi.mocked(authApi.me).mockResolvedValue({
+      employeeId: 1,
+      displayName: 'Sam',
+      role: 'Picker',
+    })
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(buildOrder({ lines: lines() }))
+  })
+  afterEach(async () => {
+    await tapsWorkAgain()
+    media.restore()
+  })
+
+  it('opens the card that was clicked, from the whole order', async () => {
+    renderPage()
+
+    await userEvent.click(await opener('Second Card'))
+
+    const image = within(viewer()!).getByRole('img', { name: 'Second Card' })
+    expect(image).toHaveAttribute('src', scryfall('second'))
+  })
+
+  it('opens on an order nobody holds', async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(buildUnclaimedOrder({ lines: lines() }))
+    renderPage()
+
+    await userEvent.click(await opener('First Card'))
+
+    expect(viewer()).toBeInTheDocument()
+  })
+
+  it('shows the image only', async () => {
+    renderPage()
+    await userEvent.click(await opener('First Card'))
+
+    expect(viewer()).toHaveTextContent(/^Tap anywhere to close$/)
+    expect(within(viewer()!).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('offers nothing to tap where there is no image', async () => {
+    renderPage()
+    await opener('First Card')
+
+    expect(screen.queryByRole('button', { name: /See Plain Card/ })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['a tap', () => fireEvent.click(within(viewer()!).getByRole('img'))],
+    ['Esc', () => fireEvent(viewer()!, new Event('cancel', { cancelable: true }))],
+    ['the back button', back],
+  ])('closes on %s, leaving no extra step in the history', async (_, close) => {
+    renderPage()
+    await userEvent.click(await opener('First Card'))
+
+    close()
+
+    await waitFor(() => expect(viewer()).not.toBeInTheDocument())
+    expect(screen.getByText('At /orders/1')).toBeInTheDocument()
+    await tapsWorkAgain()
+    back()
+    expect(await screen.findByText('Orders list')).toBeInTheDocument()
+  })
+
+  it('records nothing and does not reload the order', async () => {
+    renderPage()
+    await userEvent.click(await opener('First Card'))
+    fireEvent.click(viewer()!)
+    await waitFor(() => expect(viewer()).not.toBeInTheDocument())
+
+    expect(ordersApi.recordPicked).not.toHaveBeenCalled()
+    expect(ordersApi.reportIssue).not.toHaveBeenCalled()
+    expect(ordersApi.getOrderDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores the second half of a double tap, then works again', async () => {
+    renderPage()
+    await userEvent.click(await opener('First Card'))
+    const picked = () => screen.getAllByRole('button', { name: 'Picked' })[0]
+
+    fireEvent.click(viewer()!)
+    fireEvent.click(picked())
+    expect(ordersApi.recordPicked).not.toHaveBeenCalled()
+
+    vi.mocked(ordersApi.recordPicked).mockReturnValue(new Promise(() => {}))
+    await tapsWorkAgain()
+    fireEvent.click(picked())
+    expect(ordersApi.recordPicked).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the card again after a refresh', async () => {
+    renderPage({ openCard: { lineId: 2, src: scryfall('second') } })
+
+    expect(await screen.findByRole('dialog', { name: 'Second Card' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['is not in the order', 99],
+    ['has no image', 3],
+  ])('opens nothing for a line that %s', async (_, lineId) => {
+    renderPage({ openCard: { lineId, src: scryfall('gone') } })
+    await opener('First Card')
+
+    expect(viewer()).not.toBeInTheDocument()
+  })
+
+  describe('while picking on a phone', () => {
+    beforeEach(() => media.setWidth(390))
+
+    it('opens the current card, and comes back to it', async () => {
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Next card' }))
+
+      await userEvent.click(await opener('Second Card'))
+      expect(viewer()).toHaveAccessibleName('Second Card')
+
+      fireEvent.click(viewer()!)
+      await waitFor(() => expect(viewer()).not.toBeInTheDocument())
+      expect(screen.getByRole('heading', { name: 'Second Card' })).toBeInTheDocument()
+    })
+
+    it('stays open while the phone is turned, and on the same card when turned back', async () => {
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Next card' }))
+      await userEvent.click(await opener('Second Card'))
+
+      act(() => media.setWidth(844))
+      expect(viewer()).toHaveAccessibleName('Second Card')
+      act(() => media.setWidth(390))
+      expect(viewer()).toHaveAccessibleName('Second Card')
+
+      fireEvent.click(viewer()!)
+      await waitFor(() => expect(viewer()).not.toBeInTheDocument())
+      expect(screen.getByRole('heading', { name: 'Second Card' })).toBeInTheDocument()
+    })
+  })
+})
