@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PackingDeskPage } from '../../src/features/packing/PackingDeskPage'
+import { WorkCountsContext } from '../../src/features/navigation/workCounts'
 import * as packingApi from '../../src/features/packing/packingApi'
 
 vi.mock('../../src/features/packing/packingApi', async (original) => ({
@@ -16,6 +17,8 @@ function view(overrides: Partial<packingApi.PackingView> = {}): packingApi.Packi
   return {
     orderId: 121,
     tcgplayerOrderId: 'F8433182-7B9B3B-BC75E',
+    fulfillmentType: 'shipping',
+    orderedAt: '2026-09-20T09:30:00Z',
     cardCount: 8,
     pickedBy: [{ employeeId: 1, displayName: 'Jordan' }],
     pickedAt: '2026-09-21T14:14:00Z',
@@ -28,11 +31,13 @@ function view(overrides: Partial<packingApi.PackingView> = {}): packingApi.Packi
   }
 }
 
-function renderDesk() {
+function renderDesk(waitingToBePacked: number | null = null) {
   render(
-    <MemoryRouter>
-      <PackingDeskPage />
-    </MemoryRouter>,
+    <WorkCountsContext value={{ readyToPick: null, waitingToBePacked, refresh: () => {} }}>
+      <MemoryRouter>
+        <PackingDeskPage />
+      </MemoryRouter>
+    </WorkCountsContext>,
   )
 }
 
@@ -161,8 +166,81 @@ describe('PackingDeskPage', () => {
     ])
     renderDesk()
 
-    expect(await screen.findByText(/awaiting packing/i)).toBeInTheDocument()
-    expect(await screen.findByText('Order 119')).toBeInTheDocument()
-    expect(screen.getByText('Order 118')).toBeInTheDocument()
+    const queue = await screen.findByRole('region', { name: 'Waiting to be packed' })
+    expect(await within(queue).findByText('Order 119')).toBeInTheDocument()
+    expect(within(queue).getByText('Order 118')).toBeInTheDocument()
+    expect(within(queue).getByRole('heading')).toHaveTextContent('Waiting to be packed · 2')
+  })
+
+  it('says the whole number waiting when the list holds only the first 50', async () => {
+    vi.mocked(packingApi.getAwaitingPacking).mockResolvedValue(
+      Array.from({ length: 50 }, (_, index) => view({ orderId: index + 1 })),
+    )
+    renderDesk(55)
+    expect(
+      await screen.findByRole('heading', { name: 'Waiting to be packed · 55' }),
+    ).toBeInTheDocument()
+  })
+
+  it('reloads the list when someone else packed the order first', async () => {
+    vi.mocked(packingApi.resolvePackingCode).mockResolvedValue(view())
+    vi.mocked(packingApi.getAwaitingPacking).mockResolvedValueOnce([view()])
+    vi.mocked(packingApi.markPacked).mockRejectedValue(new packingApi.OrderAlreadyPackedError())
+    renderDesk()
+    await userEvent.type(await screen.findByLabelText(/scan a label/i), '121{Enter}')
+    await userEvent.click(await screen.findByRole('button', { name: /mark packed/i }))
+
+    expect(await screen.findByText('Nothing is waiting to be packed.')).toBeInTheDocument()
+  })
+
+  it('says when nothing is waiting', async () => {
+    renderDesk()
+    expect(await screen.findByText('Nothing is waiting to be packed.')).toBeInTheDocument()
+  })
+
+  describe('a pickup', () => {
+    const reason = 'This is an in-store pickup. It goes in the pickup bin on the front desk.'
+
+    it('shows the order and where it goes, and offers nothing to do with packing', async () => {
+      vi.mocked(packingApi.resolvePackingCode).mockResolvedValue(
+        view({
+          fulfillmentType: 'inStorePickup',
+          canPack: false,
+          blockedReason: reason,
+          hasPackingSlip: false,
+        }),
+      )
+      renderDesk()
+      await userEvent.type(await screen.findByLabelText(/scan a label/i), '121{Enter}')
+
+      const order = await screen.findByRole('region', { name: 'Order 121' })
+      expect(order).toHaveTextContent(reason)
+      expect(within(order).queryByRole('button', { name: /mark packed/i })).not.toBeInTheDocument()
+      // Advice to print a slip from TCGplayer would send the packer off to do a pointless job.
+      expect(order).not.toHaveTextContent(/packing slip/i)
+      expect(within(order).getByRole('button', { name: /print label again/i })).toBeInTheDocument()
+    })
+
+    it('is refused as a pickup, not as already packed', async () => {
+      vi.mocked(packingApi.resolvePackingCode).mockResolvedValue(view())
+      vi.mocked(packingApi.markPacked).mockRejectedValue(new packingApi.OrderIsPickupError())
+      renderDesk()
+      await userEvent.type(await screen.findByLabelText(/scan a label/i), '121{Enter}')
+      await userEvent.click(await screen.findByRole('button', { name: /mark packed/i }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(reason)
+    })
+  })
+
+  it('says a pick is not finished, rather than that the order was packed', async () => {
+    vi.mocked(packingApi.resolvePackingCode).mockResolvedValue(view())
+    vi.mocked(packingApi.markPacked).mockRejectedValue(new packingApi.OrderNotPickedError())
+    renderDesk()
+    await userEvent.type(await screen.findByLabelText(/scan a label/i), '121{Enter}')
+    await userEvent.click(await screen.findByRole('button', { name: /mark packed/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This order has not finished picking yet.',
+    )
   })
 })

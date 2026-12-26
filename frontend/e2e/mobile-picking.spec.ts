@@ -9,7 +9,7 @@ async function claimTheOrder(page: Page) {
   await page.getByLabel(/username/i).fill('e2epickerfive')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 
   await page.goto('/orders')
   await page
@@ -31,7 +31,7 @@ test('picks through an order one card at a time, and never records by moving', a
   await expect(page.getByRole('heading', { name: 'First Card', level: 2 })).toBeVisible()
   await expect(page.getByText('Aaa Set')).toBeVisible()
   await expect(page.getByText('1 of 2')).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /E2E-/ })).toHaveCount(0)
   await expect(recordButton(page)).toBeInViewport()
 
   // ---- Moving records nothing (FR-011) ----
@@ -58,14 +58,14 @@ test('picks through an order one card at a time, and never records by moving', a
   // build put a full-screen guard here, which on single-card boxes fired on nearly every card.
   await next(page).click()
   await expect(page.getByRole('heading', { name: 'Third Card', level: 2 })).toBeVisible()
-  await expect(page.getByText(/new box/i)).toBeVisible()
+  await expect(page.getByText(/new set/i)).toBeVisible()
 
   // ---- The one interruption: the final review (PRD §22) ----
   await next(page).click()
   await expect(page.getByText(/count the sleeve/i)).toBeVisible()
   // Two cards pulled from the quantity-2 line; First and Third were never resolved, and the
   // headline counts what is in the sleeve rather than what was ordered.
-  await expect(page.getByRole('button', { name: /finish picking — 2 cards/i })).toBeVisible()
+  await expect(page.getByRole('button', { name: /finish picking · 2 cards/i })).toBeVisible()
   await expect(page.getByText(/2 not looked at/i)).toBeVisible()
 
   // Every product is listed whatever its outcome, and any of them can be jumped back to.
@@ -105,15 +105,18 @@ test('picks through an order one card at a time, and never records by moving', a
 
 // Claims nothing and uses a different order from the test above: the suite runs in parallel, so
 // two tests sharing one picker and one order would race for the claim.
-test('offers a way out to the dashboard from every card', async ({ page }) => {
+test('shows the whole order, to claim or to leave, until it is yours', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel(/username/i).fill('e2emanager')
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
+  await page.getByRole('link', { name: /^orders/i }).click()
   await page.getByRole('link', { name: 'E2E-ORDER-00006' }).click()
 
-  // Viewing is safe: the card opens without claiming, and offers no way to record.
-  await expect(page.getByRole('heading', { name: 'Hare Apparent', level: 2 })).toBeVisible()
+  // Viewing is safe: the order opens without claiming, and offers no way to record.
+  await expect(page.getByRole('heading', { name: 'E2E-ORDER-00006' })).toBeVisible()
+  await expect(page.getByRole('article', { name: /Hare Apparent/ })).toContainText('Not picked')
+  await expect(page.getByRole('article')).toHaveCount(5)
   await expect(page.getByRole('button', { name: /^picked/i })).toHaveCount(0)
 
   // Claim takes the dock's primary slot — full width and in reach — rather than sitting as a
@@ -126,17 +129,6 @@ test('offers a way out to the dashboard from every card', async ({ page }) => {
   expect(box!.height).toBeGreaterThanOrEqual(48)
   expect(box!.width).toBeGreaterThan(300)
 
-  // The review of an order nobody holds closes the screen. It used to offer "Complete", which
-  // tried to release a claim this employee never had and failed with an error.
-  for (let i = 0; i < 5; i += 1) await next(page).click()
-  await expect(page.getByText(/count the sleeve/i)).toBeVisible()
-  await expect(page.getByRole('button', { name: /finish picking/i })).toHaveCount(0)
-  await page.getByRole('button', { name: /^close$/i }).click()
-  await expect(page).toHaveURL(/\/orders$/)
-  await expect(page.getByRole('alert')).toHaveCount(0)
-
-  // Until this replaced the view toggle, a picker was stuck on an order until its end.
-  await page.getByRole('link', { name: 'E2E-ORDER-00006' }).click()
-  await page.getByRole('link', { name: /dashboard/i }).click()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
   await expect(page).toHaveURL(/localhost:\d+\/$/)
 })

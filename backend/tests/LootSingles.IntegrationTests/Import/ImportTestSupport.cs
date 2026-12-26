@@ -65,7 +65,7 @@ internal static class ImportTestSupport
     {
         await using var stream = OpenFixture(name);
         ImportProgressUpdate? final = null;
-        await foreach (var update in service.ImportAsync(stream))
+        await foreach (var update in service.ImportAsync(stream, FulfillmentType.Shipping))
             final = update;
         return Assert.IsType<ImportProgressUpdate>(final);
     }

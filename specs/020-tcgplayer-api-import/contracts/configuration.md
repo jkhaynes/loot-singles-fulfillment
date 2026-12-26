@@ -8,8 +8,6 @@
 | `Tcgplayer:PrivateKey` | **Yes** | none | The **existing** client secret. |
 | `Tcgplayer:AccessToken` | **Yes** | none | The store's **existing** access token, sent as `X-Tcg-Access-Token`. |
 | `Tcgplayer:StoreKey` | No | none | Optional. When unset, resolved once with `GET /stores/self`. |
-| `Tcgplayer:OpenOrderStatuses` | No | `["Ready To Ship"]` | Order status **names** that make a shipped (not in-store pickup) order open (FR-004). Resolved to ids through the manifest's `orderStatusTypes`. Change them without a code change: `Tcgplayer__OpenOrderStatuses__0`, `__1`, … |
-| `Tcgplayer:OpenPickupStatuses` | No | `["Received"]` | Pickup status **names** sent as the search's pickup filter. In-store pickup orders are never imported (FR-004); this only keeps the search from returning every past one, so leave it at the default. Resolved through the manifest's `orderPickupStatusTypes`. `Tcgplayer__OpenPickupStatuses__0`, … |
 | `Tcgplayer:OrderTypes` | No | `["Normal"]` | Order type **names** that can be open (FR-004); Direct orders are not. Resolved through the manifest's `orderTypes`. `Tcgplayer__OrderTypes__0`, … |
 | `Tcgplayer:CallsPerMinute` | No | `120` | Per process. Startup **fails** if the value is below 1 or above **150**, so two processes overlapping during a release can never exceed the agreement's 300, whatever is configured. |
 | `Tcgplayer:PageSize` | No | `50` | Search and item paging. |
@@ -18,13 +16,15 @@
 | `Tcgplayer:BaseUrl` | No | `https://api.tcgplayer.com/` | Tests point this at the stub. |
 | `Tcgplayer:ApiVersion` | No | `v1.39.0` | Path prefix for every API call except the token request. |
 
-The three name lists:
+Which statuses are imported is not configuration: a manager chooses it on the Import page (`specs/023-order-types/spec.md`).
 
-- are matched **exactly** (case and spacing) against the manifest each import. A configured name the manifest lacks stops the import with `tcgplayerResponseInvalid`, naming it. The import never falls back to a wider search;
-- fall back to their defaults when the key is absent, and fail startup when the key is present but every entry is blank, so none of them can ever be empty;
-- fail startup when the key is set as a single value instead of a list (for example `Tcgplayer__OpenOrderStatuses=Ready To Ship` without `__0`), with a message naming the key and showing the list form `Tcgplayer__OpenOrderStatuses__0`. A single value is never silently ignored.
+The order type list:
 
-They are sent together as the order search's `orderStatusIds`, `pickupStatusIds` and `orderTypeIds` filters, and in-store pickup orders are then skipped by their delivery type (FR-004; contracts/tcgplayer-upstream.md).
+- is matched **exactly** (case and spacing) against the manifest each import. A configured name the manifest lacks stops the import with `tcgplayerResponseInvalid`, naming it. The import never falls back to a wider search;
+- falls back to its default when the key is absent, and fails startup when the key is present but every entry is blank, so it can never be empty;
+- fails startup when the key is set as a single value instead of a list (for example `Tcgplayer__OrderTypes=Normal` without `__0`), with a message naming the key and showing the list form `Tcgplayer__OrderTypes__0`. A single value is never silently ignored.
+
+It is sent as the order search's `orderTypeIds` filter, always together with `orderStatusIds` and `pickupStatusIds` from the store's choice. Orders of a type the store has turned off are then skipped by their delivery type (contracts/tcgplayer-upstream.md).
 
 ## Configured vs not configured
 

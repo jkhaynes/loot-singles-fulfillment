@@ -59,10 +59,13 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </div>
         </div>
         <h2>Log in</h2>
-        <div className="login-field">
-          <label htmlFor="username">Username</label>
+        <div className="field login-field">
+          <label className="field__label" htmlFor="username">
+            Username
+          </label>
           <input
             id="username"
+            className="input"
             name="username"
             type="text"
             autoComplete="username"
@@ -71,10 +74,13 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             required
           />
         </div>
-        <div className="login-field">
-          <label htmlFor="pin">PIN</label>
+        <div className="field login-field">
+          <label className="field__label" htmlFor="pin">
+            PIN
+          </label>
           <input
             id="pin"
+            className="input"
             name="pin"
             type="password"
             inputMode="numeric"
@@ -87,11 +93,19 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           />
         </div>
         {error && (
-          <p role="alert" data-variant={error.variant} className="login-error">
-            {error.message}
+          <p
+            role="alert"
+            data-variant={error.variant}
+            className={`alert alert--${error.variant === 'locked' ? 'warning' : 'danger'} login-error`}
+          >
+            <span>{error.message}</span>
           </p>
         )}
-        <button type="submit" className="login-submit" disabled={isSubmitting}>
+        <button
+          type="submit"
+          className="btn btn--primary btn--large btn--block"
+          disabled={isSubmitting}
+        >
           Log in
         </button>
       </form>

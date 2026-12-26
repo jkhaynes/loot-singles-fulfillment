@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react'
 import JsBarcode from 'jsbarcode'
 import qrcode from 'qrcode-generator'
-import type { LabelContent } from '../orders/ordersApi'
+import type { FulfillmentType, LabelContent } from '../orders/ordersApi'
 import { formatContributors } from './contributors'
 import './label.css'
+
+/** Read from across a bench, so it says where the sleeve goes and nothing else (023). */
+const typeMarks: Record<FulfillmentType, string> = { inStorePickup: 'PICKUP', shipping: 'SHIP' }
 
 /**
  * The printed hand-off label (PRD §22.1).
@@ -79,20 +82,20 @@ export function OrderLabel({ label, origin }: OrderLabelProps) {
   const attribution = [pickedBy, pickedAt].filter((part) => part !== '').join(' · ')
 
   return (
-    <div
-      className={`order-label${label.isHeld ? ' order-label--held' : ''}`}
-      aria-label={label.isHeld ? 'Hold label' : 'Ready to pack label'}
-    >
-      {label.isHeld && (
-        <div className="order-label__band" aria-hidden="true">
-          HOLD
-        </div>
-      )}
+    <div className={`order-label${label.isHeld ? ' order-label--held' : ''}`}>
+      {label.isHeld && <div className="order-label__band">HOLD</div>}
 
       <div className="order-label__qr" ref={qrRef} aria-hidden="true" />
 
       <div className="order-label__text">
-        <p className="order-label__code">ORDER {label.orderId}</p>
+        <p className="order-label__code">
+          ORDER {label.orderId}
+          <span
+            className={`order-label__type${label.fulfillmentType === 'inStorePickup' && !label.isHeld ? ' order-label__type--solid' : ''}`}
+          >
+            {typeMarks[label.fulfillmentType]}
+          </span>
+        </p>
         <p className="order-label__counts">
           {label.cardCount} {label.cardCount === 1 ? 'card' : 'cards'}
           {/* Omitted rather than printed as zero: "no cards set aside" on every hold label would

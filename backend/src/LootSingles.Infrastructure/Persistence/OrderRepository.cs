@@ -1,6 +1,7 @@
 using LootSingles.Application.Orders;
 using LootSingles.Application.Persistence;
 using LootSingles.Domain.Orders;
+using LootSingles.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 
 namespace LootSingles.Infrastructure.Persistence;
@@ -15,6 +16,7 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
 
     public async Task<Order?> ClaimNextAvailableAsync(
         int actorEmployeeId,
+        FulfillmentType fulfillmentType,
         CancellationToken cancellationToken
     )
     {
@@ -24,12 +26,9 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
         {
             var candidateId = await context
                 .Orders.AsNoTracking()
-                .Where(order =>
-                    order.Status == OrderStatus.Ready
-                    && order.ClaimedByEmployeeId == null
-                    && !excludedOrderIds.Contains(order.Id)
-                )
-                .OrderBy(order => order.ImportedAt)
+                .ReadyToPick(fulfillmentType)
+                .Where(order => !excludedOrderIds.Contains(order.Id))
+                .OldestFirst()
                 .Select(order => (int?)order.Id)
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -43,9 +42,8 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
                 candidateId.Value,
                 ct =>
                     context
-                        .Orders.Where(order =>
-                            order.Id == candidateId && order.ClaimedByEmployeeId == null
-                        )
+                        .Orders.ReadyToPick(fulfillmentType)
+                        .Where(order => order.Id == candidateId)
                         .ExecuteUpdateAsync(
                             setters =>
                                 setters
@@ -116,6 +114,7 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
     public Task<ClaimAttemptResult> ReleaseAsync(
         int orderId,
         int actorEmployeeId,
+        bool isFinished,
         CancellationToken cancellationToken
     ) =>
         ExecuteConditionalUpdateAsync(
@@ -131,9 +130,14 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
                                 .SetProperty(order => order.ClaimedByEmployeeId, (int?)null)
                                 .SetProperty(order => order.ClaimedAt, (DateTimeOffset?)null)
                                 .SetProperty(
+                                    order => order.HasBeenFinished,
+                                    order => order.HasBeenFinished || isFinished
+                                )
+                                .SetProperty(
                                     order => order.Status,
                                     OrderStatusComputation.FromCurrentLines(
-                                        claimedAfterWrite: false
+                                        claimedAfterWrite: false,
+                                        finishedByWrite: isFinished
                                     )
                                 ),
                         ct
@@ -208,8 +212,13 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
             );
         }
 
-        var currentOrder = await context
-            .Orders.AsNoTracking()
+        // Releasing a closed order is what hides it, and the caller still has to see what it did.
+        var orders =
+            rowsAffected == 1
+                ? context.Orders.IgnoreQueryFilters([OrderConfiguration.ClosedFilter])
+                : context.Orders;
+        var currentOrder = await orders
+            .AsNoTracking()
             .Include(order => order.ClaimedByEmployee)
             .SingleOrDefaultAsync(order => order.Id == orderId, cancellationToken);
 
@@ -218,30 +227,20 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
         return new ClaimAttemptResult(rowsAffected == 1, currentOrder);
     }
 
-    public async Task<IReadOnlyList<OrderListItem>> GetAllAsync(
-        bool callerIsManagerAdmin,
-        bool allowTouchedOrders,
-        CancellationToken cancellationToken
-    )
+    public async Task<IReadOnlyList<OrderListItem>> GetAllAsync(CancellationToken cancellationToken)
     {
-        // The same rule deletion applies (OrderDeletability), as a subquery so the two cannot drift.
-        var deletableIds = context.Orders.Deletable(allowTouchedOrders).Select(order => order.Id);
-
         return await context
             .Orders.AsNoTracking()
-            .OrderByDescending(order => order.ImportedAt)
-            .ThenBy(order => order.TcgplayerOrderId)
+            .OldestFirstFinishedLast()
             .Select(order => new OrderListItem(
                 order.Id,
                 order.TcgplayerOrderId,
                 order.Status,
-                order.ImportedAt,
+                order.FulfillmentType,
+                order.OrderLines.Sum(line => line.Quantity),
+                order.OrderedAt,
                 order.ClaimedByEmployeeId,
-                order.ClaimedByEmployee != null ? order.ClaimedByEmployee.DisplayName : null,
-                callerIsManagerAdmin && deletableIds.Contains(order.Id),
-                callerIsManagerAdmin && !deletableIds.Contains(order.Id)
-                    ? OrderListItem.ClaimedBeforeReason
-                    : null
+                order.ClaimedByEmployee != null ? order.ClaimedByEmployee.DisplayName : null
             ))
             .ToListAsync(cancellationToken);
     }

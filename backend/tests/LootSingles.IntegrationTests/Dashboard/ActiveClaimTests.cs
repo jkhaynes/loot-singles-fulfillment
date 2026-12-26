@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using LootSingles.Api.Controllers;
+using LootSingles.Application.Dashboard;
 using LootSingles.Domain.Employees;
 using LootSingles.Domain.Orders;
 using LootSingles.Infrastructure.Auth;
@@ -17,6 +20,11 @@ namespace LootSingles.IntegrationTests.Dashboard;
 /// </summary>
 public class ActiveClaimTests
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
     // T036
     [Fact]
     public async Task GetDashboard_EmployeeHoldsNoOrder_ReturnsNullActiveClaim()
@@ -47,8 +55,14 @@ public class ActiveClaimTests
         Assert.NotNull(body.ActiveClaim);
         Assert.Equal(order.Id, body.ActiveClaim!.OrderId);
         Assert.Equal("HELD-ORDER", body.ActiveClaim.TcgplayerOrderId);
-        Assert.Equal(2, body.ActiveClaim.ProductCount);
-        Assert.Equal(2, body.ActiveClaim.TotalQuantity);
+        Assert.Equal(FulfillmentType.Shipping, body.ActiveClaim.FulfillmentType);
+        Assert.Equal(2, body.ActiveClaim.CardCount);
+        Assert.Equal(0, body.ActiveClaim.PulledCount);
+
+        var lineId = await FirstLineIdAsync(factory, order.Id);
+        await client.PostAsync($"/api/orders/{order.Id}/lines/{lineId}/pick", null);
+
+        Assert.Equal(1, (await GetDashboardAsync(client)).ActiveClaim!.PulledCount);
     }
 
     // T036
@@ -93,9 +107,8 @@ public class ActiveClaimTests
 
         var body = await GetDashboardAsync(client);
 
-        // It is not in In Progress any more...
-        Assert.DoesNotContain(body.InProgress.Orders, summary => summary.OrderId == order.Id);
-        Assert.Contains(body.NeedsAttention.Orders, summary => summary.OrderId == order.Id);
+        // It needs attention now...
+        Assert.Equal("FLAGGED-ORDER", body.NeedsAttention.First?.TcgplayerOrderId);
         // ...but the employee still holds it.
         Assert.NotNull(body.ActiveClaim);
         Assert.Equal(order.Id, body.ActiveClaim!.OrderId);
@@ -119,14 +132,14 @@ public class ActiveClaimTests
 
         var body = await GetDashboardAsync(client);
 
-        Assert.Contains(body.Picked.Orders, summary => summary.OrderId == order.Id);
+        Assert.Equal(1, body.WaitingToBePacked);
         Assert.NotNull(body.ActiveClaim);
         Assert.Equal(order.Id, body.ActiveClaim!.OrderId);
     }
 
     /// <summary>
-    /// T038 — one employee's dashboard never reports another employee's order, and never carries
-    /// their identity (Constitution VII, PRD §27).
+    /// T038 — one employee is never offered another employee's order to resume. Home does say who
+    /// is picking what, as the Orders list does (023).
     /// </summary>
     [Fact]
     public async Task GetDashboard_AnotherEmployeeHoldsTheOrder_ReturnsNullActiveClaim()
@@ -139,16 +152,17 @@ public class ActiveClaimTests
         using var other = await LoginAsAsync(factory, "onlooker", "Onlooker");
         var body = await GetDashboardAsync(other);
 
-        // The order is visibly in progress to everyone; whose it is, is not this employee's business.
-        Assert.Contains(body.InProgress.Orders, summary => summary.OrderId == order.Id);
+        var picking = Assert.Single(body.BeingPicked.First);
+        Assert.Equal("Holder", picking.EmployeeName);
+        Assert.Equal("SOMEONE-ELSES", picking.TcgplayerOrderId);
         Assert.Null(body.ActiveClaim);
     }
 
-    private static async Task<DashboardResponse> GetDashboardAsync(HttpClient client)
+    private static async Task<DashboardData> GetDashboardAsync(HttpClient client)
     {
         var response = await client.GetAsync("/api/dashboard");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<DashboardResponse>();
+        var body = await response.Content.ReadFromJsonAsync<DashboardData>(JsonOptions);
         Assert.NotNull(body);
         return body!;
     }
@@ -173,6 +187,7 @@ public class ActiveClaimTests
         var order = new Order
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
             OrderLines = Enumerable

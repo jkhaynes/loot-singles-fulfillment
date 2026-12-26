@@ -1,4 +1,5 @@
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 
 namespace LootSingles.Infrastructure.Tcgplayer;
 
@@ -15,6 +16,7 @@ public static class TcgplayerOrderTranslator
     private const string VariantSeparator = ", ";
 
     /// <param name="order">The order's details row; its <c>productCount</c> is total units.</param>
+    /// <param name="inStorePickupDeliveryTypeId">The manifest's id for in-store pickup; any other delivery type is shipping.</param>
     /// <param name="items">Every item of the order, already gathered from all pages.</param>
     /// <param name="reportedLineCount">The items endpoint's <c>totalItems</c>, which counts lines.</param>
     /// <param name="skusById">Catalog SKUs found; a missing entry means "not found", not an error.</param>
@@ -22,6 +24,7 @@ public static class TcgplayerOrderTranslator
     /// <param name="options">Supplies the <c>extendedData</c> names for the number and rarity.</param>
     public static OrderCandidate Translate(
         TcgplayerOrderDetails order,
+        int inStorePickupDeliveryTypeId,
         IReadOnlyList<TcgplayerOrderItem> items,
         int reportedLineCount,
         IReadOnlyDictionary<int, TcgplayerSku> skusById,
@@ -38,7 +41,12 @@ public static class TcgplayerOrderTranslator
         var lines = items
             .Select(item => TranslateLine(item, FindProduct(item, skusById, productsById), options))
             .ToList();
-        var candidate = new OrderCandidate(order.OrderNumber, lines);
+        var candidate = new OrderCandidate(
+            order.OrderNumber,
+            lines,
+            FulfillmentTypeOf(order, inStorePickupDeliveryTypeId),
+            TcgplayerOrderTime.Read(order.OrderedOn)
+        );
 
         // Without an order number there is nothing to name in a message; the validator reports it.
         if (string.IsNullOrWhiteSpace(order.OrderNumber))
@@ -90,6 +98,21 @@ public static class TcgplayerOrderTranslator
         && productsById.TryGetValue(productId, out var product)
             ? product
             : null;
+
+    internal static FulfillmentType? FulfillmentTypeOf(
+        TcgplayerOrderDetails order,
+        int inStorePickupDeliveryTypeId
+    )
+    {
+        if (order.OrderDeliveryTypeId is null)
+        {
+            return null;
+        }
+
+        return order.OrderDeliveryTypeId == inStorePickupDeliveryTypeId
+            ? FulfillmentType.InStorePickup
+            : FulfillmentType.Shipping;
+    }
 
     private static OrderLineCandidate TranslateLine(
         TcgplayerOrderItem item,

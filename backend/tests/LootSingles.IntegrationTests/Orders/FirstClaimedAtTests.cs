@@ -26,7 +26,10 @@ public sealed class FirstClaimedAtTests
         await SeedOrderAsync(factory, order);
         var before = DateTimeOffset.UtcNow;
 
-        var response = await client.PostAsync("/api/orders/pick-next", content: null);
+        var response = await client.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var stamped = await FirstClaimedAtAsync(factory, order.Id);
@@ -116,12 +119,15 @@ public sealed class FirstClaimedAtTests
         var client = await LoginAsync(factory, "firstclaimnextagain");
         var order = NewOrder("FIRST-CLAIM-NEXT-AGAIN");
         await SeedOrderAsync(factory, order);
-        await client.PostAsync("/api/orders/pick-next", content: null);
+        await client.PostAsJsonAsync("/api/orders/pick-next", new { fulfillmentType = "shipping" });
         var stamped = await FirstClaimedAtAsync(factory, order.Id);
         await client.PostAsync($"/api/orders/{order.Id}/release", content: null);
         await Task.Delay(50);
 
-        var again = await client.PostAsync("/api/orders/pick-next", content: null);
+        var again = await client.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
 
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
         Assert.NotNull(stamped);
@@ -183,6 +189,7 @@ public sealed class FirstClaimedAtTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
         };

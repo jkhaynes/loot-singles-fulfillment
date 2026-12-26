@@ -213,6 +213,7 @@ public sealed class PickingConcurrencyTests(SqlServerContainerFixture fixture)
             var releaseTask = new OrderRepository(releaseContext).ReleaseAsync(
                 order.Id,
                 picker.Id,
+                isFinished: false,
                 CancellationToken.None
             );
             await Task.WhenAll(reportTask, releaseTask);
@@ -277,6 +278,7 @@ public sealed class PickingConcurrencyTests(SqlServerContainerFixture fixture)
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
         };

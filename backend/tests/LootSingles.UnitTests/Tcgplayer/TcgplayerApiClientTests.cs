@@ -114,25 +114,28 @@ public sealed class TcgplayerApiClientTests
 
     // ---- Manifest (#3) ----
 
-    // The ids the synthetic manifest resolves the default names to.
-    private static readonly TcgplayerOpenOrderIds DefaultIds = new(
+    // The filters of an import with every kind of order chosen.
+    private static readonly TcgplayerSearchFilters DefaultFilters = new(
         OrderStatusIds: [1, 2],
         PickupStatusIds: [1],
-        OrderTypeIds: [1],
-        InStorePickupDeliveryTypeId: 4
+        OrderTypeIds: [1]
     );
 
     [Fact]
-    public async Task Open_order_names_resolve_to_ids_through_the_manifest()
+    public async Task Names_resolve_to_ids_each_in_its_own_manifest_list()
     {
-        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        var harness = new Harness(
+            storeKey: ConfiguredStoreKey,
+            orderTypes: ["Normal", "Direct", "Normal"]
+        );
 
-        var ids = await harness.Client.GetOpenOrderIdsAsync(CancellationToken.None);
+        var ids = await harness.Client.GetManifestIdsAsync(CancellationToken.None);
 
-        // "Processing" and "Ready To Ship"; "Received"; "Normal".
-        Assert.Equal([1, 2], ids.OrderStatusIds);
-        Assert.Equal([1], ids.PickupStatusIds);
-        Assert.Equal([1], ids.OrderTypeIds);
+        Assert.Equal(2, ids.ReadyToShip);
+        Assert.Equal(1, ids.Processing);
+        Assert.Equal(1, ids.Received);
+        Assert.Equal([1, 2], ids.OrderTypeIds);
+        Assert.Equal(4, ids.InStorePickupDeliveryTypeId);
         var request = Assert.Single(harness.Requests);
         Assert.Equal(
             $"/v1.39.0/stores/{ConfiguredStoreKey}/orders/manifest",
@@ -140,53 +143,43 @@ public sealed class TcgplayerApiClientTests
         );
     }
 
-    [Fact]
-    public async Task Configured_names_each_resolve_in_their_own_manifest_list()
+    [Theory]
+    [InlineData("orderStatusTypes", "Ready To Ship")]
+    [InlineData("orderStatusTypes", "Processing")]
+    [InlineData("orderPickupStatusTypes", "Received")]
+    // 023: the ones that close an order.
+    [InlineData("orderStatusTypes", "Shipped")]
+    [InlineData("orderStatusTypes", "Delivered")]
+    [InlineData("orderStatusTypes", "Cancelled")]
+    [InlineData("orderPickupStatusTypes", "Ready for Pickup")]
+    [InlineData("orderPickupStatusTypes", "Picked Up")]
+    [InlineData("orderPickupStatusTypes", "Cancelled")]
+    public async Task A_status_the_manifest_spells_differently_is_ResponseInvalid_naming_it(
+        string list,
+        string status
+    )
     {
-        var harness = new Harness(
-            storeKey: ConfiguredStoreKey,
-            openStatuses: ["Ready To Ship"],
-            openPickupStatuses: ["Received", "Pulling"],
-            orderTypes: ["Normal", "Direct"]
-        );
-
-        var ids = await harness.Client.GetOpenOrderIdsAsync(CancellationToken.None);
-
-        Assert.Equal([2], ids.OrderStatusIds);
-        Assert.Equal([1, 2], ids.PickupStatusIds);
-        Assert.Equal([1, 2], ids.OrderTypeIds);
-    }
-
-    [Fact]
-    public async Task A_configured_status_missing_from_the_manifest_is_ResponseInvalid_naming_the_status()
-    {
-        var harness = new Harness(
-            storeKey: ConfiguredStoreKey,
-            openStatuses: ["Ready To Ship", "Awaiting Pickup"]
+        // Names match exactly, so even a change of case is a missing status.
+        var harness = new Harness(storeKey: ConfiguredStoreKey);
+        harness.Override(
+            Route.Manifest,
+            request =>
+            {
+                var manifest = JsonNode.Parse(Fixture("manifest.json"))!;
+                var entry = manifest["results"]![0]![list]!
+                    .AsArray()
+                    .Single(entry => (string)entry!["name"]! == status)!;
+                entry["name"] = status.ToLowerInvariant();
+                return Json(manifest.ToJsonString())(request);
+            }
         );
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+            harness.Client.GetManifestIdsAsync(CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
-        Assert.Contains("'Awaiting Pickup'", failure.Message);
-        Assert.Contains("Tcgplayer:OpenOrderStatuses", failure.Message);
-    }
-
-    [Fact]
-    public async Task A_configured_pickup_status_missing_from_the_manifest_is_ResponseInvalid_naming_it()
-    {
-        // "Picked up" differs from the manifest's "Picked Up" only in case: names match exactly.
-        var harness = new Harness(storeKey: ConfiguredStoreKey, openPickupStatuses: ["Picked up"]);
-
-        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
-        );
-
-        Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
-        Assert.Contains("'Picked up'", failure.Message);
-        Assert.Contains("Tcgplayer:OpenPickupStatuses", failure.Message);
+        Assert.Contains($"'{status}'", failure.Message);
     }
 
     [Fact]
@@ -195,7 +188,7 @@ public sealed class TcgplayerApiClientTests
         var harness = new Harness(storeKey: ConfiguredStoreKey, orderTypes: ["Wholesale"]);
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+            harness.Client.GetManifestIdsAsync(CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
@@ -204,10 +197,10 @@ public sealed class TcgplayerApiClientTests
     }
 
     [Fact]
-    public async Task Only_the_configured_names_need_to_be_in_the_manifest()
+    public async Task Only_the_configured_order_types_need_to_be_in_the_manifest()
     {
-        // Direct only, from a manifest with no Normal order type: of the configurable lists,
-        // only the configured names are resolved.
+        // Direct only, from a manifest with no Normal order type: only the
+        // configured names are resolved.
         var harness = new Harness(storeKey: ConfiguredStoreKey, orderTypes: ["Direct"]);
         harness.Override(
             Route.Manifest,
@@ -221,7 +214,7 @@ public sealed class TcgplayerApiClientTests
             }
         );
 
-        var ids = await harness.Client.GetOpenOrderIdsAsync(CancellationToken.None);
+        var ids = await harness.Client.GetManifestIdsAsync(CancellationToken.None);
 
         Assert.Equal([2], ids.OrderTypeIds);
     }
@@ -242,7 +235,7 @@ public sealed class TcgplayerApiClientTests
         );
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+            harness.Client.GetManifestIdsAsync(CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
@@ -264,24 +257,11 @@ public sealed class TcgplayerApiClientTests
         );
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+            harness.Client.GetManifestIdsAsync(CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
         Assert.Contains("'Received'", failure.Message);
-    }
-
-    [Fact]
-    public async Task Status_names_match_exactly_so_a_different_spelling_is_missing()
-    {
-        var harness = new Harness(storeKey: ConfiguredStoreKey, openStatuses: ["Ready to Ship"]);
-
-        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
-        );
-
-        Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
-        Assert.Contains("Ready to Ship", failure.Message);
     }
 
     // ---- Search (#4) ----
@@ -292,7 +272,7 @@ public sealed class TcgplayerApiClientTests
         var harness = new Harness(storeKey: ConfiguredStoreKey);
 
         var numbers = await harness.Client.SearchOrderNumbersAsync(
-            DefaultIds,
+            DefaultFilters,
             CancellationToken.None
         );
 
@@ -309,7 +289,7 @@ public sealed class TcgplayerApiClientTests
         var harness = new Harness(storeKey: ConfiguredStoreKey);
 
         await harness.Client.SearchOrderNumbersAsync(
-            DefaultIds with
+            DefaultFilters with
             {
                 OrderStatusIds = [1, 2],
                 PickupStatusIds = [1, 3],
@@ -342,7 +322,7 @@ public sealed class TcgplayerApiClientTests
         );
 
         var numbers = await harness.Client.SearchOrderNumbersAsync(
-            DefaultIds,
+            DefaultFilters,
             CancellationToken.None
         );
 
@@ -360,7 +340,7 @@ public sealed class TcgplayerApiClientTests
         harness.Override(Route.Search, Json(SearchBody([], totalItems: 0)));
 
         var numbers = await harness.Client.SearchOrderNumbersAsync(
-            DefaultIds,
+            DefaultFilters,
             CancellationToken.None
         );
 
@@ -383,7 +363,7 @@ public sealed class TcgplayerApiClientTests
         );
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.SearchOrderNumbersAsync(DefaultIds, CancellationToken.None)
+            harness.Client.SearchOrderNumbersAsync(DefaultFilters, CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
@@ -409,7 +389,7 @@ public sealed class TcgplayerApiClientTests
         );
 
         var numbers = await harness.Client.SearchOrderNumbersAsync(
-            DefaultIds,
+            DefaultFilters,
             CancellationToken.None
         );
 
@@ -430,25 +410,25 @@ public sealed class TcgplayerApiClientTests
         );
 
         var numbers = await harness.Client.SearchOrderNumbersAsync(
-            DefaultIds,
+            DefaultFilters,
             CancellationToken.None
         );
 
         Assert.Equal(["SYN-0001-A1"], numbers);
     }
 
-    public static TheoryData<TcgplayerOpenOrderIds> EmptyFilters =>
+    public static TheoryData<TcgplayerSearchFilters> EmptyFilters =>
         new()
         {
-            DefaultIds with
+            DefaultFilters with
             {
                 OrderStatusIds = [],
             },
-            DefaultIds with
+            DefaultFilters with
             {
                 PickupStatusIds = [],
             },
-            DefaultIds with
+            DefaultFilters with
             {
                 OrderTypeIds = [],
             },
@@ -457,13 +437,13 @@ public sealed class TcgplayerApiClientTests
     [Theory]
     [MemberData(nameof(EmptyFilters))]
     public async Task Search_refuses_an_empty_filter_rather_than_searching_every_order(
-        TcgplayerOpenOrderIds ids
+        TcgplayerSearchFilters filters
     )
     {
         var harness = new Harness(storeKey: ConfiguredStoreKey);
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            harness.Client.SearchOrderNumbersAsync(ids, CancellationToken.None)
+            harness.Client.SearchOrderNumbersAsync(filters, CancellationToken.None)
         );
         Assert.Empty(harness.Requests);
     }
@@ -478,7 +458,7 @@ public sealed class TcgplayerApiClientTests
         );
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.SearchOrderNumbersAsync(DefaultIds, CancellationToken.None)
+            harness.Client.SearchOrderNumbersAsync(DefaultFilters, CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
@@ -625,6 +605,26 @@ public sealed class TcgplayerApiClientTests
     }
 
     [Fact]
+    public async Task A_404_on_a_details_batch_leaves_out_its_orders_and_reads_the_others()
+    {
+        var harness = new Harness(storeKey: ConfiguredStoreKey, pageSize: 1);
+        harness.Override(
+            Route.Details,
+            request =>
+                request.RequestUri!.AbsolutePath.EndsWith("SYN-0001-A1", StringComparison.Ordinal)
+                    ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                    : Json("""{"results":[{"orderNumber":"SYN-0002-A1"}]}""")(request)
+        );
+
+        var details = await harness.Client.GetOrderDetailsAsync(
+            ["SYN-0001-A1", "SYN-0002-A1"],
+            CancellationToken.None
+        );
+
+        Assert.Equal("SYN-0002-A1", Assert.Single(details).OrderNumber);
+    }
+
+    [Fact]
     public async Task Product_lookups_are_chunked_at_50_and_ask_for_extended_fields()
     {
         var harness = new Harness(storeKey: ConfiguredStoreKey);
@@ -706,7 +706,7 @@ public sealed class TcgplayerApiClientTests
         harness.Override(Route.Manifest, _ => new HttpResponseMessage((HttpStatusCode)status));
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+            harness.Client.GetManifestIdsAsync(CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.Unavailable, failure.Failure);
@@ -738,7 +738,7 @@ public sealed class TcgplayerApiClientTests
         );
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.SearchOrderNumbersAsync(DefaultIds, CancellationToken.None)
+            harness.Client.SearchOrderNumbersAsync(DefaultFilters, CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.AccessRefused, failure.Failure);
@@ -756,7 +756,7 @@ public sealed class TcgplayerApiClientTests
         );
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+            harness.Client.GetManifestIdsAsync(CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.Unavailable, failure.Failure);
@@ -785,7 +785,7 @@ public sealed class TcgplayerApiClientTests
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(cancelled.Token)
+            harness.Client.GetManifestIdsAsync(cancelled.Token)
         );
     }
 
@@ -796,7 +796,7 @@ public sealed class TcgplayerApiClientTests
         var harness = new Harness(storeKey: ConfiguredStoreKey, thrown: raised);
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.GetOpenOrderIdsAsync(CancellationToken.None)
+            harness.Client.GetManifestIdsAsync(CancellationToken.None)
         );
 
         Assert.Same(raised, failure);
@@ -821,9 +821,9 @@ public sealed class TcgplayerApiClientTests
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
             route switch
             {
-                Route.Manifest => harness.Client.GetOpenOrderIdsAsync(CancellationToken.None),
+                Route.Manifest => harness.Client.GetManifestIdsAsync(CancellationToken.None),
                 Route.Search => harness.Client.SearchOrderNumbersAsync(
-                    DefaultIds,
+                    DefaultFilters,
                     CancellationToken.None
                 ),
                 Route.Items => harness.Client.GetOrderItemsAsync(
@@ -851,7 +851,7 @@ public sealed class TcgplayerApiClientTests
         );
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Client.SearchOrderNumbersAsync(DefaultIds, CancellationToken.None)
+            harness.Client.SearchOrderNumbersAsync(DefaultFilters, CancellationToken.None)
         );
 
         Assert.DoesNotContain("secret-marker", failure.ToString());
@@ -906,8 +906,8 @@ public sealed class TcgplayerApiClientTests
         var harness = new Harness();
         var client = harness.Client;
 
-        var ids = await client.GetOpenOrderIdsAsync(CancellationToken.None);
-        var numbers = await client.SearchOrderNumbersAsync(ids, CancellationToken.None);
+        await client.GetManifestIdsAsync(CancellationToken.None);
+        var numbers = await client.SearchOrderNumbersAsync(DefaultFilters, CancellationToken.None);
         var details = await client.GetOrderDetailsAsync(numbers, CancellationToken.None);
         var skuIds = new List<int>();
         foreach (var number in details.Select(row => row.OrderNumber!))
@@ -1045,18 +1045,14 @@ public sealed class TcgplayerApiClientTests
 
         public Harness(
             string? storeKey = null,
-            IReadOnlyList<string>? openStatuses = null,
             Exception? thrown = null,
             int pageSize = 5,
-            IReadOnlyList<string>? openPickupStatuses = null,
             IReadOnlyList<string>? orderTypes = null
         )
         {
             _options = new TcgplayerOptions
             {
                 StoreKey = storeKey,
-                OpenOrderStatuses = openStatuses ?? ["Processing", "Ready To Ship"],
-                OpenPickupStatuses = openPickupStatuses ?? ["Received"],
                 OrderTypes = orderTypes ?? ["Normal"],
                 PageSize = pageSize,
             };

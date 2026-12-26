@@ -10,9 +10,8 @@ using Xunit.Abstractions;
 namespace LootSingles.IntegrationTests.Orders;
 
 /// <summary>
-/// 021 T017: the SQL repository behind order deletion. The conditional soft delete (research R7),
-/// the production rule (FR-013, FR-020), the deletion record (FR-015), the packing slip and its
-/// retrieval log (FR-016), delete-all and the summary counts (contracts/api.md).
+/// The SQL repository behind order deletion (021, 023): any order can be deleted, its history is
+/// kept, and a claim made after the manager was told about the orders keeps its order.
 /// </summary>
 [Collection(SqlServerTestCollection.Name)]
 public sealed class OrderDeletionRepositoryTests(
@@ -25,88 +24,47 @@ public sealed class OrderDeletionRepositoryTests(
     );
     private static readonly DateTimeOffset Recorded = DateTimeOffset.Parse("2026-10-01T09:00:00Z");
 
+    // 023: this used to be the production rule refusing every order somebody had claimed.
     [Fact]
-    public async Task Production_rule_deletes_an_untouched_order()
+    public async Task Any_order_can_be_deleted_and_its_history_is_kept()
     {
         await using var lease = await fixture.CreateDatabaseLeaseAsync();
         var world = await SeedWorldAsync(lease);
-
-        var result = await NewService(lease, allowTouched: false)
-            .DeleteAsync(world.Untouched.Id, world.Manager.Id, CancellationToken.None);
-
-        Assert.Equal(OrderDeletionResult.Deleted, result);
-        var row = await RowAsync(lease, world.Untouched.Id);
-        Assert.Equal(Now, row.DeletedAt);
-        Assert.Equal(world.Manager.Id, row.DeletedByEmployeeId);
-    }
-
-    [Fact]
-    public async Task Production_rule_refuses_every_touched_order_and_leaves_its_row_unchanged()
-    {
-        await using var lease = await fixture.CreateDatabaseLeaseAsync();
-        var world = await SeedWorldAsync(lease);
-        var service = NewService(lease, allowTouched: false);
-
-        foreach (var order in world.Touched)
-        {
-            var before = await RowAsync(lease, order.Id);
-
-            var result = await service.DeleteAsync(
-                order.Id,
-                world.Manager.Id,
-                CancellationToken.None
-            );
-
-            Assert.True(
-                result == OrderDeletionResult.ClaimedBefore,
-                $"{order.TcgplayerOrderId}: expected ClaimedBefore, got {result.Outcome}"
-            );
-            Assert.Equal(before, await RowAsync(lease, order.Id));
-            Assert.Null(before.DeletedAt);
-        }
-
-        // The packed order's slip is still stored after the refusal.
-        Assert.True(await SlipExistsAsync(lease, world.Packed.Id));
-    }
-
-    [Fact]
-    public async Task Stage_rule_deletes_every_order_and_keeps_the_claim_fields()
-    {
-        await using var lease = await fixture.CreateDatabaseLeaseAsync();
-        var world = await SeedWorldAsync(lease);
-        var service = NewService(lease, allowTouched: true);
-
+        var before = new Dictionary<int, OrderRow>();
         foreach (var order in world.All)
         {
-            var before = await RowAsync(lease, order.Id);
+            before[order.Id] = await RowAsync(lease, order.Id);
+        }
 
-            var result = await service.DeleteAsync(
-                order.Id,
-                world.Manager.Id,
-                CancellationToken.None
-            );
+        var result = await DeleteAsync(lease, world.All, world.Manager);
 
-            Assert.True(
-                result == OrderDeletionResult.Deleted,
-                $"{order.TcgplayerOrderId}: expected Deleted, got {result.Outcome}"
-            );
-            var after = await RowAsync(lease, order.Id);
-            Assert.Equal(Now, after.DeletedAt);
-            Assert.Equal(world.Manager.Id, after.DeletedByEmployeeId);
-            // History is kept (FR-016): only the deletion record changed.
+        Assert.Equal(7, result.DeletedCount);
+        Assert.Empty(result.Kept);
+        foreach (var order in world.All)
+        {
+            // Only the deletion record changed: claims, packing and status stay as they were.
             Assert.Equal(
-                before with
+                before[order.Id] with
                 {
                     DeletedAt = Now,
                     DeletedByEmployeeId = world.Manager.Id,
                 },
-                after
+                await RowAsync(lease, order.Id)
             );
         }
+    }
 
-        var claimed = await RowAsync(lease, world.Claimed.Id);
-        Assert.Equal(world.Picker.Id, claimed.ClaimedByEmployeeId);
-        Assert.NotNull(claimed.ClaimedAt);
+    [Fact]
+    public async Task Only_the_listed_orders_are_deleted()
+    {
+        await using var lease = await fixture.CreateDatabaseLeaseAsync();
+        var world = await SeedWorldAsync(lease);
+
+        var result = await DeleteAsync(lease, [world.Untouched], world.Manager);
+
+        Assert.Equal(1, result.DeletedCount);
+        Assert.Null((await RowAsync(lease, world.Late.Id)).DeletedAt);
+        Assert.Null((await RowAsync(lease, world.Claimed.Id)).DeletedAt);
     }
 
     [Fact]
@@ -115,10 +73,7 @@ public sealed class OrderDeletionRepositoryTests(
         await using var lease = await fixture.CreateDatabaseLeaseAsync();
         var world = await SeedWorldAsync(lease);
 
-        await NewService(lease, allowTouched: false)
-            .DeleteAsync(world.Untouched.Id, world.Manager.Id, CancellationToken.None);
-        await NewService(lease, allowTouched: true)
-            .DeleteAsync(world.Packed.Id, world.Manager.Id, CancellationToken.None);
+        await DeleteAsync(lease, [world.Untouched, world.Packed], world.Manager);
 
         Assert.False(await SlipExistsAsync(lease, world.Untouched.Id));
         Assert.False(await SlipExistsAsync(lease, world.Packed.Id));
@@ -128,43 +83,55 @@ public sealed class OrderDeletionRepositoryTests(
     }
 
     [Fact]
-    public async Task Deleting_a_deleted_order_is_AlreadyDeleted_and_an_unknown_id_is_NotFound()
+    public async Task An_order_someone_already_deleted_counts_as_done_and_keeps_its_first_record()
     {
         await using var lease = await fixture.CreateDatabaseLeaseAsync();
         var world = await SeedWorldAsync(lease);
-        var service = NewService(lease, allowTouched: true);
-        await service.DeleteAsync(world.Untouched.Id, world.Manager.Id, CancellationToken.None);
-        var before = await RowAsync(lease, world.Untouched.Id);
+        await DeleteAsync(lease, [world.Picked], world.OtherManager);
 
-        var again = await service.DeleteAsync(
-            world.Untouched.Id,
+        var result = await DeleteAsync(lease, [world.Picked, world.Untouched], world.Manager);
+
+        Assert.Equal(1, result.DeletedCount);
+        Assert.Empty(result.Kept);
+        Assert.Equal(
             world.OtherManager.Id,
-            CancellationToken.None
+            (await RowAsync(lease, world.Picked.Id)).DeletedByEmployeeId
         );
-        var unknown = await service.DeleteAsync(999_999, world.Manager.Id, CancellationToken.None);
-
-        Assert.Equal(OrderDeletionResult.AlreadyDeleted, again);
-        Assert.Equal(OrderDeletionResult.NotFound, unknown);
-        // The first deletion's record stands.
-        Assert.Equal(before, await RowAsync(lease, world.Untouched.Id));
     }
 
     [Fact]
-    public async Task Production_rule_reports_AlreadyDeleted_for_a_deleted_touched_order()
+    public async Task An_order_claimed_after_the_check_is_kept_and_named_and_the_rest_are_deleted()
     {
         await using var lease = await fixture.CreateDatabaseLeaseAsync();
         var world = await SeedWorldAsync(lease);
-        await NewService(lease, allowTouched: true)
-            .DeleteAsync(world.Picked.Id, world.Manager.Id, CancellationToken.None);
+        // Both are being picked: one since before the manager was told, one since after.
+        await using (var context = lease.CreateDbContext())
+        {
+            await context
+                .Orders.Where(order => order.Id == world.Claimed.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(order => order.ClaimedAt, Now));
+        }
 
-        var result = await NewService(lease, allowTouched: false)
-            .DeleteAsync(world.Picked.Id, world.Manager.Id, CancellationToken.None);
+        var result = await DeleteAsync(
+            lease,
+            [world.Claimed, world.ClaimedWithoutStamp, world.Packed],
+            world.Manager,
+            asOf: Now.AddSeconds(-1)
+        );
 
-        Assert.Equal(OrderDeletionResult.AlreadyDeleted, result);
+        Assert.Equal(2, result.DeletedCount);
+        var kept = Assert.Single(result.Kept);
+        Assert.Equal(world.Claimed.Id, kept.OrderId);
+        Assert.Equal("DELETION-CLAIMED", kept.TcgplayerOrderId);
+        Assert.Equal(world.Picker.DisplayName, kept.ClaimedByEmployeeName);
+        Assert.Null((await RowAsync(lease, world.Claimed.Id)).DeletedAt);
+        Assert.True(await SlipExistsAsync(lease, world.Claimed.Id));
+        Assert.Equal(Now, (await RowAsync(lease, world.ClaimedWithoutStamp.Id)).DeletedAt);
+        Assert.Equal(Now, (await RowAsync(lease, world.Packed.Id)).DeletedAt);
     }
 
     [Fact]
-    public async Task Concurrent_claim_and_delete_of_an_untouched_order_succeed_exactly_once()
+    public async Task Concurrent_claim_and_delete_of_an_order_succeed_exactly_once()
     {
         const int iterations = 20;
         await using var lease = await fixture.CreateDatabaseLeaseAsync();
@@ -177,7 +144,6 @@ public sealed class OrderDeletionRepositoryTests(
         }
 
         var claimWins = 0;
-        var deleteWins = 0;
         for (var iteration = 0; iteration < iterations; iteration++)
         {
             // A fresh picker per iteration: a winning claim holds that picker's one active claim.
@@ -197,6 +163,7 @@ public sealed class OrderDeletionRepositoryTests(
             // Open both connections first, so the race is between the two statements.
             await claimContext.Database.OpenConnectionAsync();
             await deleteContext.Database.OpenConnectionAsync();
+            var asOf = DateTimeOffset.UtcNow;
 
             var start = new TaskCompletionSource(
                 TaskCreationOptions.RunContinuationsAsynchronously
@@ -214,10 +181,10 @@ public sealed class OrderDeletionRepositoryTests(
             {
                 await start.Task;
                 return await deleteRepository.DeleteAsync(
-                    order.Id,
+                    [order.Id],
                     manager.Id,
                     Now,
-                    allowTouched: false,
+                    asOf,
                     CancellationToken.None
                 );
             });
@@ -225,165 +192,127 @@ public sealed class OrderDeletionRepositoryTests(
             await Task.WhenAll(claimTask, deleteTask);
 
             var claimSucceeded = (await claimTask).Succeeded;
-            var deleteOutcome = (await deleteTask).Outcome;
+            var deletion = await deleteTask;
             var row = await RowAsync(lease, order.Id);
 
             if (claimSucceeded)
             {
                 claimWins++;
-                Assert.Equal(OrderDeletionOutcome.ClaimedBefore, deleteOutcome);
+                Assert.Equal(0, deletion.DeletedCount);
+                Assert.Equal(
+                    picker.DisplayName,
+                    Assert.Single(deletion.Kept).ClaimedByEmployeeName
+                );
                 Assert.Null(row.DeletedAt);
                 Assert.Equal(picker.Id, row.ClaimedByEmployeeId);
             }
             else
             {
-                deleteWins++;
-                Assert.Equal(OrderDeletionOutcome.Deleted, deleteOutcome);
+                Assert.Equal(1, deletion.DeletedCount);
+                Assert.Empty(deletion.Kept);
                 Assert.Equal(Now, row.DeletedAt);
                 Assert.Null(row.ClaimedByEmployeeId);
-                Assert.Null(row.FirstClaimedAt);
             }
         }
 
-        output.WriteLine($"Claim won {claimWins} of {iterations}; delete won {deleteWins}.");
-        Assert.Equal(iterations, claimWins + deleteWins);
+        output.WriteLine($"Claim won {claimWins} of {iterations}.");
     }
 
     [Fact]
-    public async Task Delete_all_under_the_production_rule_deletes_only_untouched_orders_imported_by_asOf()
-    {
-        await using var lease = await fixture.CreateDatabaseLeaseAsync();
-        var world = await SeedWorldAsync(lease);
-        var touchedBefore = new Dictionary<int, OrderRow>();
-        foreach (var order in world.Touched)
-        {
-            touchedBefore[order.Id] = await RowAsync(lease, order.Id);
-        }
-
-        var result = await NewService(lease, allowTouched: false)
-            .DeleteAllAsync(world.Manager.Id, world.AsOf, CancellationToken.None);
-
-        Assert.Equal(OrderDeleteAllResult.Done(deletedCount: 1, keptCount: 6), result);
-        var untouched = await RowAsync(lease, world.Untouched.Id);
-        Assert.Equal(Now, untouched.DeletedAt);
-        Assert.Equal(world.Manager.Id, untouched.DeletedByEmployeeId);
-        Assert.False(await SlipExistsAsync(lease, world.Untouched.Id));
-        foreach (var order in world.Touched)
-        {
-            Assert.Equal(touchedBefore[order.Id], await RowAsync(lease, order.Id));
-        }
-        Assert.True(await SlipExistsAsync(lease, world.Packed.Id));
-        // Imported after asOf: left visible, with its slip.
-        Assert.Null((await RowAsync(lease, world.Late.Id)).DeletedAt);
-        Assert.True(await SlipExistsAsync(lease, world.Late.Id));
-    }
-
-    [Fact]
-    public async Task Delete_all_under_the_stage_rule_deletes_every_order_imported_by_asOf()
+    public async Task Two_managers_deleting_the_same_orders_at_once_both_succeed()
     {
         await using var lease = await fixture.CreateDatabaseLeaseAsync();
         var world = await SeedWorldAsync(lease);
 
-        var result = await NewService(lease, allowTouched: true)
-            .DeleteAllAsync(world.Manager.Id, world.AsOf, CancellationToken.None);
+        var results = await Task.WhenAll(
+            Task.Run(() => DeleteAsync(lease, world.All, world.Manager)),
+            Task.Run(() => DeleteAsync(lease, [.. world.All.Reverse()], world.OtherManager))
+        );
 
-        Assert.Equal(OrderDeleteAllResult.Done(deletedCount: 7, keptCount: 0), result);
-        foreach (var order in world.All)
+        Assert.All(results, result => Assert.Empty(result.Kept));
+        // Each order is recorded once, by whoever got there first.
+        Assert.Equal(7, results.Sum(result => result.DeletedCount));
+    }
+
+    [Fact]
+    public async Task The_check_describes_the_selected_orders()
+    {
+        await using var lease = await fixture.CreateDatabaseLeaseAsync();
+        var world = await SeedWorldAsync(lease);
+        await using (var context = lease.CreateDbContext())
         {
-            var row = await RowAsync(lease, order.Id);
-            Assert.Equal(Now, row.DeletedAt);
-            Assert.Equal(world.Manager.Id, row.DeletedByEmployeeId);
-            Assert.False(await SlipExistsAsync(lease, order.Id));
+            // Given up half way: nobody is picking it, but picking has started.
+            await context
+                .OrderLines.Where(line => line.OrderId == world.Released.Id)
+                .ExecuteUpdateAsync(set =>
+                    set.SetProperty(line => line.PickOutcome, PickOutcome.Picked)
+                        .SetProperty(line => line.PickOutcomeRecordedByEmployeeId, world.Picker.Id)
+                        .SetProperty(line => line.PickOutcomeRecordedAt, Recorded)
+                );
+            await context
+                .Orders.Where(order => order.Id == world.Picked.Id)
+                .ExecuteUpdateAsync(set =>
+                    set.SetProperty(order => order.FulfillmentType, FulfillmentType.InStorePickup)
+                );
         }
-        Assert.Equal(2, await AccessCountAsync(lease, world.Packed.Id));
-        Assert.Null((await RowAsync(lease, world.Late.Id)).DeletedAt);
-        Assert.True(await SlipExistsAsync(lease, world.Late.Id));
-        // The claim fields stay (FR-016).
+
+        var check = await CheckAsync(lease, world.All);
+
+        Assert.Equal(Now, check.AsOf);
+        Assert.Equal(1, check.OrderCounts[FulfillmentType.InStorePickup]);
+        Assert.Equal(6, check.OrderCounts[FulfillmentType.Shipping]);
+        Assert.False(check.IsEveryOrder);
+        Assert.Equal(2, check.ClaimedCount);
         Assert.Equal(
-            world.Picker.Id,
-            (await RowAsync(lease, world.Claimed.Id)).ClaimedByEmployeeId
+            [world.Picker.Id, world.OtherPicker.Id],
+            check.Pickers.Select(picker => picker.EmployeeId).Order()
         );
+        Assert.Equal(1, check.WithUnresolvedIssueCount);
+        Assert.Equal(1, check.StartedCount);
+        Assert.Equal(2, check.FinishedCount);
     }
 
     [Fact]
-    public async Task Delete_all_leaves_an_earlier_deletion_record_alone()
+    public async Task The_check_knows_every_order_is_selected_and_ignores_deleted_ones()
     {
         await using var lease = await fixture.CreateDatabaseLeaseAsync();
         var world = await SeedWorldAsync(lease);
-        await new OrderDeletionRepository(lease.CreateDbContext()).DeleteAsync(
-            world.Picked.Id,
-            world.OtherManager.Id,
-            Recorded,
-            allowTouched: true,
-            CancellationToken.None
-        );
+        await DeleteAsync(lease, world.Touched, world.Manager);
 
-        var result = await NewService(lease, allowTouched: true)
-            .DeleteAllAsync(world.Manager.Id, world.AsOf, CancellationToken.None);
+        var every = await CheckAsync(lease, [world.Untouched, world.Late, world.Claimed]);
+        var one = await CheckAsync(lease, [world.Late]);
 
-        Assert.Equal(OrderDeleteAllResult.Done(deletedCount: 6, keptCount: 0), result);
-        var picked = await RowAsync(lease, world.Picked.Id);
-        Assert.Equal(Recorded, picked.DeletedAt);
-        Assert.Equal(world.OtherManager.Id, picked.DeletedByEmployeeId);
+        Assert.True(every.IsEveryOrder);
+        Assert.Equal(2, every.OrderCounts.Values.Sum());
+        Assert.Equal(0, every.ClaimedCount);
+        Assert.False(one.IsEveryOrder);
     }
 
-    [Fact]
-    public async Task Summary_under_the_production_rule_counts_deletable_and_kept_orders()
-    {
-        await using var lease = await fixture.CreateDatabaseLeaseAsync();
-        var world = await SeedWorldAsync(lease);
-        await HideOneDeletedOrderAsync(lease, world);
-
-        var summary = await NewService(lease, allowTouched: false)
-            .GetSummaryAsync(CancellationToken.None);
-
-        // Deletable: Untouched and Late (imported before now). Kept: the six touched orders.
-        Assert.Equal(Now, summary.AsOf);
-        Assert.Equal(2, summary.DeletableCount);
-        Assert.Equal(6, summary.KeptCount);
-        Assert.Equal(0, summary.ClaimedCount);
-        Assert.Equal(0, summary.WithUnresolvedIssueCount);
-    }
-
-    [Fact]
-    public async Task Summary_under_the_stage_rule_counts_claims_and_unresolved_issues_among_deletable_orders()
-    {
-        await using var lease = await fixture.CreateDatabaseLeaseAsync();
-        var world = await SeedWorldAsync(lease);
-        await HideOneDeletedOrderAsync(lease, world);
-
-        var summary = await NewService(lease, allowTouched: true)
-            .GetSummaryAsync(CancellationToken.None);
-
-        // Every visible order. Claimed: Claimed and ClaimedWithoutStamp. Unresolved issue: WithIssue.
-        Assert.Equal(8, summary.DeletableCount);
-        Assert.Equal(0, summary.KeptCount);
-        Assert.Equal(2, summary.ClaimedCount);
-        Assert.Equal(1, summary.WithUnresolvedIssueCount);
-    }
-
-    // A deleted order, claimed and with an unresolved issue, must not count anywhere.
-    private static async Task HideOneDeletedOrderAsync(SqlServerDatabaseLease lease, World world)
-    {
-        await using var context = lease.CreateDbContext();
-        var hidden = NewOrder("DELETION-HIDDEN", OrderStatus.NeedsAttention, Recorded);
-        hidden.ClaimedByEmployeeId = world.OtherPicker.Id;
-        hidden.ClaimedAt = Recorded;
-        hidden.FirstClaimedAt = Recorded;
-        hidden.DeletedAt = Recorded;
-        hidden.DeletedByEmployeeId = world.Manager.Id;
-        hidden.OrderLines.Add(Line("Hidden Card", PickOutcome.HasIssue, world.OtherPicker.Id));
-        context.Orders.Add(hidden);
-        await context.SaveChangesAsync();
-    }
-
-    private static OrderDeletionService NewService(
+    private static Task<OrderDeletionCheck> CheckAsync(
         SqlServerDatabaseLease lease,
-        bool allowTouched
+        IEnumerable<Order> orders
     ) =>
+        NewService(lease).CheckAsync([.. orders.Select(order => order.Id)], CancellationToken.None);
+
+    private static async Task<OrderDeletion> DeleteAsync(
+        SqlServerDatabaseLease lease,
+        IEnumerable<Order> orders,
+        Employee manager,
+        DateTimeOffset? asOf = null
+    ) =>
+        (
+            await NewService(lease)
+                .DeleteAsync(
+                    [.. orders.Select(order => order.Id)],
+                    manager.Id,
+                    asOf ?? Now,
+                    CancellationToken.None
+                )
+        )!;
+
+    private static OrderDeletionService NewService(SqlServerDatabaseLease lease) =>
         new(
             new OrderDeletionRepository(lease.CreateDbContext()),
-            new OrderDeletionOptions { AllowTouchedOrders = allowTouched },
             new FixedTimeProvider(Now),
             NullLogger<OrderDeletionService>.Instance
         );
@@ -400,14 +329,13 @@ public sealed class OrderDeletionRepositoryTests(
         Order Picked,
         Order WithIssue,
         Order Packed,
-        Order Late,
-        DateTimeOffset AsOf
+        Order Late
     )
     {
         public IReadOnlyList<Order> Touched =>
             [Claimed, ClaimedWithoutStamp, Released, Picked, WithIssue, Packed];
 
-        /// <summary>Every order imported at or before <see cref="AsOf"/>.</summary>
+        /// <summary>Every order but <see cref="Late"/>.</summary>
         public IReadOnlyList<Order> All => [Untouched, .. Touched];
     }
 
@@ -433,7 +361,7 @@ public sealed class OrderDeletionRepositoryTests(
         claimed.FirstClaimedAt = Recorded;
         claimed.OrderLines.Add(Line("Claimed Card"));
 
-        // Claimed, but with no FirstClaimedAt: the rule must not rely on the backfill alone.
+        // Claimed before FirstClaimedAt was recorded.
         var claimedWithoutStamp = NewOrder(
             "DELETION-CLAIMED-NO-STAMP",
             OrderStatus.InProgress,
@@ -486,7 +414,7 @@ public sealed class OrderDeletionRepositoryTests(
             ReportedAt = Recorded,
         };
         context.PickingIssues.Add(issue);
-        foreach (var order in new[] { untouched, packed, late })
+        foreach (var order in new[] { untouched, claimed, packed, late })
         {
             context.OrderPackingSlips.Add(
                 new OrderPackingSlip
@@ -527,8 +455,7 @@ public sealed class OrderDeletionRepositoryTests(
             picked,
             withIssue,
             packed,
-            late,
-            asOf
+            late
         );
     }
 
@@ -598,6 +525,7 @@ public sealed class OrderDeletionRepositoryTests(
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = status,
             ImportedAt = importedAt,
         };

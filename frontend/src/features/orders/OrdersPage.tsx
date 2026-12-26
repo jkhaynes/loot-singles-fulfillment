@@ -1,326 +1,289 @@
-import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   getOrders,
-  claimOrder,
-  deleteOrder,
-  getDeletionSummary,
-  deleteAllOrders,
-  orderStatusLabel,
-  OrderAlreadyClaimedError,
-  OrderAlreadyDeletedError,
-  OrderClaimedBeforeError,
-  EmployeeHasActiveClaimError,
+  fulfillmentTypeNames,
+  fulfillmentTypeNouns,
+  orderStatusNames,
 } from './ordersApi'
-import type { DeletionSummary, OrderListItem } from './ordersApi'
+import type { OrderStatus } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
-import { ConfirmationDialog } from '../../components/ConfirmationDialog'
-import { OrderRowMenu } from './OrderRowMenu'
-import './OrdersPage.css'
+import { ClaimProblemAlert } from './ClaimProblemAlert'
+import { useClaim } from './useClaim'
+import { OrderRow } from './OrderRow'
+import { SelectBox } from './SelectBox'
+import { Toast } from '../../components/Toast'
+import { DeletedToast, KeptOrdersAlert } from './DeletionResult'
+import type { OrderDeletion } from './deletionApi'
+import { useOrderDeletion } from './useOrderDeletion'
+import { OrderTypeTabs } from './OrderTypeTabs'
+import { ordersOfType, ordersWithStatus } from './orderFilters'
+import type { OrderTypeTab, StatusChoice } from './orderFilters'
+import { StatusFilterButton, StatusFilterChips } from './StatusFilter'
+import { LoadError, Loading } from '../../components/LoadState'
+import { PageHeader } from '../../components/PageHeader'
+import { useIsPhone } from '../../components/useIsPhone'
+import { useLoad } from '../../components/useLoad'
+import { useWorkCounts } from '../navigation/workCounts'
 
-const importTimeFormatter = new Intl.DateTimeFormat('en-US', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
-
-function countOf(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`
+const typePlurals: Record<OrderTypeTab, string> = {
+  all: 'orders',
+  inStorePickup: fulfillmentTypeNouns.inStorePickup.many,
+  shipping: fulfillmentTypeNouns.shipping.many,
 }
 
-/** The delete-all warning line: how many deletable orders are claimed or have an open issue (FR-014). */
-function deleteAllWarning(summary: DeletionSummary): string {
-  const parts: string[] = []
-  if (summary.claimedCount > 0) {
-    parts.push(`${summary.claimedCount} ${summary.claimedCount === 1 ? 'is' : 'are'} claimed.`)
-  }
-  if (summary.withUnresolvedIssueCount > 0) {
-    parts.push(
-      summary.withUnresolvedIssueCount === 1
-        ? '1 has an unresolved picking issue.'
-        : `${summary.withUnresolvedIssueCount} have unresolved picking issues.`,
+// Finishes "No pickups are …".
+const statusPhrases: Record<OrderStatus, string> = {
+  ready: 'ready',
+  inProgress: 'in progress',
+  needsAttention: 'waiting for attention',
+  picked: 'picked',
+  packed: 'packed',
+}
+
+/** The tab and status in the address, so going back to the list shows it as it was left. */
+function useListChoice() {
+  const [params, setParams] = useSearchParams()
+  const type = params.get('type') ?? ''
+  const status = params.get('status') ?? ''
+
+  function choose(name: 'type' | 'status', value: string, everything: string) {
+    setParams(
+      (current) => {
+        if (value === everything) current.delete(name)
+        else current.set(name, value)
+        return current
+      },
+      { replace: true },
     )
   }
-  return parts.join(' ')
+
+  return {
+    tab: (Object.hasOwn(typePlurals, type) ? type : 'all') as OrderTypeTab,
+    setTab: (tab: OrderTypeTab) => choose('type', tab, 'all'),
+    status: (Object.hasOwn(orderStatusNames, status) ? status : 'any') as StatusChoice,
+    setStatus: (next: StatusChoice) => choose('status', next, 'any'),
+  }
+}
+
+/** What an order's own page did before it opened this list. */
+interface Arrival {
+  deletion?: OrderDeletion
+  /** The number of an order closed on TCGplayer, which its release took off the list. */
+  takenOff?: string
+}
+
+function useArrival() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [arrival] = useState(() => location.state as Arrival | null)
+
+  // Said once: the browser would keep it for a refresh or a step back.
+  useEffect(() => {
+    if (arrival) navigate({ search: location.search }, { replace: true, state: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  return arrival
 }
 
 export function OrdersPage() {
-  const navigate = useNavigate()
-  const [orders, setOrders] = useState<OrderListItem[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [hasError, setHasError] = useState(false)
-  const [claimingOrderId, setClaimingOrderId] = useState<number | null>(null)
-  const [claimError, setClaimError] = useState<ReactNode | null>(null)
+  const { data: orders, hasError, reload } = useLoad(getOrders)
+  const { refresh: refreshWorkCounts } = useWorkCounts()
+  const { claim, claimingOrderId, problem, clearProblem } = useClaim(reload)
   const { employee } = useAuth()
-  const isManagerAdmin = employee?.role === 'ManagerAdmin'
-  const [orderToDelete, setOrderToDelete] = useState<OrderListItem | null>(null)
-  const [deletionSummary, setDeletionSummary] = useState<DeletionSummary | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
-  const [deletionNotice, setDeletionNotice] = useState<string | null>(null)
-  const [deletionError, setDeletionError] = useState<string | null>(null)
+  const isPhone = useIsPhone()
+  const [tickedIds, setTickedIds] = useState<ReadonlySet<number>>(new Set())
+  const arrival = useArrival()
+  const [deletion, setDeletion] = useState(arrival?.deletion ?? null)
+  const [takenOff, setTakenOff] = useState(arrival?.takenOff ?? null)
+  const clearTakenOff = useCallback(() => setTakenOff(null), [])
+  const clearDeletedCount = useCallback(
+    () => setDeletion((current) => current && { ...current, deletedCount: 0 }),
+    [],
+  )
+  const {
+    ask: askToDelete,
+    isChecking,
+    problem: deletionProblem,
+    cancel: cancelDeletion,
+    dialog: deletionDialog,
+  } = useOrderDeletion((result) => {
+    setDeletion(result)
+    setTickedIds(new Set())
+    refreshWorkCounts()
+    void reload()
+  })
+  const { tab, setTab, status, setStatus } = useListChoice()
 
-  useEffect(() => {
-    let cancelled = false
-
-    getOrders()
-      .then((result) => {
-        if (!cancelled) setOrders(result)
-      })
-      .catch(() => {
-        if (!cancelled) setHasError(true)
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  async function handleClaim(orderId: number) {
-    setClaimingOrderId(orderId)
-    setClaimError(null)
-    try {
-      await claimOrder(orderId)
-      navigate(`/orders/${orderId}`)
-    } catch (error) {
-      if (error instanceof OrderAlreadyClaimedError) {
-        setClaimError(
-          error.claimedByEmployeeName
-            ? `This order is already claimed by ${error.claimedByEmployeeName}.`
-            : 'This order is already claimed.',
-        )
-      } else if (error instanceof EmployeeHasActiveClaimError) {
-        setClaimError(
-          error.claimedOrderId !== null ? (
-            <>
-              You already have <Link to={`/orders/${error.claimedOrderId}`}>an order claimed</Link>{' '}
-              — release it before claiming another.
-            </>
-          ) : (
-            'You already have an order claimed. Release it before claiming another.'
-          ),
-        )
-      } else {
-        setClaimError("Couldn't claim this order. Try again.")
-      }
-      setClaimingOrderId(null)
-    }
+  // A question about deleting is about the orders that were ticked when it was asked.
+  function select(orderIds: Iterable<number>) {
+    setTickedIds(new Set(orderIds))
+    cancelDeletion()
   }
 
-  function removeOrder(orderId: number) {
-    setOrders((current) => current.filter((item) => item.orderId !== orderId))
+  // Ticks and messages are about the list as it was, however it changed: a tab, a filter, a link
+  // or a step back.
+  const choice = `${tab} ${status}`
+  const [lastChoice, setLastChoice] = useState(choice)
+  if (choice !== lastChoice) {
+    setLastChoice(choice)
+    select([])
+    clearProblem()
+    setDeletion(null)
   }
+  const canSelect = employee?.role === 'ManagerAdmin' && !isPhone
 
-  function clearDeletionMessages() {
-    setDeletionNotice(null)
-    setDeletionError(null)
-  }
+  const inTab = ordersOfType(orders ?? [], tab)
+  const shown = ordersWithStatus(inTab, status)
+  const ticked = shown.filter((order) => tickedIds.has(order.orderId))
+  const hasOrders = !hasError && orders !== null && orders.length > 0
 
-  async function confirmDeleteOrder() {
-    if (!orderToDelete || isDeleting) return
-    const { orderId } = orderToDelete
-    setIsDeleting(true)
-    try {
-      await deleteOrder(orderId)
-      removeOrder(orderId)
-    } catch (error) {
-      if (error instanceof OrderAlreadyDeletedError) {
-        removeOrder(orderId)
-        setDeletionNotice('That order was already deleted.')
-      } else if (error instanceof OrderClaimedBeforeError) {
-        setOrders((current) =>
-          current.map((item) =>
-            item.orderId === orderId
-              ? { ...item, canDelete: false, deleteBlockedReason: 'claimed_before' }
-              : item,
-          ),
-        )
-        setDeletionError("Someone claimed this order, so it can't be deleted.")
-      } else {
-        setDeletionError("Couldn't delete this order. Try again.")
-      }
-    } finally {
-      setIsDeleting(false)
-      setOrderToDelete(null)
-    }
-  }
+  const heldOrder = orders?.find((order) => order.claimedByEmployeeId === employee?.employeeId)
 
-  async function startDeleteAll() {
-    clearDeletionMessages()
-    try {
-      setDeletionSummary(await getDeletionSummary())
-    } catch {
-      setDeletionError("Couldn't check which orders can be deleted. Try again.")
-    }
-  }
-
-  async function confirmDeleteAll() {
-    if (!deletionSummary || isDeleting) return
-    setIsDeleting(true)
-    try {
-      const result = await deleteAllOrders(deletionSummary.asOf)
-      const deleted = `${countOf(result.deletedCount, 'order', 'orders')} deleted`
-      setDeletionNotice(result.keptCount > 0 ? `${deleted} · ${result.keptCount} kept` : deleted)
-      try {
-        setOrders(await getOrders())
-      } catch {
-        setHasError(true)
-      }
-    } catch {
-      setDeletionError("Couldn't delete the orders. Try again.")
-    } finally {
-      setIsDeleting(false)
-      setDeletionSummary(null)
-    }
-  }
+  const messages = (
+    <>
+      {problem && (
+        <ClaimProblemAlert problem={problem} heldOrderNumber={heldOrder?.tcgplayerOrderId} />
+      )}
+      {deletionProblem}
+      {deletion && deletion.kept.length > 0 && <KeptOrdersAlert kept={deletion.kept} />}
+    </>
+  )
 
   return (
-    <main className="orders-page">
-      <header className="orders-header">
-        <div>
-          <h1>Browse Orders</h1>
-          <p>Review orders that have been imported into the fulfillment queue.</p>
-          {claimError && (
-            <p role="alert" className="orders-header__error">
-              {claimError}
-            </p>
-          )}
-          {deletionError && (
-            <p role="alert" className="orders-header__error">
-              {deletionError}
-            </p>
-          )}
-          {deletionNotice && (
-            <p role="status" className="orders-header__notice">
-              {deletionNotice}
-            </p>
-          )}
-        </div>
-        <nav className="orders-navigation" aria-label="Order navigation">
-          <Link to="/">Dashboard</Link>
-          <Link to="/import" data-emphasis="primary">
-            Import Orders
-          </Link>
-          {isManagerAdmin && (
-            <button type="button" className="orders-navigation__quiet" onClick={startDeleteAll}>
-              Delete orders…
-            </button>
-          )}
-        </nav>
-      </header>
+    <main className="page">
+      <PageHeader
+        title="Orders"
+        sub={hasOrders && 'Oldest customer order first, picked and packed orders last.'}
+        pinned={hasOrders}
+      >
+        {hasOrders && isPhone && (
+          <StatusFilterButton
+            listName={tab === 'all' ? 'Orders' : fulfillmentTypeNames[tab]}
+            orders={inTab}
+            value={status}
+            onChange={setStatus}
+          />
+        )}
+      </PageHeader>
 
-      {isLoading ? (
-        <p className="orders-state">Loading orders…</p>
-      ) : hasError ? (
-        <p role="alert" className="orders-state orders-state--error">
-          Couldn't load imported orders. Try refreshing the page.
-        </p>
+      {!hasOrders && messages}
+      {hasError ? (
+        <LoadError what="orders" onRetry={reload} />
+      ) : orders === null ? (
+        <Loading what="orders" />
       ) : orders.length === 0 ? (
-        <p className="orders-state">No imported orders yet.</p>
+        <div className="card empty">
+          <p className="empty__title">No orders yet</p>
+          <p>Orders show up here after an import.</p>
+          <Link className="btn btn--primary" to="/import">
+            Go to Import
+          </Link>
+        </div>
       ) : (
-        <section className="orders-list" aria-label="Imported orders">
-          <div className="orders-list__head" aria-hidden="true">
-            <span>Order</span>
-            <span>Status</span>
-            <span>Imported</span>
-            <span>Actions</span>
+        <div>
+          <div className="sticky stack">
+            <OrderTypeTabs
+              counts={{
+                inStorePickup: ordersOfType(orders, 'inStorePickup').length,
+                shipping: ordersOfType(orders, 'shipping').length,
+              }}
+              value={tab}
+              onChange={setTab}
+            />
+            {canSelect && ticked.length > 0 ? (
+              <div className="select-bar" role="status">
+                <strong>{ticked.length} selected</strong>
+                <button
+                  type="button"
+                  className="btn btn--danger-quiet btn--small"
+                  disabled={isChecking}
+                  onClick={() => {
+                    setDeletion(null)
+                    void askToDelete(ticked)
+                  }}
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--quiet btn--small"
+                  onClick={() => select([])}
+                >
+                  Clear
+                </button>
+              </div>
+            ) : (
+              !isPhone && <StatusFilterChips value={status} onChange={setStatus} />
+            )}
+            {messages}
           </div>
-          {orders.map((order) => (
-            <article
-              key={order.orderId}
-              className="order-list-item"
-              aria-label={`Order ${order.tcgplayerOrderId}`}
-            >
-              <div>
-                <span className="order-list-item__label">Order</span>
-                <Link className="order-list-item__link" to={`/orders/${order.orderId}`}>
-                  <strong>{order.tcgplayerOrderId}</strong>
-                </Link>
-              </div>
-              <div>
-                <span className="order-list-item__label">Status</span>
-                <span className="order-list-item__status">
-                  {/* A claimed order names its claimant whatever its status: a Picked order keeps
-                      its claim, so the status alone would hide who is holding it. */}
-                  {order.claimedByEmployeeName
-                    ? `${orderStatusLabel(order.status)} · Picking by ${order.claimedByEmployeeName}`
-                    : orderStatusLabel(order.status)}
-                </span>
-              </div>
-              <div>
-                <span className="order-list-item__label">Imported</span>
-                <time dateTime={order.importedAt}>
-                  {importTimeFormatter.format(new Date(order.importedAt))}
-                </time>
-              </div>
-              <div>
-                <span className="order-list-item__label">Actions</span>
-                {order.claimedByEmployeeId === null && (
-                  <button
-                    type="button"
-                    className="order-list-item__claim-action"
-                    onClick={() => handleClaim(order.orderId)}
-                    disabled={claimingOrderId === order.orderId}
-                  >
-                    {claimingOrderId === order.orderId ? 'Claiming…' : 'Claim'}
-                  </button>
-                )}
-                {isManagerAdmin && (
-                  <OrderRowMenu
-                    order={order}
-                    onDelete={() => {
-                      clearDeletionMessages()
-                      setOrderToDelete(order)
-                    }}
+          {shown.length > 0 ? (
+            <div className={`orders--columns${canSelect ? ' orders--select' : ''}`}>
+              <div className="orders__head">
+                {canSelect && (
+                  <SelectBox
+                    label="Select every order shown"
+                    checked={ticked.length === shown.length}
+                    onChange={(checked) =>
+                      select(checked ? shown.map((order) => order.orderId) : [])
+                    }
                   />
                 )}
+                <span>Order</span>
+                <span>Type</span>
+                <span>Cards</span>
+                <span>Ordered</span>
+                <span>Status</span>
               </div>
-            </article>
-          ))}
-        </section>
+              <div className="orders">
+                {shown.map((order) => (
+                  <OrderRow
+                    key={order.orderId}
+                    order={order}
+                    isMine={order.claimedByEmployeeId === employee?.employeeId}
+                    isClaiming={claimingOrderId === order.orderId}
+                    isClaimDisabled={claimingOrderId !== null}
+                    onClaim={() => void claim(order)}
+                  >
+                    {canSelect && (
+                      <SelectBox
+                        label={`Select ${order.tcgplayerOrderId}`}
+                        checked={tickedIds.has(order.orderId)}
+                        onChange={(checked) =>
+                          select(
+                            checked
+                              ? [...tickedIds, order.orderId]
+                              : [...tickedIds].filter((id) => id !== order.orderId),
+                          )
+                        }
+                      />
+                    )}
+                  </OrderRow>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="empty">
+              <p className="empty__title">
+                No {typePlurals[tab]}
+                {status !== 'any' && ` are ${statusPhrases[status]}`}
+              </p>
+              {status !== 'any' && (
+                <button type="button" className="btn" onClick={() => setStatus('any')}>
+                  Show any status
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
-      {orderToDelete && (
-        <ConfirmationDialog
-          title={`Delete order ${orderToDelete.tcgplayerOrderId}?`}
-          keepLabel="Keep order"
-          confirmLabel="Delete order"
-          destructive
-          busy={isDeleting}
-          onKeep={() => setOrderToDelete(null)}
-          onConfirm={confirmDeleteOrder}
-        >
-          {orderToDelete.claimedByEmployeeName && (
-            <p>{orderToDelete.claimedByEmployeeName} is picking this order.</p>
-          )}
-          {orderToDelete.status === 'needsAttention' && (
-            <p>This order has an unresolved picking issue.</p>
-          )}
-        </ConfirmationDialog>
-      )}
-
-      {deletionSummary && (
-        <ConfirmationDialog
-          title={`Delete ${countOf(deletionSummary.deletableCount, 'order', 'orders')}?`}
-          keepLabel="Keep orders"
-          confirmLabel="Delete orders"
-          destructive
-          confirmWord="DELETE"
-          busy={isDeleting}
-          onKeep={() => setDeletionSummary(null)}
-          onConfirm={confirmDeleteAll}
-        >
-          {deletionSummary.keptCount > 0 && (
-            <p>
-              {deletionSummary.keptCount === 1
-                ? "1 order will be kept because it's been claimed."
-                : `${deletionSummary.keptCount} orders will be kept because they've been claimed.`}
-            </p>
-          )}
-          {deleteAllWarning(deletionSummary) && <p>{deleteAllWarning(deletionSummary)}</p>}
-        </ConfirmationDialog>
+      {deletionDialog}
+      {takenOff && <Toast onDone={clearTakenOff}>{takenOff} released and taken off the list</Toast>}
+      {deletion && deletion.deletedCount > 0 && (
+        <DeletedToast count={deletion.deletedCount} onDone={clearDeletedCount} />
       )}
     </main>
   )

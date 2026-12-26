@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 using LootSingles.Infrastructure.Tcgplayer;
 using LootSingles.Infrastructure.Tcgplayer.Synthetic;
 using LootSingles.UnitTests.CardCatalog;
@@ -17,6 +18,13 @@ public sealed class TcgplayerOrderFeedTests
     private const string BaseAddress = "https://api.tcgplayer.com/v1.39.0/";
     private const string StoreKey = "SYNCONFIGURED";
 
+    private static readonly ImportSettings StartingSettings = new()
+    {
+        ReadyToShip = true,
+        Processing = false,
+        Received = true,
+    };
+
     // ---- Not configured ----
 
     [Fact]
@@ -25,7 +33,7 @@ public sealed class TcgplayerOrderFeedTests
         var harness = new Harness(configured: false);
 
         var listing = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None)
+            harness.Feed.GetOpenOrderNumbersAsync(StartingSettings, CancellationToken.None)
         );
         var fetching = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
             harness.Feed.GetOrdersAsync(["SYN-0001-A1"], CancellationToken.None)
@@ -43,7 +51,10 @@ public sealed class TcgplayerOrderFeedTests
     {
         var harness = new Harness();
 
-        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
+        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(
+            StartingSettings,
+            CancellationToken.None
+        );
 
         // The search sends all three filters (FR-004); each result's details are then read only for
         // its delivery type. Search order is kept, and no items are read.
@@ -59,20 +70,6 @@ public sealed class TcgplayerOrderFeedTests
     }
 
     [Fact]
-    public async Task An_in_store_pickup_order_the_search_returns_is_not_listed()
-    {
-        var harness = new Harness();
-        harness.Override(
-            "details",
-            request => Json(DetailsWithDeliveryType(request, OrderNumber(4), InStorePickup))
-        );
-
-        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
-
-        Assert.Equal(new[] { 1, 2, 3, 5, 6, 7, 8, 9, 10 }.Select(OrderNumber), numbers);
-    }
-
-    [Fact]
     public async Task An_order_whose_delivery_type_is_unknown_is_listed_then_rejected_alone()
     {
         var harness = new Harness();
@@ -81,7 +78,19 @@ public sealed class TcgplayerOrderFeedTests
             request => Json(DetailsWithDeliveryType(request, OrderNumber(2), null))
         );
 
-        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
+        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(
+            StartingSettings,
+            CancellationToken.None
+        );
+        var numbersWithShippingOff = await harness.Feed.GetOpenOrderNumbersAsync(
+            new ImportSettings
+            {
+                ReadyToShip = false,
+                Processing = false,
+                Received = true,
+            },
+            CancellationToken.None
+        );
         var orders = await harness.Feed.GetOrdersAsync(
             [OrderNumber(1), OrderNumber(2)],
             CancellationToken.None
@@ -89,13 +98,10 @@ public sealed class TcgplayerOrderFeedTests
 
         // Neither skipped silently nor imported on a guess.
         Assert.Contains(OrderNumber(2), numbers);
-        Assert.Null(orders[0].RejectedBySource);
-        var (type, message) = orders[1].RejectedBySource!.Value;
-        Assert.Equal(FailureType.TcgplayerResponseInvalid, type);
-        Assert.Equal(
-            $"{OrderNumber(2)}: TCGplayer returned no delivery type for this order, so it can't be told apart from an in-store pickup",
-            message
-        );
+        Assert.Contains(OrderNumber(2), numbersWithShippingOff);
+        Assert.NotNull(orders[0].FulfillmentType);
+        // The validator rejects an order with no type.
+        Assert.Null(orders[1].FulfillmentType);
     }
 
     [Fact]
@@ -104,40 +110,54 @@ public sealed class TcgplayerOrderFeedTests
         var harness = new Harness();
         harness.Override("details", request => Json(DetailsWithout(request, OrderNumber(2))));
 
-        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
+        var numbers = await harness.Feed.GetOpenOrderNumbersAsync(
+            StartingSettings,
+            CancellationToken.None
+        );
 
         Assert.Contains(OrderNumber(2), numbers);
     }
 
-    [Fact]
-    public async Task The_configured_lists_are_the_search_filters()
+    // A type that is off keeps its filter, and a valid status in it: TCGplayer would otherwise
+    // return every past order of that type.
+    [Theory]
+    [InlineData(true, false, true, "orderStatusIds=2&pickupStatusIds=1&")]
+    [InlineData(true, true, true, "orderStatusIds=1,2&pickupStatusIds=1&")]
+    [InlineData(false, true, false, "orderStatusIds=1&pickupStatusIds=1&")]
+    [InlineData(false, false, true, "orderStatusIds=2&pickupStatusIds=1&")]
+    public async Task The_settings_choose_the_status_filters_and_none_is_ever_empty(
+        bool readyToShip,
+        bool processing,
+        bool received,
+        string filters
+    )
     {
-        // Only Delivered shipped orders and Picked Up pickup orders, of either type.
-        var harness = new Harness(
-            openStatuses: ["Delivered"],
-            openPickupStatuses: ["Picked Up"],
-            orderTypes: ["Normal", "Direct"]
+        var harness = new Harness(orderTypes: ["Normal", "Direct"]);
+
+        await harness.Feed.GetOpenOrderNumbersAsync(
+            new ImportSettings
+            {
+                ReadyToShip = readyToShip,
+                Processing = processing,
+                Received = received,
+            },
+            CancellationToken.None
         );
 
-        await harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None);
-
-        Assert.StartsWith(
-            "?orderStatusIds=4&pickupStatusIds=4&orderTypeIds=1,2&",
-            harness.Requests[1].RequestUri!.Query
-        );
+        Assert.StartsWith($"?{filters}orderTypeIds=1,2&", harness.Requests[1].RequestUri!.Query);
     }
 
     [Fact]
     public async Task A_configured_name_missing_from_the_manifest_fails_the_listing_before_any_search()
     {
-        var harness = new Harness(openPickupStatuses: ["Awaiting Collection"]);
+        var harness = new Harness(orderTypes: ["Wholesale"]);
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None)
+            harness.Feed.GetOpenOrderNumbersAsync(StartingSettings, CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
-        Assert.Contains("Awaiting Collection", failure.Message);
+        Assert.Contains("Wholesale", failure.Message);
         Assert.Equal(
             ["manifest"],
             harness.Requests.Select(request => Classify(request.RequestUri!.AbsolutePath))
@@ -160,7 +180,8 @@ public sealed class TcgplayerOrderFeedTests
         Assert.All(orders, order => Assert.Null(order.RejectedBySource));
         Assert.Equal([1, 2], orders.Select(o => o.Lines.Count));
         Assert.Equal(
-            ["details", "items", "items", "skus", "products"],
+            // The manifest names the in-store pickup delivery type; an import has read it already.
+            ["manifest", "details", "items", "items", "skus", "products"],
             harness.Requests.Select(request => Classify(request.RequestUri!.AbsolutePath))
         );
         Assert.Equal(2, orders[1].Lines[1].Quantity);
@@ -216,6 +237,45 @@ public sealed class TcgplayerOrderFeedTests
 
         Assert.Empty(orders);
         Assert.Empty(harness.Requests);
+    }
+
+    // ---- Fulfillment type and customer order time (023) ----
+
+    [Theory]
+    [InlineData(InStorePickup, FulfillmentType.InStorePickup)]
+    [InlineData(1, FulfillmentType.Shipping)]
+    [InlineData(2, FulfillmentType.Shipping)]
+    public async Task The_delivery_type_decides_the_fulfillment_type(
+        int deliveryType,
+        FulfillmentType expected
+    )
+    {
+        var harness = new Harness();
+        harness.Override(
+            "details",
+            request => Json(DetailsWithDeliveryType(request, OrderNumber(1), deliveryType))
+        );
+
+        var order = Assert.Single(
+            await harness.Feed.GetOrdersAsync([OrderNumber(1)], CancellationToken.None)
+        );
+
+        Assert.Equal(expected, order.FulfillmentType);
+    }
+
+    [Fact]
+    public async Task Listing_and_fetching_orders_read_the_manifest_once()
+    {
+        var harness = new Harness();
+
+        await harness.Feed.GetOpenOrderNumbersAsync(StartingSettings, CancellationToken.None);
+        await harness.Feed.GetOrdersAsync([OrderNumber(1)], CancellationToken.None);
+        await harness.Feed.GetOrdersAsync([OrderNumber(2)], CancellationToken.None);
+
+        Assert.Single(
+            harness.Requests,
+            request => Classify(request.RequestUri!.AbsolutePath) == "manifest"
+        );
     }
 
     // ---- Per-order data problems ----
@@ -345,7 +405,7 @@ public sealed class TcgplayerOrderFeedTests
         harness.Override("search", _ => Json("not json"));
 
         var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            harness.Feed.GetOpenOrderNumbersAsync(CancellationToken.None)
+            harness.Feed.GetOpenOrderNumbersAsync(StartingSettings, CancellationToken.None)
         );
 
         Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
@@ -445,8 +505,6 @@ public sealed class TcgplayerOrderFeedTests
         public Harness(
             bool configured = true,
             int pageSize = 5,
-            IReadOnlyList<string>? openStatuses = null,
-            IReadOnlyList<string>? openPickupStatuses = null,
             IReadOnlyList<string>? orderTypes = null
         )
         {
@@ -455,8 +513,6 @@ public sealed class TcgplayerOrderFeedTests
             {
                 StoreKey = StoreKey,
                 PageSize = pageSize,
-                OpenOrderStatuses = openStatuses ?? defaults.OpenOrderStatuses,
-                OpenPickupStatuses = openPickupStatuses ?? defaults.OpenPickupStatuses,
                 OrderTypes = orderTypes ?? defaults.OrderTypes,
                 PublicKey = configured ? "synthetic-public-id" : null,
                 PrivateKey = configured ? "synthetic-private-id" : null,

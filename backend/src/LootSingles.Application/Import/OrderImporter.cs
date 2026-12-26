@@ -58,6 +58,7 @@ public sealed class OrderImporter(IImportPersistence persistence, ILogger<OrderI
         {
             await persistence.SaveChangesAsync(cancellationToken);
             result.ResultingOrderId = order.Id;
+            result.FulfillmentType = order.FulfillmentType;
         }
         catch (UniqueConstraintViolationException)
         {
@@ -97,6 +98,8 @@ public sealed class OrderImporter(IImportPersistence persistence, ILogger<OrderI
         {
             TcgplayerOrderId = orderIdentifier,
             Status = OrderStatus.Ready,
+            FulfillmentType = candidate.FulfillmentType!.Value,
+            OrderedAt = candidate.OrderedAt,
             ImportedAt = DateTimeOffset.UtcNow,
             ImportSource = source,
             OrderLines = candidate

@@ -4,85 +4,143 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LootSingles.Infrastructure.Persistence;
 
-/// <summary>
-/// <see cref="IDashboardRepository"/> over <see cref="LootSinglesDbContext"/>. Computes
-/// <see cref="OrderSummary.ProductCount"/>/<see cref="OrderSummary.TotalQuantity"/> server-side
-/// within the query projection (data-model.md's Query shape, constitution's EF Core standards).
-/// </summary>
 public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboardRepository
 {
-    public Task<IReadOnlyList<OrderSummary>> GetReadyOrderSummariesAsync(
-        CancellationToken cancellationToken
-    ) => SummariesWithStatusAsync(OrderStatus.Ready, cancellationToken);
+    /// <summary>How many people Home names before leaving the rest to the Orders list.</summary>
+    private const int NamedPickers = 2;
 
-    public Task<IReadOnlyList<OrderSummary>> GetInProgressOrderSummariesAsync(
-        CancellationToken cancellationToken
-    ) => SummariesWithStatusAsync(OrderStatus.InProgress, cancellationToken);
+    private IQueryable<Order> Orders => context.Orders.AsNoTracking();
 
-    public Task<IReadOnlyList<OrderSummary>> GetPickedOrderSummariesAsync(
+    public async Task<DashboardData> GetAsync(
+        int employeeId,
         CancellationToken cancellationToken
-    ) => SummariesWithStatusAsync(OrderStatus.Picked, cancellationToken);
+    ) =>
+        new(
+            await Orders.AnyAsync(cancellationToken),
+            new Dictionary<FulfillmentType, ReadyOrders>
+            {
+                [FulfillmentType.InStorePickup] = await GetReadyAsync(
+                    FulfillmentType.InStorePickup,
+                    cancellationToken
+                ),
+                [FulfillmentType.Shipping] = await GetReadyAsync(
+                    FulfillmentType.Shipping,
+                    cancellationToken
+                ),
+            },
+            await GetNeedingAttentionAsync(cancellationToken),
+            await GetBeingPickedAsync(cancellationToken),
+            await Orders.WaitingToBePacked().CountAsync(cancellationToken),
+            await GetActiveClaimAsync(employeeId, cancellationToken)
+        );
 
-    public async Task<
-        IReadOnlyList<NeedsAttentionOrderSummary>
-    > GetNeedsAttentionOrderSummariesAsync(CancellationToken cancellationToken) =>
-        await OrderedOrdersWithStatus(OrderStatus.NeedsAttention)
-            .Select(order => new NeedsAttentionOrderSummary(
+    private async Task<ReadyOrders> GetReadyAsync(
+        FulfillmentType type,
+        CancellationToken cancellationToken
+    )
+    {
+        var ready = Orders.ReadyToPick(type);
+        var next = await ready
+            .OldestFirst()
+            .Select(order => new
+            {
                 order.Id,
                 order.TcgplayerOrderId,
-                order.OrderLines.Count,
-                order.OrderLines.Sum(line => line.Quantity),
-                order
-                    .OrderLines.Where(line => line.PickOutcome == PickOutcome.HasIssue)
-                    .OrderBy(line => line.Id)
-                    .Select(line => line.ProductName)
-                    .ToList()
-            ))
-            .ToListAsync(cancellationToken);
+                order.OrderedAt,
+                CardCount = order.OrderLines.Sum(line => line.Quantity),
+                Sets = order.OrderLines.Select(line => line.Set).ToList(),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return new ReadyOrders(
+            await ready.CountAsync(cancellationToken),
+            next is null
+                ? null
+                : new NextOrder(
+                    next.Id,
+                    next.TcgplayerOrderId,
+                    type,
+                    next.OrderedAt,
+                    next.CardCount,
+                    [.. next.Sets.Distinct().Order()]
+                )
+        );
+    }
+
+    private async Task<OrdersNeedingAttention> GetNeedingAttentionAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        var flagged = Orders.Where(order => order.Status == OrderStatus.NeedsAttention);
+        return new OrdersNeedingAttention(
+            await flagged.CountAsync(cancellationToken),
+            await flagged
+                .OldestFirst()
+                .Select(order => new
+                {
+                    order.TcgplayerOrderId,
+                    Line = order
+                        .OrderLines.Where(line => line.PickOutcome != PickOutcome.Picked)
+                        // A reported issue says more than a product nobody looked at.
+                        .OrderBy(line => line.PickOutcome == null)
+                        .ThenBy(line => line.Id)
+                        .Select(line => new
+                        {
+                            line.ProductName,
+                            IssueType = line.CurrentPickingIssue == null
+                                ? (PickingIssueType?)null
+                                : line.CurrentPickingIssue.IssueType,
+                        })
+                        .FirstOrDefault(),
+                })
+                .Select(order => new FlaggedOrder(
+                    order.TcgplayerOrderId,
+                    order.Line!.ProductName,
+                    order.Line!.IssueType
+                ))
+                .FirstOrDefaultAsync(cancellationToken)
+        );
+    }
+
+    private async Task<OrdersBeingPicked> GetBeingPickedAsync(CancellationToken cancellationToken)
+    {
+        var claimed = Orders.Where(order => order.ClaimedByEmployeeId != null);
+        return new OrdersBeingPicked(
+            await claimed.CountAsync(cancellationToken),
+            await claimed
+                .OldestFirst()
+                .Take(NamedPickers)
+                .Select(order => new OrderBeingPicked(
+                    order.ClaimedByEmployee!.DisplayName,
+                    order.TcgplayerOrderId
+                ))
+                .ToListAsync(cancellationToken)
+        );
+    }
 
     /// <summary>
     /// Keyed on <see cref="Order.ClaimedByEmployeeId"/> alone, never on a set of statuses: an
     /// order keeps its claim when an issue is reported or when it is fully picked, so it may be
-    /// in Needs Attention or Picked while still held. A status-list query would miss exactly the
-    /// picker who most needs sending back to their order, and would need editing for every new
-    /// lifecycle state (PRD §20.1 adds three).
+    /// in Needs Attention or Picked while still held (016-mobile-picking FR-026).
     ///
     /// One claim per employee is enforced server-side (013-order-claiming), so at most one row
     /// can match; <c>SingleOrDefault</c> rather than <c>FirstOrDefault</c> so a violation of
     /// that rule surfaces instead of being silently hidden by picking an arbitrary order.
     /// </summary>
-    public async Task<OrderSummary?> GetActiveClaimAsync(
+    private Task<HeldOrder?> GetActiveClaimAsync(
         int employeeId,
         CancellationToken cancellationToken
     ) =>
-        await context
-            .Orders.AsNoTracking()
+        Orders
             .Where(order => order.ClaimedByEmployeeId == employeeId)
-            .Select(order => new OrderSummary(
+            .Select(order => new HeldOrder(
                 order.Id,
                 order.TcgplayerOrderId,
-                order.OrderLines.Count,
-                order.OrderLines.Sum(line => line.Quantity)
+                order.FulfillmentType,
+                order.OrderLines.Sum(line => line.Quantity),
+                order
+                    .OrderLines.Where(line => line.PickOutcome == PickOutcome.Picked)
+                    .Sum(line => line.Quantity)
             ))
             .SingleOrDefaultAsync(cancellationToken);
-
-    private async Task<IReadOnlyList<OrderSummary>> SummariesWithStatusAsync(
-        OrderStatus status,
-        CancellationToken cancellationToken
-    ) =>
-        await OrderedOrdersWithStatus(status)
-            .Select(order => new OrderSummary(
-                order.Id,
-                order.TcgplayerOrderId,
-                order.OrderLines.Count,
-                order.OrderLines.Sum(line => line.Quantity)
-            ))
-            .ToListAsync(cancellationToken);
-
-    private IQueryable<Order> OrderedOrdersWithStatus(OrderStatus status) =>
-        context
-            .Orders.AsNoTracking()
-            .Where(order => order.Status == status)
-            .OrderBy(order => order.ImportedAt)
-            .ThenBy(order => order.TcgplayerOrderId);
 }

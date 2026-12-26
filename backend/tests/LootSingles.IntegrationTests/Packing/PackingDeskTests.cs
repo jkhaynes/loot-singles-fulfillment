@@ -438,6 +438,120 @@ public sealed class PackingDeskTests
         Assert.True(view.GetProperty("canPack").GetBoolean());
     }
 
+    // 023: a finished pickup waits in the pickup bin for its customer. It is never packed.
+    [Fact]
+    public async Task FinishedPickup_IsNotWaitingToBePacked_InTheListOrTheCount()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "deskpickuplist");
+        var shipping = await SeedPickedOrderAsync(factory, "DESK-SHIP", employee.Id, cards: 1);
+        await SeedPickupAsync(factory, "DESK-PICKUP", OrderStatus.Picked, employee.Id);
+
+        var awaiting = await JsonAsync(await client.GetAsync("/api/packing/awaiting"));
+        var dashboard = await JsonAsync(await client.GetAsync("/api/dashboard"));
+
+        Assert.Equal(
+            shipping.Id,
+            Assert.Single(awaiting.EnumerateArray()).GetProperty("orderId").GetInt32()
+        );
+        Assert.Equal(1, dashboard.GetProperty("waitingToBePacked").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(OrderStatus.Picked)]
+    [InlineData(OrderStatus.InProgress)]
+    [InlineData(OrderStatus.NeedsAttention)]
+    public async Task Resolve_Pickup_SaysItGoesInThePickupBinAndCannotBePacked(OrderStatus status)
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "deskpickup");
+        var order = await SeedPickupAsync(factory, "DESK-PICKUP", status, employee.Id);
+
+        var root = await JsonAsync(await client.GetAsync($"/api/packing/orders/{order.Id}"));
+
+        Assert.Equal("inStorePickup", root.GetProperty("fulfillmentType").GetString());
+        Assert.False(root.GetProperty("canPack").GetBoolean());
+        var reason = root.GetProperty("blockedReason").GetString();
+        Assert.Contains("goes in the pickup bin on the front desk", reason);
+        // The bin is only for finished ones, so anything else still says what is missing.
+        if (status == OrderStatus.NeedsAttention)
+            Assert.StartsWith("A manager still has to decide", reason);
+        if (status == OrderStatus.InProgress)
+            Assert.StartsWith("This order has not finished picking yet", reason);
+    }
+
+    [Fact]
+    public async Task Resolve_OrderFinishedWithACardNobodyLookedAt_SaysPickingIsNotFinished()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "deskshort");
+        var order = NewOrder("DESK-SHORT", OrderStatus.NeedsAttention);
+        order.OrderLines.Add(Line(1, PickOutcome.Picked, employee.Id, "Pulled Fine"));
+        order.OrderLines.Add(Line(1, PickOutcome.Picked, employee.Id, "Not Looked At"));
+        order.OrderLines.Last().PickOutcome = null;
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(order);
+            return Task.CompletedTask;
+        });
+
+        var root = await JsonAsync(await client.GetAsync($"/api/packing/orders/{order.Id}"));
+
+        Assert.False(root.GetProperty("canPack").GetBoolean());
+        Assert.Equal(
+            "This order has not finished picking yet.",
+            root.GetProperty("blockedReason").GetString()
+        );
+    }
+
+    [Fact]
+    public async Task MarkPacked_Pickup_IsRefusedWithItsOwnReason()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "deskpickuppack");
+        var order = await SeedPickupAsync(factory, "DESK-PICKUP", OrderStatus.Picked, employee.Id);
+
+        var response = await client.PostAsync($"/api/orders/{order.Id}/packed", content: null);
+        var root = await JsonAsync(response);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("order_is_pickup", root.GetProperty("error").GetString());
+        var unchanged = await ReadOrderAsync(factory, order.Id);
+        Assert.Equal(OrderStatus.Picked, unchanged.Status);
+        Assert.Null(unchanged.PackedAt);
+    }
+
+    [Fact]
+    public async Task AwaitingPacking_PutsTheLongestWaitingCustomerFirst()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        var (client, employee) = await LoginAsync(factory, "deskoldest");
+        var later = await SeedPickedOrderAsync(factory, "DESK-LATER", employee.Id, cards: 1);
+        var earlier = await SeedPickedOrderAsync(factory, "DESK-EARLIER", employee.Id, cards: 1);
+        await factory.SeedAsync(async context =>
+        {
+            (await context.Orders.SingleAsync(order => order.Id == later.Id)).OrderedAt =
+                DateTimeOffset.Parse("2026-09-03T00:00:00Z");
+            (await context.Orders.SingleAsync(order => order.Id == earlier.Id)).OrderedAt =
+                DateTimeOffset.Parse("2026-09-02T00:00:00Z");
+        });
+
+        var awaiting = await JsonAsync(await client.GetAsync("/api/packing/awaiting"));
+
+        Assert.Equal(
+            ["DESK-EARLIER", "DESK-LATER"],
+            awaiting
+                .EnumerateArray()
+                .Select(order => order.GetProperty("tcgplayerOrderId").GetString())
+        );
+        var first = awaiting.EnumerateArray().First();
+        Assert.Equal("shipping", first.GetProperty("fulfillmentType").GetString());
+        Assert.Equal(
+            DateTimeOffset.Parse("2026-09-02T00:00:00Z"),
+            first.GetProperty("orderedAt").GetDateTimeOffset()
+        );
+    }
+
     // ---- helpers -------------------------------------------------------------------------
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) =>
@@ -498,6 +612,26 @@ public sealed class PackingDeskTests
         return order;
     }
 
+    private static async Task<Order> SeedPickupAsync(
+        AuthWebApplicationFactory factory,
+        string tcgplayerOrderId,
+        OrderStatus status,
+        int employeeId
+    )
+    {
+        var order = NewOrder(tcgplayerOrderId, status);
+        order.FulfillmentType = FulfillmentType.InStorePickup;
+        var outcome =
+            status == OrderStatus.NeedsAttention ? PickOutcome.HasIssue : PickOutcome.Picked;
+        order.OrderLines.Add(Line(1, outcome, employeeId, "Pickup Card"));
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(order);
+            return Task.CompletedTask;
+        });
+        return order;
+    }
+
     private static async Task<Order> SeedHeldOrderAsync(
         AuthWebApplicationFactory factory,
         string tcgplayerOrderId,
@@ -546,6 +680,7 @@ public sealed class PackingDeskTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = status,
             ImportedAt = DateTimeOffset.Parse("2026-09-21T08:00:00Z"),
         };

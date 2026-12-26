@@ -1,4 +1,5 @@
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 
 namespace LootSingles.IntegrationTests.Import;
 
@@ -11,7 +12,7 @@ public class ProgressReportingTests
         await using var fixture = ImportTestSupport.OpenFixture("valid-multi-order-batch.pdf");
         var updates = new List<ImportProgressUpdate>();
 
-        await foreach (var update in service.ImportAsync(fixture))
+        await foreach (var update in service.ImportAsync(fixture, FulfillmentType.Shipping))
         {
             updates.Add(update);
         }
@@ -38,7 +39,9 @@ public class ProgressReportingTests
         var parser = new SyntheticProgressiveParser(orderCount);
         var service = ImportTestSupport.CreateDatabaseFreeService(parser);
         await using var source = new MemoryStream([0]);
-        await using var updates = service.ImportAsync(source).GetAsyncEnumerator();
+        await using var updates = service
+            .ImportAsync(source, FulfillmentType.Shipping)
+            .GetAsyncEnumerator();
 
         Assert.True(await updates.MoveNextAsync());
         Assert.Equal(1, updates.Current.OrdersDetected);

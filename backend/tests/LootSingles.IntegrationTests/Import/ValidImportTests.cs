@@ -76,7 +76,13 @@ public class ValidImportTests
             );
 
             await using var importStream = OpenFixture(fixtureName);
-            await foreach (var _ in service.ImportAsync(importStream, CancellationToken.None)) { }
+            await foreach (
+                var _ in service.ImportAsync(
+                    importStream,
+                    FulfillmentType.Shipping,
+                    CancellationToken.None
+                )
+            ) { }
         }
 
         var persistedOrders = await dbContext

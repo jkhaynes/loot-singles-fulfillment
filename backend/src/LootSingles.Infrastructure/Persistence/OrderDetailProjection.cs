@@ -50,7 +50,10 @@ internal static class OrderDetailProjection
             ))
             .ToList(),
         order.ImportSource,
+        order.FulfillmentType,
+        order.OrderedAt,
         order.ClaimedByEmployeeId,
-        order.ClaimedByEmployee != null ? order.ClaimedByEmployee.DisplayName : null
+        order.ClaimedByEmployee != null ? order.ClaimedByEmployee.DisplayName : null,
+        order.CloseReason
     );
 }

@@ -1,4 +1,5 @@
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 
 namespace LootSingles.UnitTests.Import;
 
@@ -23,7 +24,10 @@ internal sealed record LineOutcome(
                 ProductLines = [source],
                 PageNumbers = [1],
             }
-        );
+        ) with
+        {
+            FulfillmentType = FulfillmentType.Shipping,
+        };
         return OrderCandidateValidator.Validate(candidate) is { } failure
             ? new LineOutcome(null, failure.Type, failure.Message)
             : new LineOutcome(candidate.Lines[0], null, null);

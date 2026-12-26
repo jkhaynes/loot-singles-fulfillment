@@ -12,7 +12,7 @@ public sealed class OrdersServiceTests
     {
         var service = new OrdersService(new FakeOrderRepository([]), NewEnrichmentService());
 
-        var result = await service.GetAllAsync(false, false, CancellationToken.None);
+        var result = await service.GetAllAsync(CancellationToken.None);
 
         Assert.Empty(result);
     }
@@ -22,12 +22,26 @@ public sealed class OrdersServiceTests
     {
         OrderListItem[] expected =
         [
-            new(2, "ORDER-2", OrderStatus.Ready, DateTimeOffset.Parse("2026-08-22T12:00:00Z")),
-            new(1, "ORDER-1", OrderStatus.Ready, DateTimeOffset.Parse("2026-08-21T12:00:00Z")),
+            new(
+                2,
+                "ORDER-2",
+                OrderStatus.Ready,
+                FulfillmentType.Shipping,
+                4,
+                DateTimeOffset.Parse("2026-08-22T12:00:00Z")
+            ),
+            new(
+                1,
+                "ORDER-1",
+                OrderStatus.Ready,
+                FulfillmentType.Shipping,
+                4,
+                DateTimeOffset.Parse("2026-08-21T12:00:00Z")
+            ),
         ];
         var service = new OrdersService(new FakeOrderRepository(expected), NewEnrichmentService());
 
-        var result = await service.GetAllAsync(false, false, CancellationToken.None);
+        var result = await service.GetAllAsync(CancellationToken.None);
 
         Assert.Same(expected, result);
     }
@@ -41,15 +55,24 @@ public sealed class OrdersServiceTests
                 1,
                 "ORDER-1",
                 OrderStatus.InProgress,
+                FulfillmentType.Shipping,
+                4,
                 DateTimeOffset.Parse("2026-08-21T12:00:00Z"),
                 ClaimedByEmployeeId: 7,
                 ClaimedByEmployeeName: "Sam"
             ),
-            new(2, "ORDER-2", OrderStatus.Ready, DateTimeOffset.Parse("2026-08-22T12:00:00Z")),
+            new(
+                2,
+                "ORDER-2",
+                OrderStatus.Ready,
+                FulfillmentType.Shipping,
+                4,
+                DateTimeOffset.Parse("2026-08-22T12:00:00Z")
+            ),
         ];
         var service = new OrdersService(new FakeOrderRepository(expected), NewEnrichmentService());
 
-        var result = await service.GetAllAsync(false, false, CancellationToken.None);
+        var result = await service.GetAllAsync(CancellationToken.None);
 
         Assert.Equal(7, result[0].ClaimedByEmployeeId);
         Assert.Equal("Sam", result[0].ClaimedByEmployeeName);
@@ -66,6 +89,8 @@ public sealed class OrdersServiceTests
             OrderStatus.InProgress,
             [],
             OrderImportSource.PackingSlipPdf,
+            FulfillmentType.Shipping,
+            OrderedAt: null,
             ClaimedByEmployeeId: 7,
             ClaimedByEmployeeName: "Sam"
         );
@@ -89,7 +114,9 @@ public sealed class OrdersServiceTests
             "ORDER-1",
             OrderStatus.Ready,
             [],
-            OrderImportSource.PackingSlipPdf
+            OrderImportSource.PackingSlipPdf,
+            FulfillmentType.Shipping,
+            OrderedAt: null
         );
         var service = new OrdersService(
             new FakeOrderDetailRepository(unclaimedOrder),
@@ -120,7 +147,9 @@ public sealed class OrdersServiceTests
             "ORDER-1",
             OrderStatus.Ready,
             lines,
-            OrderImportSource.PackingSlipPdf
+            OrderImportSource.PackingSlipPdf,
+            FulfillmentType.Shipping,
+            OrderedAt: null
         );
         var enrichmentService = new CardImageEnrichmentService(
             [pokemonProvider, magicProvider],
@@ -188,8 +217,6 @@ public sealed class OrdersServiceTests
     private sealed class FakeOrderDetailRepository(OrderDetail order) : IOrderRepository
     {
         public Task<IReadOnlyList<OrderListItem>> GetAllAsync(
-            bool callerIsManagerAdmin,
-            bool allowTouchedOrders,
             CancellationToken cancellationToken
         ) => Task.FromResult<IReadOnlyList<OrderListItem>>([]);
 
@@ -198,6 +225,7 @@ public sealed class OrdersServiceTests
 
         public Task<LootSingles.Domain.Orders.Order?> ClaimNextAvailableAsync(
             int actorEmployeeId,
+            LootSingles.Domain.Orders.FulfillmentType fulfillmentType,
             CancellationToken cancellationToken
         ) => throw new NotSupportedException("Not exercised by these tests.");
 
@@ -215,6 +243,7 @@ public sealed class OrdersServiceTests
         public Task<ClaimAttemptResult> ReleaseAsync(
             int orderId,
             int actorEmployeeId,
+            bool isFinished,
             CancellationToken cancellationToken
         ) => throw new NotSupportedException("Not exercised by these tests.");
 
@@ -227,8 +256,6 @@ public sealed class OrdersServiceTests
     private sealed class FakeOrderRepository(IReadOnlyList<OrderListItem> orders) : IOrderRepository
     {
         public Task<IReadOnlyList<OrderListItem>> GetAllAsync(
-            bool callerIsManagerAdmin,
-            bool allowTouchedOrders,
             CancellationToken cancellationToken
         ) => Task.FromResult(orders);
 
@@ -237,6 +264,7 @@ public sealed class OrdersServiceTests
 
         public Task<LootSingles.Domain.Orders.Order?> ClaimNextAvailableAsync(
             int actorEmployeeId,
+            LootSingles.Domain.Orders.FulfillmentType fulfillmentType,
             CancellationToken cancellationToken
         ) => throw new NotSupportedException("Not exercised by these tests.");
 
@@ -254,6 +282,7 @@ public sealed class OrdersServiceTests
         public Task<ClaimAttemptResult> ReleaseAsync(
             int orderId,
             int actorEmployeeId,
+            bool isFinished,
             CancellationToken cancellationToken
         ) => throw new NotSupportedException("Not exercised by these tests.");
 

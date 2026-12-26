@@ -22,15 +22,6 @@ public sealed class TcgplayerOptions
     public string? AccessToken { get; init; }
     public string? StoreKey { get; init; }
 
-    /// <summary>Order status names that make a shipped order open (FR-004).</summary>
-    public IReadOnlyList<string> OpenOrderStatuses { get; init; } = ["Ready To Ship"];
-
-    /// <summary>
-    /// Pickup status names the search filters by. In-store pickup orders are never imported
-    /// (FR-004); this only keeps the search from returning every past one.
-    /// </summary>
-    public IReadOnlyList<string> OpenPickupStatuses { get; init; } = ["Received"];
-
     /// <summary>Order type names that can be open (FR-004); Direct orders are not.</summary>
     public IReadOnlyList<string> OrderTypes { get; init; } = ["Normal"];
     public int CallsPerMinute { get; init; } = 120;
@@ -42,7 +33,7 @@ public sealed class TcgplayerOptions
 
     /// <summary>
     /// True only when all three secrets are present. When false the app still starts and PDF import
-    /// keeps working; "Get new orders" reports not configured without calling TCGplayer.
+    /// keeps working; "Update orders" reports not configured without calling TCGplayer.
     /// </summary>
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(PublicKey)
@@ -61,16 +52,6 @@ public sealed class TcgplayerOptions
             PrivateKey = section[nameof(PrivateKey)],
             AccessToken = section[nameof(AccessToken)],
             StoreKey = NullIfBlank(section[nameof(StoreKey)]),
-            OpenOrderStatuses = ReadNames(
-                section,
-                nameof(OpenOrderStatuses),
-                defaults.OpenOrderStatuses
-            ),
-            OpenPickupStatuses = ReadNames(
-                section,
-                nameof(OpenPickupStatuses),
-                defaults.OpenPickupStatuses
-            ),
             OrderTypes = ReadNames(section, nameof(OrderTypes), defaults.OrderTypes),
             CallsPerMinute = ReadInt(section, nameof(CallsPerMinute), defaults.CallsPerMinute),
             PageSize = ReadInt(section, nameof(PageSize), defaults.PageSize),
@@ -109,7 +90,7 @@ public sealed class TcgplayerOptions
         var entries = list.GetChildren().ToList();
         if (entries.Count == 0)
         {
-            // A single value (Tcgplayer__OpenOrderStatuses=... without __0) is not a list. Taking
+            // A single value (Tcgplayer__OrderTypes=... without __0) is not a list. Taking
             // the defaults here would hide that the setting had no effect.
             return string.IsNullOrWhiteSpace(list.Value)
                 ? fallback

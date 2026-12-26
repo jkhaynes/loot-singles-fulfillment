@@ -62,4 +62,8 @@ public enum FailureType
     /// <summary>Attempt-wide failure (API import): no TCGplayer credentials are configured in
     /// this environment. No call was made.</summary>
     TcgplayerNotConfigured,
+
+    /// <summary>Per-order failure: the source didn't say whether the order is an in-store pickup or a
+    /// shipping order (023).</summary>
+    MissingFulfillmentType,
 }

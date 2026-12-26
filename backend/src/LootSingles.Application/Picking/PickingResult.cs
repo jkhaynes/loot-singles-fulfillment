@@ -17,6 +17,12 @@ public enum PickingOutcome
     /// the employee may well hold the claim — the order has simply left.
     /// </summary>
     OrderAlreadyPacked,
+
+    /// <summary>
+    /// The order was finished or cancelled on TCGplayer while it was being picked (023). Its
+    /// picker still holds it, and can only release it.
+    /// </summary>
+    OrderClosed,
 }
 
 /// <param name="Order">
@@ -34,6 +40,8 @@ public sealed record PickingResult(PickingOutcome Outcome, OrderDetail? Order = 
     public static readonly PickingResult OrderAlreadyPacked = new(
         PickingOutcome.OrderAlreadyPacked
     );
+
+    public static readonly PickingResult OrderClosed = new(PickingOutcome.OrderClosed);
 
     public static readonly PickingResult NotYourClaim = new(PickingOutcome.NotYourClaim);
 

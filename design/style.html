@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loot Singles design system</title>
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./components.css">
+<style>
+  /* Layout for this reference page only. */
+  .ds { display: grid; gap: var(--space-7); padding-bottom: var(--space-8); }
+  .ds section > * { min-width: 0; }
+  .ds section { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+  .ds section > h2 { font-size: var(--font-size-h1); }
+  .ds h3 { font-size: var(--font-size-body); font-weight: var(--font-weight-semibold); }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--space-4); }
+  .stack { display: grid; gap: var(--space-3); align-content: start; }
+  .swatch { display: grid; gap: var(--space-1); font-size: var(--font-size-caption); }
+  .swatch i { height: var(--space-7); border: 1px solid var(--color-border); border-radius: var(--radius-small); }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--space-3); }
+  .choices td:first-child { width: 34%; }
+  .choices td { vertical-align: top; }
+  .static { position: static; translate: none; }
+  .phone { width: 390px; max-width: 100%; padding: var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-large); background: var(--color-background); display: grid; gap: var(--space-3); }
+  .pair { display: flex; flex-wrap: wrap; gap: var(--space-5); }
+  .pair figure { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); width: 392px; gap: var(--space-2); max-width: 100%; }
+  .pair figcaption { color: var(--color-text-secondary); font-weight: var(--font-weight-semibold); }
+  .device { width: 392px; max-width: 100%; height: 846px; overflow-y: auto; scrollbar-width: none; border: 1px solid var(--color-border-strong); border-radius: var(--radius-large); background: var(--color-background); }
+  .device { display: flex; flex-direction: column; } .device > ul { flex: 1 0 auto; } .bottom { margin-top: auto; }
+  .device__pad { padding-inline: var(--space-3); }
+  .device--dock { display: flex; flex-direction: column; }
+  @media (max-width: 600px) { .choices, .choices tbody, .choices tr, .choices td { display: block; width: auto !important; } .choices thead { display: none; } .choices td { border: 0; } }
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="store" viewBox="0 0 24 24"><path d="M4 10v10h16V10"/><path d="M3 10 5 4h14l2 6H3Z"/><path d="M10 20v-6h4v6"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="import" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="truck" viewBox="0 0 24 24"><path d="M2 6h12v11H2z"/><path d="M14 10h4l4 4v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+</svg>
+<main class="page ds">
+  <header>
+    <h1>Loot Singles design system</h1>
+    <p class="page-header__sub">Copied from the screens you already ship: charcoal surfaces, Loot green, soft corners, dark only.</p>
+  </header>
+
+  <section id="phone">
+    <h2>Phone layouts</h2>
+    <p class="secondary">The time on an order is always when the customer ordered on TCGplayer; if we don't have it, no time is shown. More holds Packing, Manage Employees and Log out. On Orders, one button beside the title sets the status and shows the one in use.</p>
+    <div class="pair">
+      
+      <figure><figcaption>Orders: <span id="fit"></span> whole orders on screen</figcaption><div class="device" id="new-orders">
+        <div class="device__pad"><div class="appbar"><h1 class="appbar__title">Orders</h1><button class="chip" aria-pressed="false">Any status <span aria-hidden="true">&#9662;</span></button></div></div>
+        <div class="sticky device__pad"><div class="tabs"><button class="tab" aria-selected="true" role="tab">All <span class="count">14</span></button><button class="tab" aria-selected="false" role="tab">Pickup <span class="count">5</span></button><button class="tab" aria-selected="false" role="tab">Shipping <span class="count">9</span></button></div></div>
+        <ul class="orders device__pad"><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0011-A1</a><span class="type-icon" data-type="pickup" title="In-store pickup"><svg class="icon"><use href="#store"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="ready">Ready</span><span>4 cards</span><span>Dec 20, 4:12 PM</span></p></div><button class="btn">Claim</button></li><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0012-A1</a><span class="type-icon" data-type="shipping" title="Shipping"><svg class="icon"><use href="#truck"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="ready">Ready</span><span>1 card</span><span>Dec 21, 9:05 AM</span></p></div><button class="btn">Claim</button></li><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0014-A1</a><span class="type-icon" data-type="shipping" title="Shipping"><svg class="icon"><use href="#truck"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="inProgress">Sam is picking</span><span>2 cards</span><span>Dec 21, 11:40 AM</span></p></div></li><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0015-A1</a><span class="type-icon" data-type="pickup" title="In-store pickup"><svg class="icon"><use href="#store"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="needsAttention">Needs Attention</span><span>2 cards</span><span>Dec 21, 6:28 PM</span></p></div><button class="btn">Claim</button></li><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0016-A1</a><span class="type-icon" data-type="shipping" title="Shipping"><svg class="icon"><use href="#truck"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="picked">Picked</span><span>7 cards</span><span>Dec 22, 8:15 AM</span></p></div><button class="btn">Claim</button></li><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0017-A1</a><span class="type-icon" data-type="shipping" title="Shipping"><svg class="icon"><use href="#truck"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="ready">Ready</span><span>3 cards</span><span>Dec 22, 1:33 PM</span></p></div><button class="btn">Claim</button></li><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0018-A1</a><span class="type-icon" data-type="pickup" title="In-store pickup"><svg class="icon"><use href="#store"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="ready">Ready</span><span>1 card</span><span>Dec 22, 7:50 PM</span></p></div><button class="btn">Claim</button></li><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0019-A1</a><span class="type-icon" data-type="shipping" title="Shipping"><svg class="icon"><use href="#truck"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="ready">Ready</span><span>12 cards</span><span>Today, 7:22 AM</span></p></div><button class="btn">Claim</button></li><li class="order"><div><p class="order__id"><a class="link" href="#phone">SYN-0020-A1</a><span class="type-icon" data-type="shipping" title="Shipping"><svg class="icon"><use href="#truck"/></svg></span></p><p class="order__facts"><span class="order__status" data-status="ready">Ready</span><span>1 card</span><span>Today, 9:46 AM</span></p></div><button class="btn">Claim</button></li></ul><div class="bottom"><nav class="bottom-nav" aria-label="Main"><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#home"/></svg>Home</a><a class="bottom-nav__item" href="#phone" aria-current="page"><svg class="icon"><use href="#list"/></svg>Orders</a><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#import"/></svg>Import</a><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#more"/></svg>More</a></nav></div></div></figure><figure><figcaption>Home, on the Pickup tab</figcaption><div class="device"><div class="device__pad stack"><div class="appbar"><h1 class="appbar__title">Good evening, Robin</h1></div><div class="tabs"><button class="tab" role="tab" aria-selected="false">All <span class="count">10</span></button><button class="tab" role="tab" aria-selected="true">Pickup <span class="count">4</span></button><button class="tab" role="tab" aria-selected="false">Shipping <span class="count">6</span></button></div><section class="next"><div class="next__head"><span>Next up</span><span class="type" data-type="pickup"><svg class="icon"><use href="#store"/></svg>In-store pickup</span></div><div class="next__order"><div><h2 class="next__id">SYN-0011-A1</h2><p class="small muted">Ordered Dec 20, 4:12 PM</p></div><span class="next__cards">4 cards</span></div><p class="secondary">From 2 sets: Example Isles, Example Deep</p></section><p class="secondary small">3 more pickups after this one</p><div class="link-rows"><a class="link-row" href="#phone"><svg class="icon" data-status="needsAttention"><use href="#alert"/></svg><span><span class="link-row__title">Needs attention</span><br><span class="small secondary">SYN-0015-A1 · Example Drake not found</span></span><span class="link-row__value">1</span></a><a class="link-row" href="#phone"><svg class="icon" data-status="inProgress"><use href="#clock"/></svg><span><span class="link-row__title">Being picked</span><br><span class="small secondary">Sam · SYN-0014-A1</span></span><span class="link-row__value">1</span></a><a class="link-row" href="#phone"><svg class="icon" data-status="picked"><use href="#check"/></svg><span><span class="link-row__title">Waiting to be packed</span></span><span class="link-row__value">6</span></a></div></div><div class="bottom"><div class="bottom__action"><button class="btn btn--primary btn--large btn--block">Start picking</button></div><nav class="bottom-nav" aria-label="Main"><a class="bottom-nav__item" href="#phone" aria-current="page"><svg class="icon"><use href="#home"/></svg>Home</a><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#list"/></svg>Orders</a><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#import"/></svg>Import</a><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#more"/></svg>More</a></nav></div></div></figure><figure><figcaption>Home, on the Shipping tab</figcaption><div class="device"><div class="device__pad stack"><div class="appbar"><h1 class="appbar__title">Good evening, Robin</h1></div><div class="tabs"><button class="tab" role="tab" aria-selected="false">All <span class="count">10</span></button><button class="tab" role="tab" aria-selected="false">Pickup <span class="count">4</span></button><button class="tab" role="tab" aria-selected="true">Shipping <span class="count">6</span></button></div><section class="next"><div class="next__head"><span>Next up</span><span class="type" data-type="shipping"><svg class="icon"><use href="#truck"/></svg>Shipping</span></div><div class="next__order"><div><h2 class="next__id">SYN-0012-A1</h2><p class="small muted">Ordered Dec 21, 9:05 AM</p></div><span class="next__cards">1 card</span></div><p class="secondary">From 1 set: Example Reach</p></section><p class="secondary small">5 more shipping orders after this one</p><div class="link-rows"><a class="link-row" href="#phone"><svg class="icon" data-status="needsAttention"><use href="#alert"/></svg><span><span class="link-row__title">Needs attention</span><br><span class="small secondary">SYN-0015-A1 · Example Drake not found</span></span><span class="link-row__value">1</span></a><a class="link-row" href="#phone"><svg class="icon" data-status="inProgress"><use href="#clock"/></svg><span><span class="link-row__title">Being picked</span><br><span class="small secondary">Sam · SYN-0014-A1</span></span><span class="link-row__value">1</span></a><a class="link-row" href="#phone"><svg class="icon" data-status="picked"><use href="#check"/></svg><span><span class="link-row__title">Waiting to be packed</span></span><span class="link-row__value">6</span></a></div></div><div class="bottom"><div class="bottom__action"><button class="btn btn--primary btn--large btn--block">Start picking</button></div><nav class="bottom-nav" aria-label="Main"><a class="bottom-nav__item" href="#phone" aria-current="page"><svg class="icon"><use href="#home"/></svg>Home</a><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#list"/></svg>Orders</a><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#import"/></svg>Import</a><a class="bottom-nav__item" href="#phone"><svg class="icon"><use href="#more"/></svg>More</a></nav></div></div></figure>
+    </div>
+    <h3>Home on a computer: both next orders side by side, no tabs</h3>
+    <p class="secondary">The number on Orders is every order ready to pick, pickup and shipping together. The number on Packing is every order waiting to be packed. Robin's menu holds Manage Employees (managers only) and Log out.</p>
+    <div class="card" style="background:var(--color-background);padding:0;overflow:hidden" id="desk"><header class="topbar"><strong class="topbar__brand">Loot Singles</strong><nav class="topbar__links" aria-label="Main"><a class="topbar__link" href="#desk" aria-current="page"><svg class="icon"><use href="#home"/></svg><span>Home</span></a><a class="topbar__link" href="#desk"><svg class="icon"><use href="#list"/></svg><span>Orders</span><span class="count">10</span></a><a class="topbar__link" href="#desk"><svg class="icon"><use href="#import"/></svg><span>Import</span></a><a class="topbar__link" href="#desk"><svg class="icon"><use href="#bag"/></svg><span>Packing</span><span class="count">6</span></a></nav><button class="btn btn--quiet">Robin <span aria-hidden="true">&#9662;</span></button></header><div class="stack" style="gap:var(--space-5);padding:var(--space-5)"><h1 style="font-size:var(--font-size-h1)">Good evening, Robin</h1><div class="lanes"><section class="next"><div class="next__head"><span>4 ready to pick</span><span class="type" data-type="pickup"><svg class="icon"><use href="#store"/></svg>In-store pickup</span></div><div class="next__order"><div><h2 class="next__id">SYN-0011-A1</h2><p class="small muted">Ordered Dec 20, 4:12 PM</p></div><span class="next__cards">4 cards</span></div><button class="btn btn--primary btn--large btn--block">Start picking</button></section><section class="next"><div class="next__head"><span>6 ready to pick</span><span class="type" data-type="shipping"><svg class="icon"><use href="#truck"/></svg>Shipping</span></div><div class="next__order"><div><h2 class="next__id">SYN-0012-A1</h2><p class="small muted">Ordered Dec 21, 9:05 AM</p></div><span class="next__cards">1 card</span></div><button class="btn btn--primary btn--large btn--block">Start picking</button></section></div><div class="link-rows"><a class="link-row" href="#phone"><svg class="icon" data-status="needsAttention"><use href="#alert"/></svg><span><span class="link-row__title">Needs attention</span><br><span class="small secondary">SYN-0015-A1 · Example Drake not found</span></span><span class="link-row__value">1</span></a><a class="link-row" href="#phone"><svg class="icon" data-status="inProgress"><use href="#clock"/></svg><span><span class="link-row__title">Being picked</span><br><span class="small secondary">Sam · SYN-0014-A1</span></span><span class="link-row__value">1</span></a><a class="link-row" href="#phone"><svg class="icon" data-status="picked"><use href="#check"/></svg><span><span class="link-row__title">Waiting to be packed</span></span><span class="link-row__value">6</span></a></div></div></div>
+    <h3>The menu under your name, open</h3>
+    <div class="cols" id="name-menu"><div><p class="secondary small" style="margin-bottom:var(--space-2)">A manager sees</p><div class="card" style="display:flex;justify-content:flex-end;align-items:flex-start;min-height:176px;padding:var(--space-2) var(--space-4)"><div class="menu"><button class="btn btn--quiet" aria-expanded="true">Robin <span aria-hidden="true">&#9652;</span></button><div class="menu__popover"><button class="menu__item">Manage Employees</button><button class="menu__item">Log out</button></div></div></div></div><div><p class="secondary small" style="margin-bottom:var(--space-2)">A picker sees</p><div class="card" style="display:flex;justify-content:flex-end;align-items:flex-start;min-height:176px;padding:var(--space-2) var(--space-4)"><div class="menu"><button class="btn btn--quiet" aria-expanded="true">Sam <span aria-hidden="true">&#9652;</span></button><div class="menu__popover"><button class="menu__item">Log out</button></div></div></div></div></div>
+    <h3>Where a finished order goes, and its printed label</h3>
+    <div class="cols"><div class="drop" data-type="pickup"><p>Put it in the</p><p class="drop__place"><svg class="icon"><use href="#store"/></svg>Pickup bin</p><p>on the front desk</p></div><div class="drop" data-type="shipping"><p>Take it to the</p><p class="drop__place"><svg class="icon"><use href="#truck"/></svg>Back</p><p>to be packed</p></div><div class="paper"><span class="paper__qr"></span><div><p class="paper__code">ORDER 11</p><p class="small">4 cards</p><p><span class="paper__mark">PICKUP</span></p></div></div></div>
+  </section>
+
+  <section id="decisions">
+    <h2>Where the app disagrees with itself</h2>
+    <p class="secondary">Each row shows what ships today and what this system uses instead.</p>
+    <div class="card table-wrap"><table class="table choices">
+      <thead><tr><th>What</th><th>Today</th><th>This system</th></tr></thead>
+      <tbody>
+        <tr><td><b>1. Status colors</b><br><span class="secondary">Browse Orders shows every status in green, even a problem.</span></td>
+          <td><div class="line"><span class="status" data-status="picked">Ready</span><span class="status" data-status="picked">In Progress</span><span class="status" data-status="picked">Needs Attention</span><span class="status" data-status="picked">Picked</span></div></td>
+          <td><div class="line"><span class="status" data-status="ready">Ready</span><span class="status" data-status="inProgress">In Progress</span><span class="status" data-status="needsAttention">Needs Attention</span><span class="status" data-status="picked">Picked</span><span class="status" data-status="packed">Packed</span></div></td></tr>
+        <tr><td><b>2. Button font</b><br><span class="secondary">Links use the app font. Real buttons fall back to Arial.</span></td>
+          <td><div class="line"><a class="btn" href="#decisions">Dashboard</a><button class="btn" style="font-family:Arial">Claim</button></div></td>
+          <td><div class="line"><a class="btn" href="#decisions">Dashboard</a><button class="btn">Claim</button></div></td></tr>
+        <tr><td><b>3. Button corners</b><br><span class="secondary">6px on most screens, 10px on picking and packing.</span></td>
+          <td><div class="line"><button class="btn">6px</button><button class="btn" style="border-radius:10px">10px</button></div></td>
+          <td><div class="line"><button class="btn">Normal: 6px</button><button class="btn btn--large">Large: 10px</button></div></td></tr>
+        <tr><td><b>4. Quiet grey text</b><br><span class="secondary">Too dim to read easily on cards.</span></td>
+          <td><span style="color:#7a7f8c">Ordered Dec 20, 4:12 PM</span></td><td><span class="muted">Ordered Dec 20, 4:12 PM</span></td></tr>
+        <tr><td><b>5. Red text and buttons</b><br><span class="secondary">Same problem: small red text is hard to read on dark.</span></td>
+          <td><div class="line"><span style="color:#e5484d">Couldn't load orders.</span><button class="btn" style="background:#e5484d;border-color:#e5484d">Delete order</button></div></td>
+          <td><div class="line"><span class="field__error">Couldn't load orders.</span><button class="btn btn--danger">Delete order</button></div></td></tr>
+        <tr><td><b>6. Messages</b><br><span class="secondary">Three styles: tinted box, outline only, and a red left edge.</span></td>
+          <td><div class="stack"><div style="padding:12px;border:1px solid #e2a33d;border-radius:6px;color:#e2a33d">Connection lost.</div><div style="padding:12px 16px;border-left:2px solid #e5484d;border-radius:10px;background:#171a21">No order matches.</div></div></td>
+          <td><div class="stack"><div class="alert alert--warning"><p>Connection lost.</p></div><div class="alert alert--danger"><p>No order matches.</p></div></div></td></tr>
+        <tr><td><b>7. Dark text on green</b><br><span class="secondary">Three near-identical shades, and four disabled strengths.</span></td>
+          <td class="secondary">#07130d, #06210f, #0f1115</td><td><div class="line"><button class="btn btn--primary">One shade</button><button class="btn btn--primary" disabled>One disabled</button></div></td></tr>
+      </tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Order type</h2>
+    <p class="secondary">The tag is square with an icon so it can't be mistaken for a round status badge, and purple isn't used for anything else.</p>
+    <div class="line"><span class="type" data-type="pickup"><svg class="icon"><use href="#store"/></svg>In-store pickup</span><span class="type" data-type="shipping"><svg class="icon"><use href="#truck"/></svg>Shipping</span></div>
+  </section>
+
+  <section>
+    <h2>Colors</h2>
+    <div class="swatches" id="swatches"></div>
+  </section>
+
+  <section>
+    <h2>Type</h2>
+    <div class="card stack">
+      <p style="font-size:var(--font-size-count);font-weight:var(--font-weight-bold);line-height:1">12</p>
+      <p style="font-size:var(--font-size-display);letter-spacing:var(--letter-spacing-title);font-weight:500">Page title on a computer, 32</p>
+      <p style="font-size:var(--font-size-h1);font-weight:500">Page title on a phone, 24</p>
+      <p style="font-size:var(--font-size-h2);font-weight:500">Section heading, 18</p>
+      <p>Everyday text, 15</p>
+      <p class="small secondary">Supporting text, 13</p>
+      <p class="muted" style="font-size:var(--font-size-caption)">Captions, 12</p>
+      <p class="mono">SYN-0011-A1, order numbers when scanned or typed</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Buttons</h2>
+    <div class="line"><button class="btn btn--primary">Pick Next Order</button><button class="btn">Browse Orders</button><button class="btn btn--quiet">Delete orders…</button><button class="btn btn--danger">Delete order</button><button class="btn btn--danger-quiet">Cancel import</button><button class="btn btn--small">Claim</button></div>
+    <div class="line"><button class="btn btn--primary" disabled>Disabled</button><button class="btn" disabled>Disabled</button><button class="btn btn--primary" aria-busy="true"><span class="spinner"></span>Getting orders…</button></div>
+    <div style="max-width:366px"><button class="btn btn--primary btn--large btn--block">Finish picking, 12 cards</button></div>
+  </section>
+
+  <section>
+    <h2>Fields and choices</h2>
+    <div class="cols">
+      <div class="stack">
+        <label class="field"><span class="field__label">Username</span><input class="input" value="robin"></label>
+        <label class="field"><span class="field__label">PIN</span><input class="input" aria-invalid="true" type="password" value="1111"><span class="field__error">Username or PIN is incorrect.</span></label>
+        <label class="field"><span class="field__label">Issue type</span><select class="select"><option>Card Not Found</option><option>Damaged</option></select><span class="field__help">Shown to the manager.</span></label>
+        <label class="field"><span class="field__label">Disabled</span><input class="input" disabled value="Can't change this"></label>
+      </div>
+      <div class="card">
+        <label class="choice"><input type="checkbox" checked><span class="choice__text"><span>Ready To Ship</span><span class="choice__help">Paid and waiting to be packed.</span></span></label>
+        <label class="choice"><input type="checkbox"><span class="choice__text"><span>Processing</span></span></label>
+        <label class="choice"><input type="checkbox" disabled><span class="choice__text"><span>Disabled</span></span></label>
+        <label class="choice"><input type="radio" name="r" checked><span class="choice__text"><span>One of several</span></span></label>
+        <label class="choice"><input type="radio" name="r"><span class="choice__text"><span>Another</span></span></label>
+        <label class="choice"><input type="checkbox" role="switch" class="switch" checked><span class="choice__text"><span>On or off</span></span></label>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Tabs and filters</h2>
+    <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true">All <span class="count">14</span></button><button class="tab" role="tab" aria-selected="false">In-store pickup <span class="count">5</span></button><button class="tab" role="tab" aria-selected="false">Shipping <span class="count">9</span></button></div>
+    <div class="chips"><button class="chip" aria-pressed="true">Any status</button><button class="chip" aria-pressed="false">Ready</button><button class="chip" aria-pressed="false">Needs Attention</button></div>
+  </section>
+
+  <section>
+    <h2>Messages and quantity</h2>
+    <div class="cols">
+      <div class="stack">
+        <div class="alert"><p>No new orders.</p></div>
+        <div class="alert alert--success"><p>3 orders deleted</p></div>
+        <div class="alert alert--warning"><p>Import cancelled.</p><p>Completed orders stay imported.</p></div>
+        <div class="alert alert--danger"><p>TCGplayer isn't responding.</p><p>You can still upload a packing slip.</p></div>
+        <div class="toast static"><svg class="icon"><use href="#check"/></svg>Saved</div>
+      </div>
+      <div class="stack">
+        <div class="line"><span class="qty-pull">PULL 4</span><span>In a table: <span class="qty-high">4</span></span></div>
+        <div class="progress"><div class="progress__fill" style="width:60%"></div></div>
+        <div class="line"><span class="spinner"></span><span>Loading</span></div>
+        <div class="skeleton"></div><div class="skeleton" style="width:60%"></div>
+        <div class="card empty"><p class="empty__title">No orders ready to pick</p><p>Import orders to get started.</p><button class="btn">Import Orders</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Dialog</h2>
+    <div class="dialog"><h2>Delete order SYN-0015-A1?</h2><div class="dialog__body"><p>This order has an unresolved picking issue.</p></div><div class="dialog__actions"><button class="btn">Keep order</button><button class="btn btn--danger">Delete order</button></div></div>
+  </section>
+
+  <section>
+    <h2>Sample: end of a pick, on a phone</h2>
+    <div class="phone" style="justify-items:center;text-align:center">
+      <span class="stat__icon" data-status="picked"><svg class="icon"><use href="#check"/></svg></span>
+      <h2>Pick complete</h2>
+      <p style="font-size:var(--font-size-count);font-weight:var(--font-weight-bold);line-height:1">4</p>
+      <p class="secondary">cards in the sleeve</p>
+      <p class="secondary small">Stick the label on the sleeve and put it in the ready-to-pack bin.</p>
+      <button class="btn btn--primary btn--large btn--block">Print label</button><button class="btn btn--large btn--block">Next order</button><button class="btn btn--quiet">Back to dashboard</button>
+    </div>
+  </section>
+</main>
+<script>
+  const dev = document.getElementById('new-orders'), bottom = dev.querySelector('.bottom').getBoundingClientRect().top
+  document.getElementById('fit').textContent = [...dev.querySelectorAll('.order')].filter(o => o.getBoundingClientRect().bottom <= bottom).length
+  const colors = [['background','Page'],['surface','Card'],['surface-elevated','Raised'],['border','Border'],['text-primary','Text'],['text-secondary','Second text'],['text-muted','Quiet text'],['brand-primary','Loot green'],['warning','Warning'],['danger','Danger line'],['danger-text','Danger text'],['danger-fill','Danger button'],['info','Info'],['type-pickup','In-store pickup'],['type-shipping','Shipping']]
+  document.getElementById('swatches').innerHTML = colors.map(([t, n]) => `<div class="swatch"><i style="background:var(--color-${t})"></i><b>${n}</b><span class="muted">${getComputedStyle(document.documentElement).getPropertyValue('--color-' + t)}</span></div>`).join('')
+</script>
+</body>
+</html>

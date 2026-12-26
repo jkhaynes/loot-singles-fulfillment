@@ -20,7 +20,6 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration.Memory;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -52,10 +51,13 @@ builder.Services.AddDbContext<LootSinglesDbContext>(options =>
     options.UseSqlServer(databaseConnectionString)
 );
 builder.Services.AddScoped<IImportPersistence, ImportRepository>();
+builder.Services.AddScoped<IImportSettingsRepository, ImportSettingsRepository>();
 builder.Services.AddScoped<IPackingSlipParser, PdfPigPackingSlipParser>();
 builder.Services.AddScoped<IPackingSlipSlicer, PdfPigPackingSlipSlicer>();
 builder.Services.AddScoped<OrderImporter>();
 builder.Services.AddScoped<IPackingSlipImportService, PackingSlipImportService>();
+builder.Services.AddScoped<IExistingOrderRepository, ExistingOrderRepository>();
+builder.Services.AddScoped<ExistingOrderUpdater>();
 builder.Services.AddScoped<TcgplayerApiImportService>();
 
 builder.Services.AddScoped<IPinHasher, Pbkdf2PinHasher>();
@@ -116,26 +118,6 @@ if (syntheticTcgplayer)
     );
 }
 
-// 021 FR-013 / research R5: Development may delete an order in any state. appsettings.Development.json
-// is git-ignored, so the environment supplies it. Outside Development, absent means the strict rule.
-// Unlike the synthetic TCGplayer block above, this is a DEFAULT, not an override: the source is
-// inserted first (lowest precedence), so appsettings, user secrets, environment variables and the
-// command line can still set the key, e.g. to try the strict production rule locally.
-if (builder.Environment.IsDevelopment())
-{
-    builder.Configuration.Sources.Insert(
-        0,
-        new MemoryConfigurationSource
-        {
-            InitialData = new Dictionary<string, string?>
-            {
-                [
-                    $"{OrderDeletionOptions.SectionName}:{nameof(OrderDeletionOptions.AllowTouchedOrders)}"
-                ] = "true",
-            },
-        }
-    );
-}
 var tcgplayerClient = builder.Services.AddTcgplayer(builder.Configuration);
 if (syntheticTcgplayer)
 {
@@ -177,11 +159,6 @@ builder.Services.AddScoped<CardImageEnrichmentService>();
 builder.Services.AddScoped<OrdersService>();
 builder.Services.AddScoped<OrderClaimService>();
 
-// 021 FR-013: absent or false is the strict production rule; Development sets it to true.
-builder.Services.AddSingleton(
-    builder.Configuration.GetSection(OrderDeletionOptions.SectionName).Get<OrderDeletionOptions>()
-        ?? new OrderDeletionOptions()
-);
 builder.Services.AddScoped<IOrderDeletionRepository, OrderDeletionRepository>();
 builder.Services.AddScoped<OrderDeletionService>();
 builder.Services.AddScoped<PickingService>();

@@ -16,7 +16,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 }
 
 /** Claims an order, picks every card, and finishes — leaving a sleeve awaiting packing. */
@@ -34,8 +34,8 @@ async function pickWholeOrder(page: Page, order: string, productName: string) {
   // status bug rather than a race.
   const card = page.getByRole('article', { name: new RegExp(productName, 'i') })
   await expect(card).toBeVisible()
-  await card.getByRole('button', { name: 'Picked' }).click()
-  await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
+  await card.getByRole('button', { name: /^Picked$|^Pulled all/ }).click()
+  await expect(page.getByText(/^(\d+) of \1 cards? pulled$/)).toBeVisible()
 
   return orderUrl.split('/').pop()!
 }
@@ -48,14 +48,11 @@ test('scans a picked order at the desk, packs it, and refuses a second attempt',
   await login(page, 'e2epickerten')
   const orderId = await pickWholeOrder(page, 'E2E-ORDER-00011', 'Desk Packable')
 
-  // In the way a packer would: from the dashboard tile that counts the sleeves waiting for them
+  // In the way a packer would: from the Home row that counts the sleeves waiting for them
   // (T115). Every test here used to open /packing directly, which is how nobody noticed that
   // nothing in the application linked to it.
   await page.goto('/')
-  await page
-    .getByRole('article', { name: 'Awaiting Packing' })
-    .getByRole('link', { name: /awaiting packing/i })
-    .click()
+  await page.getByRole('link', { name: /^waiting to be packed/i }).click()
   await expect(page).toHaveURL(/\/packing$/)
   await expect(page.getByRole('heading', { name: 'Packing', exact: true })).toBeVisible()
 
@@ -96,10 +93,10 @@ test('refuses a held order and names the product blocking it', async ({ page }) 
   const orderId = page.url().split('/').pop()!
 
   const blocked = page.getByRole('article', { name: /Desk Blocker/i })
-  await blocked.getByRole('button', { name: 'Report Issue' }).click()
+  await blocked.getByRole('button', { name: 'Report issue' }).click()
   await blocked.getByLabel('Issue type').selectOption('cardNotFound')
   await blocked.getByRole('button', { name: 'Submit Issue' }).click()
-  await expect(page.getByLabel(/Order status: Needs Attention/)).toBeVisible()
+  await expect(blocked.getByRole('button', { name: 'Edit report' })).toBeVisible()
 
   // ---- Scenario 4 ----
   await page.goto('/packing')
@@ -139,7 +136,7 @@ test('reprints a label and shows the queue falling when an order is packed', asy
   // would fail whenever one of them happened to be mid-flight, which is a race in the test
   // rather than anything wrong with the count.
   await page.goto('/packing')
-  const queue = page.getByRole('region', { name: 'Awaiting packing' })
+  const queue = page.getByRole('region', { name: 'Waiting to be packed' })
   await expect(queue).toContainText(`Order ${orderId}`)
 
   // ---- Scenario 6: the label can be produced again from the desk ----
@@ -151,7 +148,7 @@ test('reprints a label and shows the queue falling when an order is packed', asy
   await order.getByRole('button', { name: /print label again/i }).click()
 
   // The label carries the original picker, not whoever asked for the reprint (FR-016).
-  const label = page.getByLabel('Ready to pack label')
+  const label = page.getByLabel('Order label')
   await expect(label).toContainText(`ORDER ${orderId}`)
   await expect(label).toContainText('E2E Picker Twelve')
 
@@ -167,10 +164,10 @@ test('reprints a label and shows the queue falling when an order is packed', asy
   await expect(order).toContainText(/already been packed/i)
   await expect(queue).not.toContainText(`Order ${orderId}`)
 
-  // The dashboard tile counts the same thing, so it is checked for its label rather than a
+  // The Home row counts the same thing, so it is checked for its label rather than a
   // number other workers are moving.
   await page.goto('/')
-  await expect(page.getByRole('article', { name: 'Awaiting Packing' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^waiting to be packed/i })).toBeVisible()
 })
 
 // T095/T096 / BR-005 — the happy path of US2's central action, end to end.
@@ -183,10 +180,11 @@ test('prints the stored packing slip for an order that was imported', async ({ p
 
   // The importer is manager-only, and the fixture is the same batch the backend tests slice.
   await login(page, 'e2emanager')
-  await page.getByRole('link', { name: /import orders/i }).click()
+  await page.getByRole('link', { name: 'Import', exact: true }).click()
   await page.getByLabel(/packing slip/i).setInputFiles(importedBatchFixture)
+  await page.getByRole('radio', { name: 'Shipping' }).check()
   await page.getByRole('button', { name: /import orders/i }).click()
-  await expect(page.getByText(/13 of 13 orders processed/i)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/13 of 13 orders checked/i)).toBeVisible({ timeout: 30_000 })
 
   // Pick it so it reaches the bench.
   await page.goto('/orders')
@@ -197,7 +195,7 @@ test('prints the stored packing slip for an order that was imported', async ({ p
   const orderId = page.url().split('/').pop()!
 
   // Re-query each time rather than collecting handles up front: recording a pick re-renders the
-  // list and relabels the button to 'Picked ✓', so handles taken before the first click go stale
+  // list and marks the button as pressed, so handles taken before the first click go stale
   // and the rest of the loop silently clicks nothing.
   // Wait for the list before counting anything in it: a count taken mid-render is zero, the
   // loop then does nothing, and the failure surfaces later as a status that never changed.
@@ -205,12 +203,12 @@ test('prints the stored packing slip for an order that was imported', async ({ p
 
   // A line with more than one copy reads 'Pulled all N', not 'Picked' — matching only the
   // latter silently clicks nothing and leaves the order In Progress.
-  const unpicked = () => page.getByRole('button', { name: /^Picked$|^Pulled all/ })
+  const unpicked = () => page.getByRole('button', { name: /^Picked$|^Pulled all/, pressed: false })
   for (let remaining = await unpicked().count(); remaining > 0; remaining--) {
     await unpicked().first().click()
     await expect(unpicked()).toHaveCount(remaining - 1)
   }
-  await expect(page.getByLabel(/Order status: Picked/)).toBeVisible()
+  await expect(page.getByText(/^(\d+) of \1 cards? pulled$/)).toBeVisible()
 
   // ---- quickstart scenario 3, the half the seeded orders cannot reach ----
   await page.goto('/packing')

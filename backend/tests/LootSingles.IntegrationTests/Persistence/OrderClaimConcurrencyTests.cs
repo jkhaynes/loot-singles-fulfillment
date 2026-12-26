@@ -21,21 +21,34 @@ public sealed class OrderClaimConcurrencyTests(SqlServerContainerFixture fixture
         var employeeB = NewEmployee("racerb");
         var orderOne = NewOrder("RACE-ORDER-1");
         var orderTwo = NewOrder("RACE-ORDER-2");
+        // Older than both, and never theirs: it is the other type.
+        var pickup = NewOrder("RACE-PICKUP");
+        pickup.FulfillmentType = FulfillmentType.InStorePickup;
+        pickup.ImportedAt = DateTimeOffset.UtcNow.AddDays(-1);
         firstContext.Employees.AddRange(employeeA, employeeB);
-        firstContext.Orders.AddRange(orderOne, orderTwo);
+        firstContext.Orders.AddRange(orderOne, orderTwo, pickup);
         await firstContext.SaveChangesAsync();
 
         var firstService = NewService(firstContext);
         var secondService = NewService(secondContext);
 
         var results = await Task.WhenAll(
-            firstService.PickNextAsync(employeeA.Id, CancellationToken.None),
-            secondService.PickNextAsync(employeeB.Id, CancellationToken.None)
+            firstService.PickNextAsync(
+                employeeA.Id,
+                FulfillmentType.Shipping,
+                CancellationToken.None
+            ),
+            secondService.PickNextAsync(
+                employeeB.Id,
+                FulfillmentType.Shipping,
+                CancellationToken.None
+            )
         );
 
         Assert.All(results, result => Assert.Equal(OrderClaimOutcome.Success, result.Outcome));
         var claimedOrderIds = results.Select(result => result.Order!.Id).ToArray();
         Assert.Equal(2, claimedOrderIds.Distinct().Count());
+        Assert.DoesNotContain(pickup.Id, claimedOrderIds);
     }
 
     [Fact]
@@ -87,7 +100,11 @@ public sealed class OrderClaimConcurrencyTests(SqlServerContainerFixture fixture
         var pickNextService = NewService(firstContext);
         var chooseService = NewService(secondContext);
 
-        var pickNextTask = pickNextService.PickNextAsync(employeeA.Id, CancellationToken.None);
+        var pickNextTask = pickNextService.PickNextAsync(
+            employeeA.Id,
+            FulfillmentType.Shipping,
+            CancellationToken.None
+        );
         var chooseTask = chooseService.ClaimAsync(
             onlyOrder.Id,
             employeeB.Id,
@@ -169,6 +186,7 @@ public sealed class OrderClaimConcurrencyTests(SqlServerContainerFixture fixture
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
         };

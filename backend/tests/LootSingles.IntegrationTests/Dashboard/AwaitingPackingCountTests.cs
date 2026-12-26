@@ -46,7 +46,7 @@ public sealed class AwaitingPackingCountTests
         var response = await client.GetAsync("/api/dashboard");
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
-        return document.RootElement.GetProperty("picked").GetProperty("count").GetInt32();
+        return document.RootElement.GetProperty("waitingToBePacked").GetInt32();
     }
 
     private static async Task<(HttpClient Client, Employee Employee)> LoginAsync(
@@ -79,6 +79,7 @@ public sealed class AwaitingPackingCountTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Picked,
             ImportedAt = DateTimeOffset.Parse("2026-09-21T08:00:00Z"),
             OrderLines =

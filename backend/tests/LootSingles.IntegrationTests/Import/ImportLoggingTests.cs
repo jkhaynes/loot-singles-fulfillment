@@ -247,8 +247,10 @@ public class ImportLoggingTests
         var feed = new SyntheticOrderFeed([$"{prefix}-1", $"{prefix}-2", $"{prefix}-3"]);
         var service = new TcgplayerApiImportService(
             feed,
+            Updater(feed, context),
             new OrderImporter(repository, importerLogger),
             repository,
+            new ImportSettingsRepository(context),
             logger
         );
 
@@ -279,11 +281,11 @@ public class ImportLoggingTests
         var repository = new ImportRepository(context);
         var prefix = $"SYN-{Guid.NewGuid():N}"[..16];
         var existing = new[] { $"{prefix}-1", $"{prefix}-2" };
-        await RunApiImportAsync(repository, new SyntheticOrderFeed(existing));
+        await RunApiImportAsync(context, repository, new SyntheticOrderFeed(existing));
 
         var logger = new ImportTestSupport.CapturingLogger<TcgplayerApiImportService>();
         var feed = new SyntheticOrderFeed([.. existing, $"{prefix}-3"]);
-        await RunApiImportAsync(repository, feed, logger);
+        await RunApiImportAsync(context, repository, feed, logger);
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Information, entry.Level);
@@ -305,7 +307,7 @@ public class ImportLoggingTests
         var repository = new ImportRepository(context);
         var prefix = $"SYN-{Guid.NewGuid():N}"[..16];
         var existing = $"{prefix}-1";
-        await RunApiImportAsync(repository, new SyntheticOrderFeed([existing]));
+        await RunApiImportAsync(context, repository, new SyntheticOrderFeed([existing]));
 
         var logger = new ImportTestSupport.CapturingLogger<TcgplayerApiImportService>();
         var rejected = $"{prefix}-2";
@@ -313,7 +315,7 @@ public class ImportLoggingTests
         {
             NoLineOrders = [rejected],
         };
-        await RunApiImportAsync(repository, feed, logger);
+        await RunApiImportAsync(context, repository, feed, logger);
 
         var entry = Assert.Single(logger.Entries);
         Assert.Equal(LogLevel.Warning, entry.Level);
@@ -327,7 +329,13 @@ public class ImportLoggingTests
         Assert.DoesNotContain(existing, entry.Message, StringComparison.Ordinal);
     }
 
+    private static ExistingOrderUpdater Updater(
+        SyntheticOrderFeed feed,
+        LootSinglesDbContext context
+    ) => new(feed, new ExistingOrderRepository(context), NullLogger<ExistingOrderUpdater>.Instance);
+
     private static async Task RunApiImportAsync(
+        LootSinglesDbContext context,
         ImportRepository repository,
         SyntheticOrderFeed feed,
         ImportTestSupport.CapturingLogger<TcgplayerApiImportService>? logger = null
@@ -335,8 +343,10 @@ public class ImportLoggingTests
     {
         var service = new TcgplayerApiImportService(
             feed,
+            Updater(feed, context),
             new OrderImporter(repository, NullLogger<OrderImporter>.Instance),
             repository,
+            new ImportSettingsRepository(context),
             logger ?? new ImportTestSupport.CapturingLogger<TcgplayerApiImportService>()
         );
         await foreach (var _ in service.ImportAsync()) { }
@@ -351,8 +361,10 @@ public class ImportLoggingTests
         var feed = new SyntheticOrderFeed([]) { Unreachable = true };
         var service = new TcgplayerApiImportService(
             feed,
+            Updater(feed, context),
             new OrderImporter(repository, NullLogger<OrderImporter>.Instance),
             repository,
+            new ImportSettingsRepository(context),
             logger
         );
 
@@ -386,7 +398,9 @@ public class ImportLoggingTests
 
         await Assert.ThrowsAsync<OperationCanceledException>(async () =>
         {
-            await foreach (var _ in service.ImportAsync(Stream.Null, cts.Token))
+            await foreach (
+                var _ in service.ImportAsync(Stream.Null, FulfillmentType.Shipping, cts.Token)
+            )
             {
                 cts.Cancel();
             }
@@ -426,7 +440,9 @@ public class ImportLoggingTests
         );
 
         ImportProgressUpdate? final = null;
-        await foreach (var update in service.ImportAsync(new MemoryStream([0])))
+        await foreach (
+            var update in service.ImportAsync(new MemoryStream([0]), FulfillmentType.Shipping)
+        )
         {
             final = update;
         }
@@ -484,7 +500,13 @@ public class ImportLoggingTests
         /// <summary>Order numbers whose candidate has no lines, so the validator rejects them.</summary>
         public IReadOnlyList<string> NoLineOrders { get; init; } = [];
 
+        public Task<IReadOnlyList<TcgplayerOrderState>> GetOrderStatesAsync(
+            IReadOnlyList<string> orderNumbers,
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<TcgplayerOrderState>>([]);
+
         public Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
+            ImportSettings settings,
             CancellationToken cancellationToken
         )
         {
@@ -522,7 +544,8 @@ public class ImportLoggingTests
                                 ImageUrl: null,
                                 Quantity: 1
                             ),
-                        ]
+                        ],
+                    FulfillmentType.Shipping
                 ))
                 .ToList();
             return Task.FromResult(candidates);

@@ -31,6 +31,8 @@ Every fact about the TCGplayer API below comes from TCGplayer's **published docu
 
 ## 3. Which orders are "open" (FR-004)
 
+> **Changed by 023** (`specs/023-order-types/spec.md`): a manager chooses the statuses in the app, so `Tcgplayer:OpenOrderStatuses` and `Tcgplayer:OpenPickupStatuses` no longer exist, and in-store pickups are imported when chosen. How the three search filters behave is unchanged and still applies.
+
 **Decision** (amended 2026-10-10 and 2026-12-23, spec Clarifications): an order is open when its order type is one of `Tcgplayer:OrderTypes` (default `["Normal"]`), its delivery type is not in-store pickup, **and** its order status is one of `Tcgplayer:OpenOrderStatuses` (default `["Ready To Ship"]`).
 
 This matches the portal list the shop prints from: order status Ready To Ship, Fulfillment "Normal" (the other option there is in-store pickup). `Tcgplayer:OpenPickupStatuses` (default `["Received"]`) no longer makes an order open; it only keeps the search from returning every past pickup order. All three lists are **names**. Each import resolves them to ids with `GET /stores/{storeKey}/orders/manifest` (`orderStatusTypes`, `orderPickupStatusTypes`, `orderTypes`). A configured name missing from the manifest stops the import with a typed `TcgplayerResponseInvalid` failure that names it. It never falls back to searching every order.

@@ -20,14 +20,14 @@ using Microsoft.Extensions.Logging;
 namespace LootSingles.IntegrationTests.Import;
 
 /// <summary>
-/// 021 T007: run as Development with no TCGplayer keys configured, "Get new orders" imports the
+/// 021 T007: run as Development with no TCGplayer keys configured, "Update orders" imports the
 /// fixed synthetic set through the real import pipeline (FR-001..FR-008).
 /// </summary>
 public sealed class SyntheticTcgplayerSourceTests
 {
     private static readonly string[] ImportedNumbers =
     [
-        .. new[] { 1, 2, 3, 4, 5, 8, 9, 10 }.Select(SyntheticTcgplayerHandler.OrderNumber),
+        .. new[] { 1, 2, 3, 4, 5, 8, 9, 10, 14 }.Select(SyntheticTcgplayerHandler.OrderNumber),
     ];
 
     private static WebApplicationFactory<Program> Development(
@@ -89,9 +89,7 @@ public sealed class SyntheticTcgplayerSourceTests
     [Theory]
     [InlineData(EmployeeRole.ManagerAdmin)]
     [InlineData(EmployeeRole.Picker)]
-    public async Task Get_new_orders_imports_exactly_the_eight_open_synthetic_orders(
-        EmployeeRole role
-    )
+    public async Task Get_new_orders_imports_exactly_the_open_synthetic_orders(EmployeeRole role)
     {
         await using var root = new AuthWebApplicationFactory();
         await using var factory = Development(root);
@@ -101,7 +99,7 @@ public sealed class SyntheticTcgplayerSourceTests
 
         var terminal = Terminal(lines);
         Assert.Equal("completed", terminal.GetProperty("status").GetString());
-        Assert.Equal(8, terminal.GetProperty("succeededCount").GetInt32());
+        Assert.Equal(ImportedNumbers.Length, terminal.GetProperty("succeededCount").GetInt32());
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
         var orders = await context.Orders.Include(o => o.OrderLines).ToListAsync();
@@ -141,7 +139,7 @@ public sealed class SyntheticTcgplayerSourceTests
     }
 
     [Fact]
-    public async Task A_second_press_records_all_eight_as_already_imported_and_creates_nothing()
+    public async Task A_second_press_records_every_order_as_already_imported_and_creates_nothing()
     {
         await using var root = new AuthWebApplicationFactory();
         await using var factory = Development(root);
@@ -152,7 +150,7 @@ public sealed class SyntheticTcgplayerSourceTests
 
         Assert.Equal(0, second.GetProperty("succeededCount").GetInt32());
         var results = Results(second);
-        Assert.Equal(8, results.Length);
+        Assert.Equal(ImportedNumbers.Length, results.Length);
         Assert.All(
             results,
             r =>
@@ -163,7 +161,7 @@ public sealed class SyntheticTcgplayerSourceTests
         );
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
-        Assert.Equal(8, await context.Orders.CountAsync());
+        Assert.Equal(ImportedNumbers.Length, await context.Orders.CountAsync());
     }
 
     [Fact]
@@ -387,7 +385,7 @@ public sealed class SyntheticTcgplayerSourceTests
         var terminal = Terminal(await ImportUiTestSupport.PostTcgplayerAsync(client));
 
         Assert.Equal("completed", terminal.GetProperty("status").GetString());
-        Assert.Equal(8, terminal.GetProperty("succeededCount").GetInt32());
+        Assert.Equal(ImportedNumbers.Length, terminal.GetProperty("succeededCount").GetInt32());
         var synthetic = Assert.IsType<SyntheticTcgplayerHandler>(PrimaryHandler(factory));
         var requests = synthetic.Requests;
         Assert.NotEmpty(requests); // the handler inspected is the one the import used

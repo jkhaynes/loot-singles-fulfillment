@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order types prototype</title>
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./components.css">
+<style>
+  /* Layout only. Look comes from components.css. */
+  #app { min-height: 100dvh; display: flex; flex-direction: column; }
+  #app > main { flex: 1; align-content: start; }
+  .stack { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+  .spread { justify-content: space-between; }
+  .center { justify-items: center; text-align: center; }
+  h1:focus { outline: none; }
+  h1.appbar__title { font-size: var(--font-size-h2); }
+  .big { font-size: var(--font-size-count); font-weight: var(--font-weight-heavy); line-height: 1; }
+  .art { display: grid; place-items: center; width: 150px; aspect-ratio: 5 / 7; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-medium); color: var(--color-text-muted); }
+  .focus { display: flex; flex-direction: column; }
+  .focus > * { width: 100%; }
+  .narrow { width: 100%; max-width: var(--size-panel); margin: 0 auto; }
+  .count-line strong { font-variant-numeric: tabular-nums; }
+  @media (max-width: 699px) { .desk { display: none !important; } #app > main { padding-top: 0; } .focus > .dock { margin-top: auto; } }
+  @media (min-width: 700px) { .phone { display: none !important; } }
+  @media print { body > *:not(#print) { display: none; } }
+
+  /* Prototype controls: deliberately not the app's look */
+  [data-proto-ui] { font: 12px/1.4 ui-monospace, Consolas, monospace; }
+  #proto { position: fixed; z-index: 50; right: 8px; top: 64px; width: 230px; max-height: calc(100dvh - 150px); overflow: auto; padding: 8px; border: 2px dashed #ff4fd8; background: #fff; color: #222; }
+  #proto a, #proto button, #proto select { font: inherit; color: #222; }
+  #proto h2 { margin: 8px 0 2px; font: 700 12px/1.4 ui-monospace, Consolas, monospace; }
+  #proto ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 2px 8px; }
+  #proto a[aria-current] { background: #ffd6f5; font-weight: 700; }
+  #protoBtn { position: fixed; z-index: 49; right: 8px; top: 8px; padding: 2px 8px; border: 2px dashed #ff4fd8; background: #fff; color: #222; }
+  @media (min-width: 700px) { #protoBtn { top: auto; bottom: 8px; } }
+  @media (max-width: 699px) { #protoBtn { right: auto; left: 0; top: 45%; width: 14px; height: 72px; padding: 0; border-left: 0; overflow: hidden; font-size: 10px; writing-mode: vertical-rl; text-align: center; } }
+  .proto-note { padding: 8px; border: 2px dashed #ff4fd8; background: #fff; color: #222; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bag" viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="store" viewBox="0 0 24 24"><path d="M4 10v10h16V10"/><path d="M3 10 5 4h14l2 6H3Z"/><path d="M10 20v-6h4v6"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="import" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></symbol>
+  <symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="truck" viewBox="0 0 24 24"><path d="M2 6h12v11H2z"/><path d="M14 10h4l4 4v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+</svg>
+<div id="app"></div>
+<div id="layer"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<button id="protoBtn" data-proto-ui>states (?)</button>
+<aside id="proto" data-proto-ui hidden></aside>
+<script>
+/* Throwaway prototype. Fake data only. */
+const KEY = 'proto-023'
+const $ = (s, r = document) => r.querySelector(s)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const ic = (n, extra = '') => `<svg class="icon" aria-hidden="true" ${extra}><use href="#${n}"/></svg>`
+const pl = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const isPhone = () => matchMedia('(max-width: 699px)').matches
+
+const TYPES = {
+  pickup: { tab: 'Pickup', name: 'In-store pickup', one: 'pickup', many: 'pickups', icon: 'store', verb: 'Put it in the', place: 'Pickup bin', spot: 'on the front desk', mark: 'PICKUP' },
+  shipping: { tab: 'Shipping', name: 'Shipping', one: 'shipping order', many: 'shipping orders', icon: 'truck', verb: 'Take it to the', place: 'Back', spot: 'to be packed', mark: 'SHIP' },
+}
+const STATUS = { ready: 'Ready', inProgress: 'In Progress', needsAttention: 'Needs Attention', picked: 'Picked', packed: 'Packed' }
+const ISSUES = ['Card Not Found', 'Insufficient Quantity', 'Wrong Card in Location', 'Wrong Variant', 'Wrong Condition', 'Damaged', 'Other']
+const KINDS = [
+  { key: 'received', type: 'pickup', label: 'Received' },
+  { key: 'rts', type: 'shipping', label: 'Ready To Ship' },
+  { key: 'processing', type: 'shipping', label: 'Processing' },
+]
+const CARDS = [
+  ['Example Drake', 'Example Isles', '014', 'Holofoil', 'Near Mint'], ['Sample Sprite', 'Example Isles', '102', 'Normal', 'Near Mint'],
+  ['Test Leviathan', 'Example Deep', '033', 'Normal', 'Lightly Played'], ['Mock Golem', 'Example Reach', '187', 'Reverse Holofoil', 'Near Mint'],
+  ['Placeholder Knight', 'Example Reach', '056', 'Foil', 'Near Mint'],
+]
+function mk(n, type, status, cards, time, extra = {}) {
+  const lines = []
+  let left = cards
+  for (let i = 0; left > 0; i++) {
+    const q = i === 0 && left > 2 ? 2 : i === 4 ? left : 1
+    const c = CARDS[(n + i) % CARDS.length]
+    lines.push({ name: c[0], set: c[1], num: c[2], variant: c[3], cond: c[4], qty: q, out: status === 'picked' || status === 'packed' ? 'picked' : null })
+    left -= q
+  }
+  lines.sort((a, b) => a.set.localeCompare(b.set))
+  return { n, id: `SYN-00${n}-A1`, type, status, time, by: null, lines, ...extra }
+}
+const cardsOf = (o) => o.lines.reduce((t, l) => t + l.qty, 0)
+const pulled = (o) => o.lines.filter((l) => l.out === 'picked').reduce((t, l) => t + l.qty, 0)
+const setsOf = (o) => [...new Set(o.lines.map((l) => l.set))]
+const held = (o) => o.lines.some((l) => l.out !== 'picked')
+
+/* time: sortable number, day.hourmin. null = we don't have it */
+const when = (t) => {
+  if (t == null) return ''
+  const day = Math.floor(t), m = Math.round((t - day) * 1440), h = Math.floor(m / 60)
+  return `${day === 23 ? 'Today' : 'Dec ' + day}, ${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
+}
+const T = (d, h, m) => d + (h * 60 + m) / 1440
+
+function seed(name) {
+  const d = {
+    role: db?.role ?? 'manager', settings: { received: true, rts: true, processing: false },
+    homeTab: 'pickup', tab: 'all', status: 'any', note: null, run: null, last: null, lastType: null, card: 0,
+    pool: [
+      mk(41, 'pickup', 'ready', 2, T(23, 10, 5), { kind: 'received' }), mk(42, 'pickup', 'ready', 1, T(23, 11, 20), { kind: 'received' }),
+      mk(43, 'shipping', 'ready', 3, T(23, 9, 58), { kind: 'rts' }), mk(44, 'shipping', 'ready', 1, T(23, 10, 41), { kind: 'rts' }),
+      mk(45, 'shipping', 'ready', 5, T(23, 11, 2), { kind: 'rts' }), mk(46, 'shipping', 'ready', 2, T(23, 11, 45), { kind: 'processing' }),
+      mk(47, 'shipping', 'ready', 1, T(23, 11, 52), { kind: 'processing' }),
+    ],
+    orders: [
+      mk(11, 'pickup', 'ready', 4, T(20, 16, 12)), mk(12, 'shipping', 'ready', 1, T(21, 9, 5)),
+      mk(14, 'shipping', 'inProgress', 2, T(21, 11, 40), { by: 'Sam' }), mk(15, 'pickup', 'needsAttention', 2, T(21, 18, 28)),
+      mk(17, 'shipping', 'ready', 3, T(22, 13, 33)), mk(18, 'pickup', 'ready', 1, T(22, 19, 50)),
+      mk(19, 'shipping', 'ready', 12, T(23, 7, 22)), mk(20, 'shipping', 'ready', 1, T(23, 9, 46)),
+      mk(21, 'pickup', 'ready', 3, T(23, 8, 10)), mk(22, 'pickup', 'ready', 2, T(23, 8, 44)),
+      mk(23, 'shipping', 'ready', 2, T(23, 8, 59)), mk(24, 'shipping', 'ready', 4, T(23, 9, 12)),
+      ...[31, 32, 33, 34, 35, 36].map((n, i) => mk(n, i < 2 ? 'pickup' : 'shipping', 'picked', (i % 3) + 1, T(20, 9 + i, 15))),
+      mk(28, 'shipping', 'packed', 2, T(19, 14, 0)), mk(29, 'pickup', 'picked', 1, T(19, 15, 30)),
+    ],
+  }
+  // What TCGplayer will say about orders already here, the next time someone presses Update orders
+  d.closing = { 28: 'done', 29: 'done', 31: 'done', 33: 'done', 24: 'cancelled', 35: 'cancelled', 14: 'cancelled' }
+  const by = (n) => d.orders.find((o) => o.n === n)
+  Object.assign(by(15).lines[0], { out: 'issue', issue: 'Card Not Found' })
+  by(15).lines.slice(1).forEach((l) => (l.out = 'picked'))
+  const me = d.role === 'manager' ? 'Robin' : 'Alex'
+  const s = name || ''
+  if (/empty/.test(s)) d.orders = []
+  if (/no-pickups/.test(s)) d.orders = d.orders.filter((o) => !(o.type === 'pickup' && o.status === 'ready'))
+  if (/pickups-off/.test(s)) { d.settings.received = false; d.orders = d.orders.filter((o) => o.type !== 'pickup') }
+  if (/holding/.test(s)) { by(17).by = me; by(17).status = 'inProgress' }
+  if (/taken/.test(s)) d.trap = true
+  if (/lots/.test(s)) for (let i = 0; i < 120; i++) d.orders.push({ ...mk(60 + (i % 39), i % 3 ? 'shipping' : 'pickup', 'ready', (i % 5) + 1, T(22, i % 24, i % 60)), id: `SYN-1${String(i).padStart(3, '0')}-A1` })
+  if (/long/.test(s)) {
+    by(11).lines[0].name = 'Example Drake, Sovereign of the Endlessly Long Placeholder Name (Borderless Showcase Alternate Art)'
+    by(11).lines.forEach((l) => (l.set = 'Example Isles: The Very Long Commemorative Anniversary Collection'))
+    by(14).by = 'Maximiliana-Alexandria Featherstonehaugh'
+    by(11).id = 'SYN-0011-A1B2C3D4E5F6-7890'
+  }
+  if (/packing-slip/.test(s)) d.file = 'packing-slip-example.pdf'
+  if (/processing-on/.test(s)) d.settings.processing = true
+  if (/^import\/no-new/.test(s)) { d.pool = []; d.closing = {} }
+  if (/^import\/only-finished/.test(s)) { d.pool = []; d.closing = { 28: 'done', 29: 'done', 31: 'done' } }
+  if (/^pick\/(claimed|issue|review|long)/.test(s) || /^finish/.test(s)) {
+    const o = /shipping/.test(s) ? by(17) : by(11)
+    o.by = me; o.status = 'inProgress'; d.demo = o.id
+    if (/review|finish|issue/.test(s)) o.lines.forEach((l) => (l.out = 'picked'))
+    if (/issue|held/.test(s)) Object.assign(o.lines[0], { out: 'issue', issue: 'Card Not Found' })
+    if (/^finish/.test(s)) { if (/runs-out/.test(s)) d.orders = d.orders.filter((x) => x === o || !(x.type === o.type && x.status === 'ready')); finish(o, d) }
+  }
+  if (/^pick\/(cancelled|finished)-on-tcgplayer/.test(s)) { const o = by(12); o.by = me; o.status = 'inProgress'; o.closed = /cancelled/.test(s) ? 'cancelled' : 'done'; d.demo = o.id }
+  if (/^pick\/other/.test(s)) d.demo = by(14).id
+  if (/^pick\/shipping-free/.test(s)) d.demo = by(12).id
+  return d
+}
+let db = null
+let scenario = null
+const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ db: { ...db, run: null }, scenario })) } catch {} }
+try { const s = JSON.parse(sessionStorage.getItem(KEY)); if (s) ({ db, scenario } = s) } catch {}
+if (!db) db = seed()
+
+const me = () => (db.role === 'manager' ? 'Robin' : 'Alex')
+const manager = () => db.role === 'manager'
+const find = (id) => db.orders.find((o) => o.id === id)
+const sorted = (l) => [...l].sort((a, b) => (a.time ?? 0) - (b.time ?? 0) || a.id.localeCompare(b.id))
+const ready = (type) => sorted(db.orders.filter((o) => o.status === 'ready' && !o.by && (type === 'all' || o.type === type)))
+const toPack = () => db.orders.filter((o) => o.status === 'picked' && o.type === 'shipping')
+const touched = (o) => o.status !== 'ready' || !!o.by || o.lines.some((l) => l.out)
+const mine = () => db.orders.find((o) => o.by === me())
+const tag = (t) => `<span class="type" data-type="${t}">${ic(TYPES[t].icon)}${TYPES[t].name}</span>`
+const alertBox = (kind, title, body = '') => `<div class="alert alert--${kind}" role="alert"><p>${title}</p>${body}</div>`
+
+/* ---------- shell ---------- */
+let busy = null
+const btn = (act, label, cls = '', o = {}) =>
+  `<button type="button" class="btn ${cls}" data-act="${act}" data-f="${act}${o.arg ?? ''}" ${o.arg != null ? `data-arg="${esc(o.arg)}"` : ''} ${o.label ? `aria-label="${esc(o.label)}"` : ''} ${busy ? 'disabled' : ''} ${busy === act + (o.arg ?? '') ? 'aria-busy="true"' : ''}>${busy === act + (o.arg ?? '') ? `<span class="spinner"></span>${o.busy ?? label}` : label}</button>`
+
+const NAV = [['home', 'home', 'Home'], ['orders', 'list', 'Orders'], ['import', 'import', 'Import'], ['packing', 'bag', 'Packing']]
+function topbar(cur) {
+  const n = { orders: ready('all').length, packing: toPack().length }
+  return `<header class="topbar desk"><strong class="topbar__brand">Loot Singles</strong><nav class="topbar__links" aria-label="Main">${NAV.map(
+    ([k, i, l]) => `<a class="topbar__link" data-f="nav-${k}" href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span>${n[k] ? `<span class="count" title="${k === 'orders' ? 'Ready to pick' : 'Waiting to be packed'}">${n[k]}</span>` : ''}</a>`,
+  ).join('')}</nav><div class="menu"><button class="btn btn--quiet" data-act="menu" data-f="menu" aria-expanded="${!!menuOpen}">${me()} <span aria-hidden="true">${menuOpen ? '▴' : '▾'}</span></button>${
+    menuOpen ? `<div class="menu__popover">${manager() ? '<a class="menu__item" href="#employees">Manage Employees</a>' : ''}<button class="menu__item" data-act="logout">Log out</button></div>` : ''
+  }</div></header>`
+}
+let menuOpen = false
+let picked = new Set()
+function bottom(cur, action = '') {
+  const items = [NAV[0], NAV[1], NAV[2], ['more', 'more', 'More']]
+  return `<div class="bottom phone">${action ? `<div class="bottom__action">${action}</div>` : ''}<nav class="bottom-nav" aria-label="Main">${items
+    .map(([k, i, l]) => `<a class="bottom-nav__item" data-f="bnav-${k}" href="#${k}" ${cur === k || (k === 'more' && ['packing', 'employees'].includes(cur)) ? 'aria-current="page"' : ''}>${ic(i)}${l}</a>`).join('')}</nav></div>`
+}
+const shell = (cur, title, body, o = {}) =>
+  `${topbar(cur)}<main class="page">${`<div class="page-header${o.pin ? ' page-header--pinned' : ''}"><div><h1 tabindex="-1">${title}</h1>${o.sub ? `<p class="page-header__sub desk">${o.sub}</p>` : ''}</div>${o.nav ?? (cur === 'home' ? `<span class="secondary phone">${me()}</span>` : '')}</div>`}${body}</main>${bottom(cur, o.action)}`
+
+/* loading / slow / error for screens that fetch */
+function fetchState(state, what, retry) {
+  if (state === 'loading' || state === 'slow')
+    return `<div class="stack" aria-busy="true"><p class="secondary">${state === 'slow' && slowLong ? `Still loading ${what}. The connection is slow.` : `Loading ${what}…`}</p>${'<div class="card stack"><div class="skeleton" style="width:40%"></div><div class="skeleton"></div></div>'.repeat(3)}</div>`
+  if (state === 'error') return alertBox('danger', `Couldn't load ${what}.`, `<p>Check the connection, then try again.</p><div>${btn('retry', 'Try again', '', { arg: retry, busy: 'Trying…' })}</div>`)
+  return ''
+}
+let slowLong = false
+
+/* ---------- home ---------- */
+function emptyLane(t, phone) {
+  const off = t === 'pickup' ? !db.settings.received : t === 'shipping' ? !db.settings.rts && !db.settings.processing : false
+  const other = t === 'pickup' ? 'shipping' : 'pickup'
+  const all = ready('all').length, n = ready(other).length, same = n === all
+  const see = phone && all ? `<button class="btn" data-act="homeTab" data-arg="${same ? other : 'all'}" data-f="see">See ${same ? pl(n, TYPES[other].one, TYPES[other].many) : pl(all, 'order')}</button>` : ''
+  return `<div class="empty"><p class="empty__title">No ${TYPES[t].many} ready to pick</p>${
+    off ? `<p>${TYPES[t].name} orders aren't being imported right now.${manager() ? '' : ' A manager can turn them on.'}</p>${see || (manager() ? '<a class="btn" href="#import">Go to Import</a>' : '')}`
+      : see || '<a class="btn" href="#import">Update orders</a>'
+  }</div>`
+}
+function nextCard(o, head, withBtn, withSets) {
+  const n = cardsOf(o), s = setsOf(o)
+  return `<section class="next" aria-label="${TYPES[o.type].name}"><div class="next__head"><span>${head}</span>${tag(o.type)}</div><div class="next__order"><div><h2 class="next__id">${o.id}</h2>${o.time ? `<p class="small muted">Ordered ${when(o.time)}</p>` : ''}</div><span class="next__cards">${pl(n, 'card')}</span></div>${withSets ? `<p class="secondary">From ${pl(s.length, 'set')}: ${s.map(esc).join(', ')}</p>` : ''}${withBtn ? btn('start', 'Start picking', 'btn--primary btn--large btn--block', { arg: o.id, busy: 'Starting…', label: `Start picking ${o.id}, ${TYPES[o.type].name}` }) : ''}</section>`
+}
+function home(state) {
+  const title = `<span class="phone">Home</span><span class="desk">Good afternoon, ${me()}</span>`
+  if (['loading', 'slow', 'error'].includes(state)) return shell('home', title, fetchState(state, 'orders', 'home'))
+  const hold = mine()
+  const at = db.orders.filter((o) => o.status === 'needsAttention'), pr = db.orders.filter((o) => o.by), pk = toPack()
+  const lr = (i, s, t, sub, v, href) => `<a class="link-row" href="${href}" data-f="lr-${s}">${ic(i, `data-status="${s}"`)}<span><span class="link-row__title">${t}</span>${sub ? `<br><span class="small secondary">${sub}</span>` : ''}</span><span class="link-row__value">${v}</span></a>`
+  const issue = at[0]?.lines.find((l) => l.issue)
+  const rows = `<div class="link-rows">${lr('alert', 'needsAttention', 'Needs attention', at[0] ? `${at[0].id}${issue ? ` · ${esc(issue.name)}: ${issue.issue}` : ''}` : '', at.length, '#orders?status=needsAttention')}${lr('clock', 'inProgress', 'Being picked', pr.slice(0, 2).map((o) => `${esc(o.by)} · ${o.id}`).join(', '), pr.length, '#orders?status=inProgress')}${lr('check', 'picked', 'Waiting to be packed', '', pk.length, '#packing')}</div>`
+  const note = db.note ? alertBox(db.note.kind, db.note.title, db.note.body ? `<p>${db.note.body}</p>` : '') : ''
+  if (!db.orders.length)
+    return shell('home', title, `${note}<div class="card empty"><p class="empty__title">No orders yet</p><p>Get the store's open orders from TCGplayer to start picking.</p><a class="btn btn--primary" href="#import">Go to Import</a></div>`)
+  if (hold)
+    return shell('home', title, `${note}<section class="next"><div class="next__head"><span>You're picking this order</span>${tag(hold.type)}</div><div class="next__order"><h2 class="next__id">${hold.id}</h2><span class="next__cards">${pulled(hold)} of ${pl(cardsOf(hold), 'card')} pulled</span></div><a class="btn btn--primary btn--large btn--block desk" href="#pick/${hold.id}">Resume picking</a></section>${rows}`,
+      { action: `<a class="btn btn--primary btn--large btn--block" href="#pick/${hold.id}">Resume picking</a>` })
+  const types = ['pickup', 'shipping']
+  const lanes = `<div class="lanes desk">${types.map((t) => { const r = ready(t); return r.length ? nextCard(r[0], `${r.length} ready to pick`, true) : `<section class="next"><div class="next__head"><span>0 ready to pick</span>${tag(t)}</div>${emptyLane(t)}</section>` }).join('')}</div>`
+  if (!['all', ...types].includes(db.homeTab)) db.homeTab = 'all'
+  const cur = db.homeTab, r = ready(cur)
+  const tabs = `<div class="tabs" role="tablist" aria-label="Order type">${['all', ...types].map((t) => `<button class="tab" role="tab" data-act="homeTab" data-arg="${t}" data-f="ht-${t}" aria-selected="${t === cur}">${t === 'all' ? 'All' : TYPES[t].tab} <span class="count">${ready(t).length}</span></button>`).join('')}</div>`
+  const more = r.length - 1
+  const both = types.map((t) => { const q = ready(t); return q.length ? nextCard(q[0], `${q.length} ready to pick`, true) : `<p class="secondary small">No ${TYPES[t].many} ready to pick</p>` }).join('')
+  const one = () => nextCard(r[0], 'Next up', false, true) + `<p class="secondary small">${more ? `${pl(more, 'more ' + TYPES[cur].one, 'more ' + TYPES[cur].many)} after this one` : `This is the last ${TYPES[cur].one}`}</p>`
+  const none = '<div class="empty"><p class="empty__title">Nothing ready to pick</p><a class="btn" href="#import">Update orders</a></div>'
+  const phone = `<div class="stack phone">${tabs}${cur === 'all' ? (r.length ? both : none) : r.length ? one() : emptyLane(cur, true)}</div>`
+  return shell('home', title, note + lanes + phone + rows, { action: cur !== 'all' && r.length ? btn('start', 'Start picking', 'btn--primary btn--large btn--block', { arg: r[0].id, busy: 'Starting…', label: `Start picking ${r[0].id}` }) : '' })
+}
+
+/* ---------- orders ---------- */
+function orders(state) {
+  if (['loading', 'slow', 'error'].includes(state)) return shell('orders', 'Orders', fetchState(state, 'orders', 'orders'))
+  if (!db.orders.length) return shell('orders', 'Orders', `<div class="card empty"><p class="empty__title">No orders yet</p><p>Orders show up here after an import.</p><a class="btn btn--primary" href="#import">Go to Import</a></div>`)
+  const types = ['pickup', 'shipping']
+  if (!['all', ...types].includes(db.tab)) db.tab = 'all'
+  const inTab = (t) => db.orders.filter((o) => t === 'all' || o.type === t)
+  const done = (o) => ['picked', 'packed'].includes(o.status)
+  const all = sorted(inTab(db.tab).filter((o) => db.status === 'any' || o.status === db.status))
+  const list = [...all.filter((o) => !done(o)), ...all.filter(done)]
+  const bar = picked.size ? `<div class="select-bar desk" role="status"><strong>${picked.size} selected</strong>${btn('deletePicked', 'Delete', 'btn--danger-quiet btn--small')}${btn('clearPicked', 'Clear', 'btn--quiet btn--small')}</div>` : ''
+  const tabs = `<div class="tabs" role="tablist" aria-label="Order type">${['all', ...types].map((t) => `<button class="tab" role="tab" data-act="tab" data-arg="${t}" data-f="t-${t}" aria-selected="${t === db.tab}">${t === 'all' ? 'All' : `<span class="phone">${TYPES[t].tab}</span><span class="desk">${TYPES[t].name}</span>`} <span class="count">${inTab(t).length}</span></button>`).join('')}</div>`
+  const chips = `<div class="chips desk" role="group" aria-label="Status">${[['any', 'Any status'], ...Object.entries(STATUS)].map(([k, l]) => `<button class="chip" data-act="status" data-arg="${k}" data-f="s-${k}" aria-pressed="${k === db.status}">${l}</button>`).join('')}</div>`
+  const box = (o) => manager() ? `<label class="order__select"><input type="checkbox" data-pick="${o.id}" data-f="p-${o.id}" aria-label="Select ${o.id}" ${picked.has(o.id) ? 'checked' : ''}></label>` : ''
+  const row = (o) => `<li class="order">${box(o)}<div class="order__main"><p class="order__id"><a class="link" data-f="o-${o.id}" href="#pick/${o.id}">${o.id}</a><span class="type-icon phone" data-type="${o.type}" title="${TYPES[o.type].name}">${ic(TYPES[o.type].icon)}</span></p><div class="order__facts"><span class="order__status" data-status="${o.status}">${o.by ? (o.by === me() ? "You're picking" : `${esc(o.by)} is picking`) : STATUS[o.status]}</span><span class="order__type desk" data-type="${o.type}">${ic(TYPES[o.type].icon)}${TYPES[o.type].name}</span><span class="order__cards">${cardsOf(o)}<span class="phone"> ${cardsOf(o) === 1 ? 'card' : 'cards'}</span></span>${o.time ? `<span class="order__time">${when(o.time)}</span>` : ''}</div></div><div class="order__actions">${o.by === me() ? `<a class="btn" href="#pick/${o.id}">Resume</a>` : !o.by && o.status !== 'packed' ? btn('claim', 'Claim', '', { arg: o.id, busy: 'Claiming…', label: `Claim ${o.id}` }) : ''}</div></li>`
+  const what = db.tab === 'all' ? 'orders' : TYPES[db.tab].many
+  return shell('orders', 'Orders', `<div><div class="sticky stack">${tabs}${bar}${bar ? '' : chips}${db.note ? alertBox(db.note.kind, db.note.title, db.note.body ? `<p>${db.note.body}</p>` : '') : ''}</div>${list.length ? `<div class="orders--columns${manager() ? ' orders--select' : ''}"><div class="orders__head">${manager() ? `<label class="order__select"><input type="checkbox" data-pickall data-f="p-all" aria-label="Select every order shown" ${picked.size === list.length ? 'checked' : ''}></label>` : ''}<span>Order</span><span>Type</span><span>Cards</span><span>Ordered</span><span>Status</span></div><ul class="orders">${list.map(row).join('')}</ul></div>` : `<div class="empty"><p class="empty__title">${db.status === 'any' ? `No ${what}` : `No ${what} are ${STATUS[db.status].toLowerCase().replace('needs attention', 'waiting for attention')}`}</p>${db.status !== 'any' ? '<button class="btn" data-act="status" data-arg="any">Show any status</button>' : ''}</div>`}</div>`, { pin: true, nav: `<button class="chip phone" data-act="pickStatus" data-f="status" aria-haspopup="dialog" aria-pressed="${db.status !== 'any'}">${db.status === 'any' ? 'Any status' : STATUS[db.status]} <span aria-hidden="true">▾</span></button>`, sub: 'Oldest customer order first, picked and packed orders last.' })
+}
+
+/* ---------- import ---------- */
+function settingsSummary() {
+  const on = (t) => KINDS.filter((k) => k.type === t && db.settings[k.key]).map((k) => k.label)
+  return ['pickup', 'shipping'].map((t) => `<div class="line">${tag(t)}<span>${on(t).join(', ') || '<span class="muted">Not imported</span>'}</span></div>`).join('')
+}
+function importPage(state) {
+  if (['loading', 'slow', 'error'].includes(state)) return shell('import', 'Import', `<div class="narrow">${fetchState(state, 'the import settings', 'import')}</div>`)
+  const r = db.run ?? db.last
+  const running = !!db.run
+  const pdf = r?.source === 'pdf'
+  const res = r ? `<div class="stack" aria-live="polite">${r.total ? `<p class="count-line"><strong>${r.done}</strong> of <strong>${r.total}</strong> orders checked</p><div class="progress"><div class="progress__fill" style="width:${(r.done / r.total) * 100}%"></div></div>` : running ? '<p class="line secondary"><span class="spinner"></span>Asking TCGplayer for orders…</p>' : ''}${results(r, running)}</div>` : ''
+  return shell('import', 'Import', `<div class="card card--panel stack" style="gap:var(--space-5)">
+    <section class="stack"><div class="line spread"><h2>What gets imported</h2>${manager() ? btn('settings', 'Change', 'btn--small', { label: 'Change what gets imported' }) : ''}</div>${settingsSummary()}<p class="small muted">${manager() ? 'This applies to everyone in the store.' : 'A manager chooses this for the store.'}</p></section>
+    <section class="stack">${running && !pdf ? btn('stop', 'Cancel update', 'btn--block') : `<button class="btn btn--primary btn--large btn--block" data-act="run" data-f="run" ${running ? 'disabled' : ''}>Update orders</button>`}<p class="small secondary">Brings in new orders, and takes off the ones finished or cancelled on TCGplayer.</p>${pdf ? '' : res}</section>
+    <section class="stack"><h2>TCGplayer not working?</h2><p class="secondary">Upload one packing slip PDF, 25 MB maximum. Every order in it must be the same type.</p><div class="line"><button class="btn" data-act="file" data-f="file" ${running ? 'disabled' : ''}>Choose packing slip PDF</button><span class="secondary small">${db.file ?? 'No file chosen'}</span></div>${db.file ? `<fieldset style="border:0;margin:0;padding:0"><legend class="field__label" style="padding:0">What kind of orders are in it?</legend>${['pickup', 'shipping'].map((t) => `<label class="choice"><input type="radio" name="pdfType" data-pdf="${t}" data-f="pdf-${t}" ${db.pdfType === t ? 'checked' : ''} ${running ? 'disabled' : ''}><span class="choice__text"><span>${TYPES[t].name}</span></span></label>`).join('')}</fieldset>` : ''}${running && pdf ? btn('stop', 'Cancel import') : `<button class="btn" data-act="runPdf" data-f="runPdf" ${running || !db.file || !db.pdfType ? 'disabled' : ''}>Import orders</button>`}${pdf ? res : ''}</section></div>`)
+}
+function leftResults(left) {
+  const gone = left.filter((x) => !x.by), done = gone.filter((x) => x.why === 'done'), off = gone.filter((x) => x.why === 'cancelled')
+  const back = off.filter((x) => x.was === 'picked'), held = left.filter((x) => x.by)
+  return (done.length ? alertBox('info', `${pl(done.length, 'order')} finished on TCGplayer`, '<p>Taken off the list.</p>') : '')
+    + (off.length ? alertBox(back.length ? 'warning' : 'info', `${pl(off.length, 'order')} cancelled on TCGplayer`, `<p>Taken off the list.</p>${back.map((x) => `<p><strong>${x.id}</strong> was already picked. Take it out of ${x.type === 'pickup' ? 'the pickup bin' : 'the back'} and put the cards away.</p>`).join('')}`) : '')
+    + held.map((x) => alertBox('warning', x.why === 'cancelled' ? `${x.id} was cancelled, but ${x.by === me() ? 'you are' : esc(x.by) + ' is'} picking it` : `${x.id} is finished on TCGplayer, but ${x.by === me() ? 'you are' : esc(x.by) + ' is'} picking it`, '<p>It stays on the list until it is released.</p>')).join('')
+}
+function results(r, running) {
+  let h = ''
+  const c = (t) => r.added.filter((x) => x.type === t).length
+  const parts = ['pickup', 'shipping'].filter(c).map((t) => pl(c(t), TYPES[t].one, TYPES[t].many)).join(', ')
+  if (r.fail) return alertBox('danger', "Couldn't reach TCGplayer.", '<p>Nothing was changed. Try again in a few minutes, or upload a packing slip below.</p>')
+  const left = r.left ?? [], api = r.source === 'api'
+  if (r.stopped) h += alertBox('warning', api ? 'Update cancelled.' : 'Import cancelled.', `<p>${r.added.length ? `${pl(r.added.length, 'order')} came in before it stopped.` : 'No orders came in.'} Press ${r.source === 'pdf' ? 'Import orders' : 'Update orders'} to try again.</p>`)
+  else if (!running) h += r.added.length ? alertBox('success', `${pl(r.added.length, 'new order')}`, `<p>${parts}</p>`) : alertBox('info', api && !left.length ? 'Nothing has changed.' : 'No new orders.', api && !left.length ? '<p>No new orders, and nothing was finished or cancelled on TCGplayer.</p>' : '')
+  if (!running && left.length) h += leftResults(left)
+  if (r.rejected?.length && !running) h += alertBox('warning', `${pl(r.rejected.length, 'order')} not imported`, r.rejected.map((x) => `<p>${x}: TCGplayer didn't say whether it's pickup or shipping. A manager should check it on TCGplayer.</p>`).join(''))
+  if (r.dupes && !running && !r.stopped) h += `<p class="secondary small">${r.dupes} already ${api ? 'here' : 'imported'}</p>`
+  if (r.added.length && !running) h += `<div class="line"><a class="btn btn--primary" href="#home">Go to Home</a><a class="btn" href="#orders">See orders</a></div>`
+  return h
+}
+let runToken = 0
+/* Orders finished or cancelled on TCGplayer leave the list. One being picked stays until it's released. */
+function closeOrders() {
+  const hit = db.orders.filter((o) => db.closing[o.n] && !o.closed), row = (o) => ({ id: o.id, by: o.by, type: o.type, was: o.status, why: db.closing[o.n] })
+  const out = hit.map(row)
+  hit.forEach((o) => { if (o.by) o.closed = db.closing[o.n] })
+  db.orders = db.orders.filter((o) => !hit.includes(o) || o.by); db.closing = {}
+  return out
+}
+async function run(source, opt = {}) {
+  const token = ++runToken
+  const want = source === 'pdf' ? [mk(53, db.pdfType, 'ready', 2, null)].filter((o) => !find(o.id)) : db.pool.filter((o) => db.settings[o.kind])
+  const dupes = source === 'pdf' ? 1 - want.length : db.orders.filter((o) => ['ready', 'inProgress', 'needsAttention'].includes(o.status)).length
+  db.last = null
+  db.run = { source, done: 0, total: 0, added: [], dupes, rejected: [] }
+  render(); await wait(opt.slow ? 5000 : 900)
+  if (token !== runToken) return
+  if (opt.fail) return end({ fail: true })
+  if (source === 'api') db.run.left = closeOrders()
+  const bad = opt.partial ? ['SYN-0048-A1'] : []
+  db.run.total = want.length + dupes + bad.length
+  for (let i = 0; i < db.run.total; i++) {
+    render(); await wait(opt.slow ? 700 : 130)
+    if (token !== runToken) return
+    db.run.done++
+    const o = want[i - dupes]
+    if (o) { db.orders.push(o); db.pool = db.pool.filter((p) => p !== o); db.run.added.push({ id: o.id, type: o.type }) }
+  }
+  db.run.rejected = bad
+  end({})
+}
+function end(x) { db.last = { ...db.run, ...x }; db.run = null; save(); render() }
+function stopRun() { runToken++; if (db.run) end({ stopped: true }) }
+
+let draft = null
+function settingsDialog(opt = {}) {
+  draft = { ...db.settings }
+  let err = opt.fail ? '' : '', saving = false, failNext = opt.fail
+  const view = () => {
+    const none = !KINDS.some((k) => draft[k.key])
+    return `<h2 id="dt">What gets imported</h2><div class="dialog__body"><p>Applies to everyone, from the next update on. Orders already here stay.</p>${err ? alertBox('danger', err) : ''}${['pickup', 'shipping'].map((t) => `<fieldset style="border:0;margin:0;padding:0"><legend style="padding:0">${tag(t)}</legend>${KINDS.filter((k) => k.type === t).map((k) => `<label class="choice"><input type="checkbox" data-kind="${k.key}" data-f="k-${k.key}" ${draft[k.key] ? 'checked' : ''} ${saving ? 'disabled' : ''}><span class="choice__text"><span>${k.label}</span></span></label>`).join('')}</fieldset>`).join('')}${none ? '<p class="field__error" role="alert">Choose at least one kind of order.</p>' : ''}</div><div class="dialog__actions"><button class="btn" data-close data-f="dc" ${saving ? 'disabled' : ''}>Cancel</button><button class="btn btn--primary" data-save data-f="ds" ${none || saving ? 'disabled' : ''} ${saving ? 'aria-busy="true"' : ''}>${saving ? '<span class="spinner"></span>Saving…' : 'Save'}</button></div>`
+  }
+  const d = openDialog(view(), {
+    change(e) { draft[e.target.dataset.kind] = e.target.checked; d.update(view()) },
+    async click(e) {
+      if (!e.target.closest('[data-save]')) return
+      saving = true; err = ''; d.locked = true; d.update(view()); await wait(700); saving = false; d.locked = false
+      if (failNext) { failNext = false; err = "Couldn't save. Nothing changed. Try again."; return d.update(view()) }
+      db.settings = { ...draft }; db.last = null; save(); d.close(); render(); toast('Saved. The next update will use this.')
+    },
+  })
+}
+
+/* ---------- picking ---------- */
+let reviewing = null
+function pick(arg) {
+  if (['loading', 'slow', 'error'].includes(arg)) return focusShell('<span></span>', `<h1 tabindex="-1">Order</h1>${fetchState(arg, 'this order', 'home')}`)
+  const o = find(arg) ?? find(db.demo)
+  if (!o || arg === 'gone') return focusShell('', `<h1 tabindex="-1">Order</h1>${alertBox('danger', 'This order no longer exists.', '<p>It may have been deleted.</p><div><a class="btn" href="#orders">See orders</a></div>')}`)
+  const isMine = o.by === me()
+  const bar = `${tag(o.type)}${isMine ? btn('release', 'Release', 'btn--quiet btn--small', { arg: o.id, busy: 'Releasing…' }) : ''}`
+  const head = `<div class="line spread"><div><h1 tabindex="-1">${o.id}</h1>${o.time ? `<p class="small muted">Ordered ${when(o.time)}</p>` : ''}</div><span class="next__cards">${pl(cardsOf(o), 'card')}</span></div>`
+  const note = db.note ? alertBox(db.note.kind, db.note.title, db.note.body ? `<p>${db.note.body}</p>` : '') : ''
+  const facts = (l) => `${l.num} · ${l.variant} · ${l.cond}`
+  const lineList = (act) => setsOf(o).map((s) => `<section class="stack"><h2>${esc(s)}</h2><ul class="rows">${o.lines.map((l, i) => l.set !== s ? '' : `<li class="row ${l.out === 'picked' ? 'row--success' : l.out ? 'row--danger' : ''}"><div><p><strong>${esc(l.name)}</strong></p><p class="small secondary">${facts(l)}</p>${l.out === 'issue' ? `<p class="qty-high small">${l.issue}</p>` : ''}</div><div class="line">${l.qty > 1 ? `<span class="qty-pull">${l.qty}</span>` : '<span>1</span>'}${act ? lineActs(o, l, i) : `<span class="small secondary">${l.out === 'picked' ? 'Picked' : l.out ? 'Reported' : 'Not picked'}</span>`}</div></li>`).join('')}</ul></section>`).join('')
+  if (!isMine) {
+    const canClaim = !o.by && o.status !== 'packed'
+    return focusShell(bar, `${head}${note}${o.by ? alertBox('info', `${esc(o.by)} is picking this order.`) : `<p><span class="status" data-status="${o.status}">${STATUS[o.status]}</span></p>`}${lineList(false)}${canClaim || manager() ? `<div class="dock">${canClaim ? btn('claim', 'Claim', 'btn--primary btn--large btn--block', { arg: o.id, busy: 'Claiming…' }) : ''}${manager() ? btn('delete', 'Delete order', 'btn--quiet phone', { arg: o.id }) : ''}</div>` : ''}`)
+  }
+  if (o.closed) return focusShell(tag(o.type), `${head}${alertBox('warning', o.closed === 'cancelled' ? 'This order was cancelled on TCGplayer.' : 'This order is already finished on TCGplayer.', `<p>${o.closed === 'cancelled' ? 'Stop picking and put back any cards you pulled.' : 'Someone marked it shipped or ready for pickup. Check with them before you pull anything else.'} Then release it, and it leaves the list.</p>`)}${lineList(false)}<div class="dock">${btn('release', 'Release order', 'btn--primary btn--large btn--block', { arg: o.id, busy: 'Releasing…' })}</div>`)
+  const open = o.lines.filter((l) => !l.out).length
+  const finishBtn = btn('finish', `Finish picking · ${pl(pulled(o), 'card')}`, 'btn--primary btn--large btn--block', { arg: o.id, busy: 'Finishing…' })
+  if (!isPhone())
+    return focusShell(bar, `${head}${note}${lineList(true)}<div class="dock"><p class="secondary">${pulled(o)} of ${pl(cardsOf(o), 'card')} pulled${open ? ` · <span class="qty-high">${pl(open, 'product')} not looked at</span>` : ''}</p>${finishBtn}</div>`)
+  if (reviewing === o.id || arg === 'review')
+    return focusShell(bar, `<h1 tabindex="-1">Count the sleeve</h1>${note}<div class="stack center"><p class="big">${pulled(o)}</p><p>${pulled(o) === 1 ? 'card' : 'cards'} should be in your hand</p>${open ? `<p class="qty-high">${pl(open, 'product')} not looked at</p>` : ''}</div>${lineList(false)}<div class="dock">${finishBtn}${btn('backCards', 'Back to the cards', 'btn--quiet')}</div>`)
+  const i = Math.min(db.card, o.lines.length - 1), l = o.lines[i]
+  return focusShell(bar, `${note}<div class="stack"><div class="line spread"><h1 tabindex="-1" style="font-size:var(--font-size-h2)">${esc(l.set)}</h1><span class="secondary">Product ${i + 1} of ${o.lines.length}</span></div><div class="progress"><div class="progress__fill" style="width:${((i + 1) / o.lines.length) * 100}%"></div></div></div>
+    <section class="card stack center"><div class="art">No image</div><h2>${esc(l.name)}</h2><p><strong>${l.num}</strong> · <strong>${l.variant}</strong></p><p class="secondary">${l.cond}</p>${l.qty > 1 ? `<p class="qty-pull">${l.qty} copies to pull</p>` : ''}${l.out === 'issue' ? `<p class="qty-high">${l.issue}</p>` : ''}</section>
+    <div class="dock">${l.out === 'issue' ? btn('nextCard', 'Next card', 'btn--primary btn--large btn--block') : btn('picked', l.out ? 'Picked ✓' : l.qty > 1 ? `Pulled all ${l.qty}` : 'Picked', 'btn--primary btn--large btn--block', { arg: i })}<div class="line spread">${i ? btn('prevCard', 'Back', 'btn--quiet') : '<span></span>'}${l.out === 'issue' ? '' : btn('issue', 'Report issue', 'btn--quiet', { arg: i })}${btn('nextCard', i === o.lines.length - 1 ? 'Review' : 'Skip', 'btn--quiet')}</div></div>`)
+}
+const lineActs = (o, l, i) => l.out === 'picked' ? btn('undo', 'Picked ✓', '', { arg: i, label: `${l.name} picked. Undo` }) : l.out ? btn('undo', 'Clear issue', '', { arg: i, label: `Clear issue on ${l.name}` }) : btn('issue', 'Report issue', 'btn--quiet', { arg: i, label: `Report issue with ${l.name}` }) + btn('picked', l.qty > 1 ? `Pulled all ${l.qty}` : 'Picked', '', { arg: i, label: `Picked ${l.qty} ${l.name}` })
+const focusShell = (right, body) => `<main class="page narrow focus"><div class="appbar"><a class="btn btn--quiet btn--small" href="#home" data-f="out">‹ Home</a><span style="flex:1"></span>${right}</div>${body}</main>`
+
+function finish(o, d = db) {
+  d.end = { id: o.id, n: o.n, type: o.type, cards: pulled(o), held: held(o), left: o.lines.filter((l) => l.out !== 'picked').map((l) => `${l.name}: ${l.issue ?? 'Not looked at'}`), printed: false }
+  o.by = null
+  o.status = o.lines.some((l) => l.out === 'issue') ? 'needsAttention' : held(o) ? 'inProgress' : 'picked'
+}
+function finishPage() {
+  const e = db.end
+  if (!e) return focusShell('', `<h1 tabindex="-1">Nothing to finish</h1><p class="secondary">Pick an order first.</p><div><a class="btn" href="#home">Go to Home</a></div>`)
+  const t = TYPES[e.type], left = ready(e.type).length, other = e.type === 'pickup' ? 'shipping' : 'pickup', on = ready(other).length
+  const where = e.held ? `<div class="drop" data-status="needsAttention"><p>Put it in the</p><p class="drop__place">${ic('alert')}Review area</p><p class="small secondary">${e.type === 'pickup' ? 'Not the pickup bin' : 'Not with the orders to be packed'}</p></div>`
+    : `<div class="drop" data-type="${e.type}"><p>${t.verb}</p><p class="drop__place">${ic(t.icon)}${t.place}</p><p>${t.spot}</p></div>`
+  const print = btn('print', e.printed ? 'Print again' : e.held ? 'Print hold label' : 'Print label', `${e.printed ? '' : 'btn--primary'} btn--large btn--block`)
+  const next = left ? btn('next', `Next ${t.one}`, `${e.printed ? 'btn--primary' : ''} btn--large btn--block`, { arg: e.type, busy: 'Starting…' })
+    : `<div class="alert"><p>That was the last ${t.one}.</p>${on ? `<p>${pl(on, TYPES[other].one + ' is', TYPES[other].many + ' are')} ready to pick.</p>` : '<p>Nothing else is ready to pick.</p>'}</div>${!on ? `<a class="btn ${e.printed ? 'btn--primary' : ''} btn--large btn--block" href="#home" data-act-home>Go to Home</a>` : ''}${on ? btn('next', `Pick a ${TYPES[other].one}`, `${e.printed ? 'btn--primary' : ''} btn--large btn--block`, { arg: other, busy: 'Starting…' }) : ''}`
+  return focusShell(tag(e.type), `${db.note ? alertBox(db.note.kind, db.note.title) : ''}<div class="stack center"><h1 tabindex="-1">${e.held ? 'Pick ended: needs a manager' : 'Pick complete'}</h1><p class="secondary">${e.id}</p><p class="big">${e.cards}</p><p>${e.cards === 1 ? 'card' : 'cards'} ${e.held ? 'pulled' : 'in the sleeve'}</p></div>${e.held ? alertBox('warning', 'Still unresolved', e.left.map((x) => `<p>${esc(x)}</p>`).join('')) : ''}${where}
+    <div class="stack center"><p class="small secondary">Label preview</p><div class="paper"><span class="paper__qr"></span><div><p class="paper__code">ORDER ${e.n}</p><p class="small">${pl(e.cards, 'card')} · ${me()}</p><p class="line" style="gap:var(--space-1)">${e.held ? '<span class="paper__mark">HOLD</span>' : ''}<span class="paper__mark${e.held || e.type !== 'pickup' ? ' paper__mark--outline' : ''}">${t.mark}</span></p></div></div></div>
+    <div class="dock">${print}${next}</div>`)
+}
+
+/* ---------- small pages ---------- */
+const stub = (t) => `<p class="proto-note" data-proto-ui>${t}</p>`
+function packing() {
+  const l = sorted(toPack())
+  const row = (o) => `<li class="order"><div class="order__main"><p class="order__id"><strong>Order ${o.n}</strong><span class="type-icon phone" data-type="${o.type}" title="${TYPES[o.type].name}">${ic(TYPES[o.type].icon)}</span></p><div class="order__facts"><span style="grid-column:5">${o.id}</span><span class="order__type desk" data-type="${o.type}">${ic(TYPES[o.type].icon)}${TYPES[o.type].name}</span><span class="order__cards">${cardsOf(o)}<span class="phone"> ${cardsOf(o) === 1 ? 'card' : 'cards'}</span></span>${o.time ? `<span class="order__time">${when(o.time)}</span>` : ''}</div></div></li>`
+  return shell('packing', 'Packing', `${stub('Prototype note: the scan box and the scanned order stay as they are today. Only this waiting list changes.')}<section class="stack"><h2>Waiting to be packed · ${l.length}</h2>${l.length ? `<div class="orders--columns"><div class="orders__head" aria-hidden="true"><span>Order</span><span>Type</span><span>Cards</span><span>Ordered</span><span>TCGplayer order</span></div><ul class="orders">${l.map(row).join('')}</ul></div>` : '<p class="secondary">Nothing is waiting to be packed.</p>'}</section>`)
+}
+const employees = () => shell('employees', 'Manage Employees', stub('Prototype note: this page stays as it is today.'))
+function more() {
+  const r = (i, t, a) => `<${a.startsWith('#') ? `a href="${a}"` : `button data-act="${a}"`} class="link-row" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left;cursor:pointer" data-f="m-${a}">${ic(i)}<span class="link-row__title">${t}</span><span></span></${a.startsWith('#') ? 'a' : 'button'}>`
+  return shell('more', 'More', `<div class="link-rows">${r('bag', `Packing · ${toPack().length} waiting`, '#packing')}${manager() ? r('list', 'Manage Employees', '#employees') : ''}${r('home', 'Log out', 'logout')}</div>`)
+}
+const loggedOut = () => `<main class="page narrow"><h1 tabindex="-1">Logged out</h1>${stub('Prototype note: the PIN screen stays as it is today.')}<div><a class="btn btn--primary" href="#home">Log back in</a></div></main>`
+
+/* ---------- dialogs, toast ---------- */
+let dialog = null
+function openDialog(html, on = {}) {
+  dialog?.close()
+  const back = document.activeElement?.dataset?.f
+  const layer = $('#layer')
+  layer.innerHTML = `<div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt"></div></div>`
+  const box = $('.dialog', layer)
+  const d = {
+    locked: false,
+    update(h) { const f = document.activeElement?.dataset?.f; box.innerHTML = h; ($(`[data-f="${f}"]:not(:disabled)`, box) ?? $('input:not(:disabled),button:not(:disabled)', box))?.focus() },
+    close() { if (dialog !== d) return; dialog = null; layer.innerHTML = ''; on.closed?.(); if (back) $(`[data-f="${CSS.escape(back)}"]`)?.focus() },
+  }
+  dialog = d
+  box.innerHTML = html
+  $('input,button', box)?.focus()
+  layer.onclick = (e) => { if (d.locked) return; if (e.target.closest('[data-close]') || e.target.classList.contains('overlay')) return d.close(); on.click?.(e) }
+  layer.onchange = (e) => on.change?.(e)
+  layer.oninput = (e) => on.input?.(e)
+  layer.onkeydown = (e) => {
+    if (e.key === 'Escape' && !d.locked) { e.stopPropagation(); d.close() }
+    if (e.key !== 'Tab') return
+    const f = [...box.querySelectorAll('input,button,select,a')].filter((x) => !x.disabled)
+    if (!f.length) return e.preventDefault()
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f.at(-1).focus() } else if (!e.shiftKey && document.activeElement === f.at(-1)) { e.preventDefault(); f[0].focus() }
+  }
+  return d
+}
+function confirmDialog({ title, body = '', keep, go, danger, word, busyLabel, onGo, onKeep }) {
+  let went = false
+  const d = openDialog(`<h2 id="dt">${title}</h2><div class="dialog__body">${body}${word ? `<div class="field"><label class="field__label" for="w">Type ${word} to confirm</label><input class="input" id="w" autocomplete="off"></div>` : ''}</div><div class="dialog__actions"><button class="btn" data-close>${keep}</button><button class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-go ${word ? 'disabled' : ''}>${go}</button></div>`, {
+    input(e) { $('[data-go]').disabled = e.target.value.trim() !== word },
+    async click(e) { const b = e.target.closest('[data-go]'); if (!b) return; if (busyLabel) { d.locked = true; b.innerHTML = `<span class="spinner"></span>${busyLabel}`; b.disabled = true; await wait(600) } went = true; d.close(); onGo() },
+    closed() { if (!went) onKeep?.() },
+  })
+}
+let toastT
+function toast(m) { const t = $('#toasts'); clearTimeout(toastT); t.innerHTML = `<div class="toast" style="${isPhone() ? 'bottom:150px' : ''}">${ic('check')}${m}</div>`; toastT = setTimeout(() => (t.innerHTML = ''), 4000) }
+
+/* ---------- actions ---------- */
+const go = (h) => { if (location.hash === h) render(true); else location.hash = h }
+async function withBusy(k, ms = 600) { busy = k; render(); await wait(ms); busy = null }
+async function begin(o, k) {
+  db.note = null
+  await withBusy(k)
+  const m = mine()
+  if (m && m !== o) { db.note = { kind: 'warning', title: `You're already picking ${m.id}.`, body: 'Finish or release it first.' }; return render() }
+  if (db.trap && o) {
+    db.trap = false; o.by = 'Sam'; o.status = 'inProgress'
+    const n = ready(o.type)[0]
+    db.note = { kind: 'warning', title: `Sam just started ${o.id}.`, body: route().screen === 'home' && n ? 'The next one is ready below.' : 'Choose another order.' }
+    save(); return render()
+  }
+  if (o.by && o.by !== me()) { db.note = { kind: 'warning', title: `${o.by} is picking ${o.id}.` }; return render() }
+  o.by = me(); if (o.status === 'ready' || o.status === 'picked') o.status = 'inProgress'
+  db.card = 0; reviewing = null; save(); go(`#pick/${o.id}`)
+}
+function askDelete(l) {
+  const one = l.length === 1, n = (f) => l.filter(f).length, has = (k) => pl(k, 'order') + (k === 1 ? ' has' : ' have')
+  const active = l.filter((o) => o.by), issues = n((o) => o.status === 'needsAttention'), done = n((o) => ['picked', 'packed'].includes(o.status))
+  const started = n((o) => !o.by && o.status === 'inProgress')
+  const all = l.length === db.orders.length, risky = l.some(touched)
+  const parts = ['pickup', 'shipping'].filter((t) => n((o) => o.type === t)).map((t) => pl(n((o) => o.type === t), TYPES[t].one, TYPES[t].many)).join(' and ')
+  const warn = one
+    ? [active[0] && `${active[0].by === me() ? 'You are' : esc(active[0].by) + ' is'} picking this order right now.`, issues && 'This order has an unresolved picking issue.', done && 'This order has already been picked.', started && 'Picking has started on this order.']
+    : [active.length && `${pl(active.length, 'order')} ${active.length === 1 ? 'is' : 'are'} being picked right now by ${[...new Set(active.map((o) => (o.by === me() ? 'you' : esc(o.by))))].join(', ')}.`, issues && `${has(issues)} an unresolved picking issue.`, started && `${has(started)} picking already started.`, done && `${has(done)} already been picked or packed.`]
+  const before = new Map(l.map((o) => [o.id, o.by]))
+  confirmDialog({
+    title: one ? `Delete order ${l[0].id}?` : `Delete ${all ? 'all ' : ''}${l.length} orders?`,
+    body: `${one ? '' : `<p>${parts}.</p>`}${risky ? `<div class="alert alert--warning">${warn.filter(Boolean).map((w) => `<p>${w}</p>`).join('')}</div>` : ''}<p>This can't be undone. ${one ? "If it's" : 'Any'} still open on TCGplayer${one ? ', it' : ''} will come back on the next update, ready to pick${risky ? ' again' : ''}.</p>`,
+    keep: one ? 'Keep order' : 'Keep orders', go: one ? 'Delete order' : 'Delete orders', danger: true, word: !one && (all || risky) ? 'DELETE' : '', busyLabel: 'Deleting…',
+    onGo() {
+      if (db.trap) { db.trap = false; l[0].by = 'Sam'; l[0].status = 'inProgress' }
+      const kept = l.filter((o) => o.by && o.by !== before.get(o.id)), c = l.length - kept.length
+      db.orders = db.orders.filter((o) => !l.includes(o) || kept.includes(o)); picked.clear()
+      const note = kept.length ? { kind: 'warning', title: `${kept[0].id} was kept.`, body: `${kept[0].by} started picking it after you pressed Delete.` } : null
+      if (route().screen !== 'orders') go('#orders')
+      setTimeout(() => { db.note = note; render(true); if (c) toast(`${pl(c, 'order')} deleted`) }, 50)
+    },
+  })
+}
+const cur = () => { const a = route().arg; return find(a) ?? find(db.demo) }
+const advance = () => { const o = cur(); if (db.card >= o.lines.length - 1) reviewing = o.id; else db.card++; render(true) }
+const ACT = {
+  menu() { menuOpen = !menuOpen; render() },
+  logout() { menuOpen = false; go('#logged-out') },
+  homeTab(t) { db.homeTab = t; db.note = null; render() },
+  tab(t) { picked.clear(); db.tab = t; db.note = null; render() },
+  pickStatus() {
+    const l = db.orders.filter((o) => db.tab === 'all' || o.type === db.tab), n = (k) => l.filter((o) => k === 'any' || o.status === k).length
+    const d = openDialog(`<h2 id="dt">${db.tab === 'all' ? 'Orders' : TYPES[db.tab].name}: choose a status</h2><div class="choices">${[['any', 'Any status'], ...Object.entries(STATUS)].map(([k, t]) => `<button class="choice" data-status-pick="${k}" aria-pressed="${k === db.status}">${k === db.status ? ic('check') : '<span></span>'}<span>${t}</span><span class="choice__count">${n(k)}</span></button>`).join('')}</div>`, {
+      click(e) { const b = e.target.closest('[data-status-pick]'); if (!b) return; d.close(); ACT.status(b.dataset.statusPick); $('[data-f=status]')?.focus() },
+    })
+    $('.overlay').classList.add('overlay--sheet'); $('.choice[aria-pressed=true]')?.focus()
+  },
+  status(s) { picked.clear(); db.status = s; db.note = null; render() },
+  async retry(to) { await withBusy('retry' + to); go('#' + to) },
+  start: (id) => begin(find(id), 'start' + id),
+  claim: (id) => begin(find(id), 'claim' + id),
+  next: (t) => begin(ready(t)[0], 'next' + t),
+  async release(id) { await withBusy('release' + id); const o = find(id); o.by = null; if (o.closed) { db.orders = db.orders.filter((x) => x !== o); go('#orders'); return toast(`${o.id} released and taken off the list`) } o.status = o.lines.some((l) => l.out === 'issue') ? 'needsAttention' : o.lines.some((l) => l.out) ? 'inProgress' : 'ready'; go('#orders'); toast(`${o.id} released`) },
+  picked(i) { const l = cur().lines[i]; l.out = 'picked'; delete l.issue; save(); if (isPhone()) advance(); else render() },
+  undo(i) { const l = cur().lines[i]; l.out = null; delete l.issue; render() },
+  nextCard: advance,
+  prevCard() { db.card = Math.max(0, db.card - 1); render(true) },
+  backCards() { reviewing = null; if (route().arg === 'review') go(`#pick/${db.demo}`); else render(true) },
+  issue(i) {
+    const o = cur(), l = o.lines[i]
+    const d = openDialog(`<h2 id="dt">Report an issue</h2><div class="dialog__body"><p>${esc(l.name)}</p><div class="field"><label class="field__label" for="it">What's wrong?</label><select class="select" id="it">${ISSUES.map((x) => `<option>${x}</option>`).join('')}</select></div></div><div class="dialog__actions"><button class="btn" data-close>Cancel</button><button class="btn btn--primary" data-go>Report issue</button></div>`, {
+      click(e) { if (!e.target.closest('[data-go]')) return; l.out = 'issue'; l.issue = $('#it').value; save(); d.close(); if (isPhone()) advance(); else render() },
+    })
+  },
+  async finish(id) { await withBusy('finish' + id, 800); finish(find(id)); reviewing = null; save(); go('#finish') },
+  print() { db.end.printed = true; save(); render(); toast('Label sent to the printer'); $('[data-act="next"]')?.focus() },
+  settings() { settingsDialog() },
+  run() { run('api') },
+  file() { db.file = 'packing-slip-example.pdf'; render() },
+  runPdf() { run('pdf') },
+  stop() { const api = db.run?.source === 'api'; confirmDialog({ title: api ? 'Stop this update?' : 'Stop this import?', body: '<p>Changes made so far stay. The rest of the new orders will not come in.</p>', keep: api ? 'Keep updating' : 'Keep importing', go: api ? 'Stop update' : 'Stop import', onGo: stopRun }) },
+  clearPicked() { picked.clear(); render() },
+  deletePicked() { askDelete(db.orders.filter((o) => picked.has(o.id))) },
+  delete(id) { askDelete([find(id)]) },
+}
+
+/* ---------- routing ---------- */
+const STATES = {
+  home: ['', 'no-pickups', 'pickups-off', 'holding', 'taken', 'empty', 'loading', 'slow', 'error', 'lots', 'long'],
+  orders: ['', 'holding', 'taken', 'empty', 'loading', 'slow', 'error', 'lots', 'long'],
+  import: ['', 'settings', 'settings-save-fails', 'processing-on', 'pickups-off', 'running', 'done', 'no-new', 'only-finished', 'one-rejected', 'tcgplayer-down', 'cancelled', 'slow-import', 'packing-slip', 'loading', 'error'],
+  pick: ['claimed', 'shipping-free', 'other', 'issue', 'review', 'long', 'cancelled-on-tcgplayer', 'finished-on-tcgplayer', 'gone', 'loading', 'error'],
+  finish: ['pickup', 'shipping', 'held', 'runs-out'],
+  packing: ['', 'empty'], more: [''], employees: [''],
+}
+function route() {
+  const [path, q] = location.hash.slice(1).split('?')
+  const [screen, ...r] = (path || 'home').split('/')
+  return { screen, arg: decodeURIComponent(r.join('/')), q: new URLSearchParams(q) }
+}
+const VIEWS = { home, orders, import: importPage, pick, finish: finishPage, packing, employees, more, 'logged-out': loggedOut }
+let last = null
+function render(moveFocus) {
+  const r = route(), f = document.activeElement?.dataset?.f
+  $('#app').innerHTML = (VIEWS[r.screen] ?? home)(r.arg)
+  const pa = $('[data-pickall]'); if (pa) pa.indeterminate = picked.size > 0 && !pa.checked
+  document.title = `${$('h1')?.innerText.trim() ?? ''} · Loot Singles`
+  if (moveFocus) { scrollTo(0, 0); $('h1')?.focus({ preventScroll: true }) } else if (f && !dialog) $(`#app [data-f="${CSS.escape(f)}"]`)?.focus({ preventScroll: true })
+  panel(); save()
+}
+let slowT, reverting = false
+function onHash() {
+  if (reverting) { reverting = false; return }
+  if (db.run && route().screen !== 'import') {
+    const target = location.hash
+    reverting = true; location.hash = last ?? '#import'
+    return confirmDialog({ title: 'Leave and stop this import?', body: '<p>Orders that already came in stay. The rest will not be imported.</p>', keep: 'Stay and continue', go: 'Leave and stop', onGo() { stopRun(); location.hash = target } })
+  }
+  dialog?.close()
+  const r = route(), key = `${r.screen}/${r.arg}`
+  const isScenario = r.arg && STATES[r.screen]?.includes(r.arg)
+  if (isScenario && scenario !== key) { runToken++; db = seed(key); scenario = key }
+  if (last !== null && last !== location.hash && !isScenario) { if (r.screen !== 'import') db.last = null; db.note = null }
+  if (r.screen === 'orders' && !r.arg && !/^#(orders|pick)/.test(last ?? '#orders')) { db.status = 'any'; db.tab = 'all' }
+  if (r.q.has('status')) { db.status = r.q.get('status'); db.tab = 'all' }
+  menuOpen = false; picked.clear(); busy = null; reviewing = null; slowLong = false; clearTimeout(slowT)
+  if (r.arg === 'slow') slowT = setTimeout(() => { slowLong = true; render(); slowT = setTimeout(() => go('#' + r.screen), 3000) }, 2000)
+  last = location.hash
+  render(true)
+  if (r.screen === 'import' && isScenario && !db.last) ({ settings: () => settingsDialog(), 'settings-save-fails': () => settingsDialog({ fail: true }), running: () => run('api', { slow: true }), 'slow-import': () => run('api', { slow: true }), done: () => run('api'), 'no-new': () => run('api'), 'only-finished': () => run('api'), 'one-rejected': () => run('api', { partial: true }), 'tcgplayer-down': () => run('api', { fail: true }), cancelled: () => { run('api', { slow: true }); setTimeout(stopRun, 100) } })[r.arg]?.()
+}
+addEventListener('hashchange', onHash)
+document.addEventListener('change', (e) => {
+  const p = e.target.dataset.pick
+  if (p) { e.target.checked ? picked.add(p) : picked.delete(p); return render() }
+  if ('pickall' in e.target.dataset) { document.querySelectorAll('[data-pick]:not(:disabled)').forEach((x) => (e.target.checked ? picked.add(x.dataset.pick) : picked.delete(x.dataset.pick))); return render() }
+  if (e.target.dataset.pdf) { db.pdfType = e.target.dataset.pdf; render() } })
+addEventListener('beforeunload', (e) => { if (db.run) e.preventDefault() })
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('#app [data-act]')
+  if (b && e.detail > 1 && ['picked', 'undo', 'nextCard'].includes(b.dataset.act)) return
+  if (b && !b.disabled) return ACT[b.dataset.act]?.(b.dataset.arg)
+  if (menuOpen && !e.target.closest('.menu')) { menuOpen = false; render() }
+})
+let wasPhone = isPhone()
+addEventListener('resize', () => { if (isPhone() !== wasPhone) { wasPhone = isPhone(); render() } })
+document.addEventListener('keydown', (e) => {
+  if (e.key === '?' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { $('#proto').hidden = !$('#proto').hidden; $('#protoBtn').hidden = false }
+  if (e.key === 'Escape' && menuOpen) { menuOpen = false; render(); $('[data-f=menu]')?.focus() }
+})
+
+/* ---------- state switcher ---------- */
+$('#protoBtn').onclick = () => ($('#proto').hidden = !$('#proto').hidden)
+function panel() {
+  const h = location.hash || '#home', p = $('#proto'), top = p.scrollTop
+  p.innerHTML = `<b>PROTOTYPE</b> (? hides this)<br><label>Signed in as <select id="role"><option value="manager" ${manager() ? 'selected' : ''}>Robin, manager</option><option value="picker" ${manager() ? '' : 'selected'}>Alex, picker</option></select></label> <button id="reset">Start over</button>${Object.entries(STATES).map(([s, l]) => `<h2>${s}</h2><ul>${l.map((x) => { const t = `#${s}${x ? '/' + x : ''}`; return `<li><a href="${t}" ${t === h ? 'aria-current="true"' : ''}>${x || 'normal'}</a></li>` }).join('')}</ul>`).join('')}`
+  p.scrollTop = top
+  $('#role').onchange = (e) => { const was = me(); db.role = e.target.value; db.orders.forEach((o) => { if (o.by === was) o.by = me() }); render() }
+  $('#reset').onclick = () => { runToken++; db = { role: db.role }; db = seed(); scenario = null; last = null; go('#home') }
+}
+$('#proto').addEventListener('click', (e) => {
+  const a = e.target.closest('a'); if (!a) return
+  e.preventDefault(); runToken++; db.run = null
+  const h = a.getAttribute('href'); scenario = null
+  if (!h.includes('/')) db = seed()
+  if (location.hash === h) onHash(); else location.hash = h
+})
+onHash()
+</script>
+</body>
+</html>

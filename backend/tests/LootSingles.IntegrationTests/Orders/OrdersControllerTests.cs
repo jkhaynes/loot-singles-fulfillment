@@ -411,7 +411,7 @@ public sealed class OrdersControllerTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(
-            ["A-ORDER", "B-ORDER", "C-ORDER"],
+            ["C-ORDER", "A-ORDER", "B-ORDER"],
             document
                 .RootElement.EnumerateArray()
                 .Select(item => item.GetProperty("tcgplayerOrderId").GetString()!)
@@ -423,11 +423,11 @@ public sealed class OrdersControllerTests
             {
                 Assert.Equal(
                     [
-                        "canDelete",
+                        "cardCount",
                         "claimedByEmployeeId",
                         "claimedByEmployeeName",
-                        "deleteBlockedReason",
-                        "importedAt",
+                        "fulfillmentType",
+                        "orderedAt",
                         "orderId",
                         "status",
                         "tcgplayerOrderId",
@@ -444,6 +444,81 @@ public sealed class OrdersControllerTests
         Assert.DoesNotContain("customer", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("address", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("importAttempt", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // 023: the longest-waiting customer at the top.
+    [Fact]
+    public async Task Get_ListsOldestCustomerOrderFirst_AndPickedAndPackedOrdersLast()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        using var client = await LoginAsync(factory);
+        var early = DateTimeOffset.Parse("2026-08-20T09:00:00Z");
+        var late = DateTimeOffset.Parse("2026-08-21T09:00:00Z");
+        Order Ordered(string id, DateTimeOffset? orderedAt, DateTimeOffset importedAt)
+        {
+            var order = NewOrder(id, importedAt);
+            order.OrderedAt = orderedAt;
+            return order;
+        }
+        Order Finished(string id, OrderStatus status)
+        {
+            var order = Ordered(id, early.AddDays(-9), early);
+            order.Status = status;
+            return order;
+        }
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.AddRange(
+                // Imported first, but the customer ordered last.
+                Ordered("ORDERED-LATE", late, early),
+                Ordered("TIE-B", early, early),
+                Ordered("TIE-A", early, late),
+                Ordered("NO-TIME-IMPORTED-LATE", null, late),
+                Ordered("NO-TIME-IMPORTED-EARLY", null, early),
+                Finished("PACKED", OrderStatus.Packed),
+                Finished("PICKED", OrderStatus.Picked)
+            );
+            return Task.CompletedTask;
+        });
+
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/api/orders"));
+
+        Assert.Equal(
+            [
+                "NO-TIME-IMPORTED-EARLY",
+                "NO-TIME-IMPORTED-LATE",
+                "TIE-A",
+                "TIE-B",
+                "ORDERED-LATE",
+                "PACKED",
+                "PICKED",
+            ],
+            document
+                .RootElement.EnumerateArray()
+                .Select(item => item.GetProperty("tcgplayerOrderId").GetString()!)
+        );
+    }
+
+    [Fact]
+    public async Task Get_CountsEveryCopyOfEveryCard()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        using var client = await LoginAsync(factory);
+        var order = NewOrder("CARDS", DateTimeOffset.UtcNow);
+        order.OrderLines.Add(NewOrderLine("Genesect ex", "SV", null, "Near Mint", 3));
+        order.OrderLines.Add(NewOrderLine("Pikachu", "Base Set", null, "Near Mint", 1));
+        await factory.SeedAsync(context =>
+        {
+            context.Orders.Add(order);
+            return Task.CompletedTask;
+        });
+
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/api/orders"));
+
+        Assert.Equal(
+            4,
+            Assert.Single(document.RootElement.EnumerateArray()).GetProperty("cardCount").GetInt32()
+        );
     }
 
     // 015-pick-completion T015: POST /api/orders/{orderId}/lines/{lineId}/pick.
@@ -1221,6 +1296,7 @@ public sealed class OrdersControllerTests
         new()
         {
             TcgplayerOrderId = id,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = importedAt,
         };

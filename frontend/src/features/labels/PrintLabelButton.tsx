@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { getOrderLabel, OrderNotFoundError, OrderNotStartedError } from '../orders/ordersApi'
+import {
+  getOrderLabel,
+  OrderClosedError,
+  OrderNotFoundError,
+  OrderNotStartedError,
+} from '../orders/ordersApi'
 import type { LabelContent } from '../orders/ordersApi'
 import { PrintableLabel } from './PrintableLabel'
 
@@ -19,6 +24,8 @@ export interface PrintLabelButtonProps {
   children?: string
   /** Called when the order turns out to have been deleted, so the page can drop its stale view. */
   onOrderGone?: () => void
+  /** Called when the order turns out to have been closed on TCGplayer: it gets no label. */
+  onOrderClosed?: () => void
 }
 
 export function PrintLabelButton({
@@ -26,6 +33,7 @@ export function PrintLabelButton({
   className,
   children,
   onOrderGone,
+  onOrderClosed,
 }: PrintLabelButtonProps) {
   const [label, setLabel] = useState<LabelContent | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -49,12 +57,15 @@ export function PrintLabelButton({
     } catch (caught) {
       shouldPrint.current = false
       if (caught instanceof OrderNotFoundError) onOrderGone?.()
+      if (caught instanceof OrderClosedError) onOrderClosed?.()
       setError(
         caught instanceof OrderNotFoundError
           ? 'This order no longer exists. It may have been deleted.'
           : caught instanceof OrderNotStartedError
             ? 'Nothing has been picked on this order yet, so there is no label to print.'
-            : "Couldn't load this order's label. Try again.",
+            : caught instanceof OrderClosedError
+              ? 'This order was closed on TCGplayer, so there is no label to print.'
+              : "Couldn't load this order's label. Try again.",
       )
     } finally {
       setIsLoading(false)

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace LootSingles.Infrastructure.Tcgplayer;
@@ -13,9 +14,23 @@ public sealed record TcgplayerOrderDetails
     [JsonPropertyName("orderNumber")]
     public string? OrderNumber { get; init; }
 
-    /// <summary>Recognises an in-store pickup order, which is not imported (FR-004).</summary>
+    /// <summary>Tells an in-store pickup from a shipping order (023).</summary>
     [JsonPropertyName("orderDeliveryTypeId")]
     public int? OrderDeliveryTypeId { get; init; }
+
+    /// <summary>The status of a shipping order. A pickup's is the pickup status (023).</summary>
+    [JsonPropertyName("orderStatusTypeId")]
+    public int? OrderStatusTypeId { get; init; }
+
+    [JsonPropertyName("orderPickupStatusTypeId")]
+    public int? OrderPickupStatusTypeId { get; init; }
+
+    /// <summary>
+    /// When the customer ordered, read by <see cref="TcgplayerOrderTime"/>. Unparsed, so a date in
+    /// an unexpected form costs only the date and never the response.
+    /// </summary>
+    [JsonPropertyName("orderedOn")]
+    public JsonElement? OrderedOn { get; init; }
 
     /// <summary>Total units in the order: the sum of line quantities (live-confirmed 2026-10-09).</summary>
     [JsonPropertyName("productCount")]
@@ -130,8 +145,8 @@ public sealed record TcgplayerStoreSelf
 }
 
 /// <summary>
-/// One row of <c>GET /stores/{storeKey}/orders/manifest</c>: the id lists the configured open
-/// order names resolve in (FR-004). The manifest's other lists are not read.
+/// One row of <c>GET /stores/{storeKey}/orders/manifest</c>: the id lists that the statuses,
+/// order types and delivery type the import needs are looked up in by name. The manifest's other lists are not read.
 /// </summary>
 public sealed record TcgplayerOrderManifest
 {

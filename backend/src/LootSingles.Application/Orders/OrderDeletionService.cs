@@ -2,57 +2,24 @@ using Microsoft.Extensions.Logging;
 
 namespace LootSingles.Application.Orders;
 
-/// <summary>
-/// Manager/Admin order deletion (021-local-mock-orders). The role check is the controller's; the
-/// production-versus-Development rule is applied by the repository from <c>allowTouched</c>.
-/// </summary>
+/// <summary>Manager/Admin order deletion (021, 023). The role check is the controller's.</summary>
 public sealed class OrderDeletionService(
     IOrderDeletionRepository repository,
-    OrderDeletionOptions options,
     TimeProvider timeProvider,
     ILogger<OrderDeletionService> logger
 )
 {
-    public async Task<OrderDeletionResult> DeleteAsync(
-        int orderId,
-        int managerId,
+    public Task<OrderDeletionCheck> CheckAsync(
+        IReadOnlyCollection<int> orderIds,
         CancellationToken cancellationToken
-    )
-    {
-        var attempt = await repository.DeleteAsync(
-            orderId,
-            managerId,
-            timeProvider.GetUtcNow(),
-            options.AllowTouchedOrders,
-            cancellationToken
-        );
+    ) => repository.CheckAsync(orderIds, timeProvider.GetUtcNow(), cancellationToken);
 
-        switch (attempt.Outcome)
-        {
-            case OrderDeletionOutcome.Deleted:
-                logger.LogInformation(
-                    "Manager {ManagerId} deleted order {OrderId} ({TcgplayerOrderId}).",
-                    managerId,
-                    orderId,
-                    attempt.TcgplayerOrderId
-                );
-                return OrderDeletionResult.Deleted;
-            case OrderDeletionOutcome.NotFound:
-                return OrderDeletionResult.NotFound;
-            case OrderDeletionOutcome.AlreadyDeleted:
-                return OrderDeletionResult.AlreadyDeleted;
-            case OrderDeletionOutcome.ClaimedBefore:
-                return OrderDeletionResult.ClaimedBefore;
-            default:
-                throw new ArgumentOutOfRangeException(
-                    nameof(attempt),
-                    attempt.Outcome,
-                    "Unknown order deletion outcome."
-                );
-        }
-    }
-
-    public async Task<OrderDeleteAllResult> DeleteAllAsync(
+    /// <summary>
+    /// <paramref name="asOf"/> is the time the check gave. Null when it is in the future, which no
+    /// check gives and which would delete orders claimed since.
+    /// </summary>
+    public async Task<OrderDeletion?> DeleteAsync(
+        IReadOnlyCollection<int> orderIds,
         int managerId,
         DateTimeOffset asOf,
         CancellationToken cancellationToken
@@ -61,40 +28,23 @@ public sealed class OrderDeletionService(
         var now = timeProvider.GetUtcNow();
         if (asOf > now)
         {
-            return OrderDeleteAllResult.InvalidAsOf;
+            return null;
         }
 
-        var counts = await repository.DeleteAllAsync(
+        var deletion = await repository.DeleteAsync(
+            orderIds,
             managerId,
             now,
             asOf,
-            options.AllowTouchedOrders,
             cancellationToken
         );
 
         logger.LogInformation(
             "Manager {ManagerId} deleted {DeletedCount} orders; {KeptCount} kept.",
             managerId,
-            counts.DeletedCount,
-            counts.KeptCount
+            deletion.DeletedCount,
+            deletion.Kept.Count
         );
-        return OrderDeleteAllResult.Done(counts.DeletedCount, counts.KeptCount);
-    }
-
-    public async Task<OrderDeletionSummary> GetSummaryAsync(CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow();
-        var counts = await repository.GetSummaryAsync(
-            now,
-            options.AllowTouchedOrders,
-            cancellationToken
-        );
-        return new OrderDeletionSummary(
-            now,
-            counts.DeletableCount,
-            counts.KeptCount,
-            counts.ClaimedCount,
-            counts.WithUnresolvedIssueCount
-        );
+        return deletion;
     }
 }

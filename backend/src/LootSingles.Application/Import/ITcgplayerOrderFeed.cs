@@ -51,8 +51,22 @@ public interface ITcgplayerOrderFeed
     /// </summary>
     int PageSize { get; }
 
-    /// <summary>Lists the order numbers of the store's open orders.</summary>
-    Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(CancellationToken cancellationToken);
+    /// <summary>
+    /// Lists the order numbers of the store's open orders that <paramref name="settings"/> imports.
+    /// </summary>
+    Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
+        ImportSettings settings,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// What TCGplayer says now about orders that are already here. An order it doesn't return is
+    /// left out, never reported as finished.
+    /// </summary>
+    Task<IReadOnlyList<TcgplayerOrderState>> GetOrderStatesAsync(
+        IReadOnlyList<string> orderNumbers,
+        CancellationToken cancellationToken
+    );
 
     /// <summary>Fetches the given orders, with their items, as import candidates.</summary>
     /// <returns>

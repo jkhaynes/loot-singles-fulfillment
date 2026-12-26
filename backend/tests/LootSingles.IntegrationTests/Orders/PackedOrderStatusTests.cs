@@ -315,6 +315,7 @@ public sealed class PackedOrderStatusTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.Parse("2026-09-01T12:00:00Z"),
         };

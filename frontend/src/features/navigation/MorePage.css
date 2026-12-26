@@ -1,0 +1,8 @@
+/* A button that looks like the link rows around it. */
+.more-page__button {
+  width: 100%;
+  border-width: 0 0 1px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}

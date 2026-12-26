@@ -30,32 +30,34 @@ public sealed class SqlServerQueryTranslationTests(SqlServerContainerFixture fix
         var (context, commands) = CreateObservedContext(lease);
         await using (context)
         {
-            var result = await new OrderRepository(context).GetAllAsync(
-                true,
-                false,
-                CancellationToken.None
-            );
-            Assert.Equal(["A", "B", "C"], result.Select(row => row.TcgplayerOrderId));
+            var result = await new OrderRepository(context).GetAllAsync(CancellationToken.None);
+            Assert.Equal(["C", "A", "B"], result.Select(row => row.TcgplayerOrderId));
         }
 
         Assert.Contains("ORDER BY", commands.Single(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task Dashboard_repository_orders_offsets_and_ties_in_sql()
+    public async Task Dashboard_repository_finds_the_next_order_in_sql()
     {
         await using var lease = await fixture.CreateDatabaseLeaseAsync();
         await SeedOrdersAsync(lease);
         var (context, commands) = CreateObservedContext(lease);
         await using (context)
         {
-            var result = await new DashboardRepository(context).GetReadyOrderSummariesAsync(
+            var result = await new DashboardRepository(context).GetAsync(
+                employeeId: 1,
                 CancellationToken.None
             );
-            Assert.Equal(["C", "A", "B"], result.Select(row => row.TcgplayerOrderId));
+            Assert.Equal("C", result.ReadyToPick[FulfillmentType.Shipping].Next?.TcgplayerOrderId);
         }
 
-        Assert.Contains("ORDER BY", commands.Single(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            commands,
+            command =>
+                command.Contains("TOP(1)", StringComparison.OrdinalIgnoreCase)
+                && command.Contains("ORDER BY", StringComparison.OrdinalIgnoreCase)
+        );
     }
 
     [Fact]
@@ -116,6 +118,7 @@ public sealed class SqlServerQueryTranslationTests(SqlServerContainerFixture fix
         new()
         {
             TcgplayerOrderId = identifier,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = importedAt,
             OrderLines = [CreateLine()],

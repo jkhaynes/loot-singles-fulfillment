@@ -32,7 +32,6 @@ export interface SetGroup {
 export interface OrderProgress {
   resolvedProducts: number
   totalProducts: number
-  accountedCards: number
   totalCards: number
   currentSetName: string
   currentSetPosition: number
@@ -189,17 +188,12 @@ export function setGroupOf(groups: SetGroup[], lineId: number): SetGroup | null 
 export function computeProgress(groups: SetGroup[], currentLineId: number | null): OrderProgress {
   let resolvedProducts = 0
   let totalProducts = 0
-  let accountedCards = 0
   let totalCards = 0
 
   for (const group of groups) {
     totalProducts += group.productCount
     totalCards += group.cardCount
     resolvedProducts += group.resolvedProductCount
-
-    for (const line of group.lines) {
-      if (isResolved(line)) accountedCards += line.quantity
-    }
   }
 
   // No current line means no position to report. The whole-order view calls it that way, and an
@@ -212,7 +206,6 @@ export function computeProgress(groups: SetGroup[], currentLineId: number | null
   return {
     resolvedProducts,
     totalProducts,
-    accountedCards,
     totalCards,
     currentSetName: currentGroup?.setName ?? '',
     // Position is reported within the set, not the order (FR-022) — it answers "how much of
@@ -220,4 +213,12 @@ export function computeProgress(groups: SetGroup[], currentLineId: number | null
     currentSetPosition: indexInSet + 1,
     currentSetSize: currentGroup?.lines.length ?? 0,
   }
+}
+
+/** Physical cards the picker should be holding: what was pulled, not what was ordered. */
+export function pulledCardCount(groups: SetGroup[]): number {
+  return groups
+    .flatMap((group) => group.lines)
+    .filter((line) => line.pickOutcome === 'picked')
+    .reduce((total, line) => total + line.quantity, 0)
 }

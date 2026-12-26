@@ -47,7 +47,7 @@ New values are appended, so existing stored integers keep their meaning.
 | `IncompleteOrder` | Per order | The order's lines could not all be retrieved, or their quantities don't match its product count. Nothing is created for that order. |
 | `TcgplayerUnavailable` | Attempt | TCGplayer could not be reached, timed out, or returned 5xx or 429. |
 | `TcgplayerAccessRefused` | Attempt | TCGplayer rejected the store's credentials (401 after one refresh, or 403). |
-| `TcgplayerResponseInvalid` | Attempt or per order | A response didn't have the documented shape, a configured open order status, open pickup status or order type name is missing from the manifest, or paging stalled. It is attempt-wide when search or manifest is affected, and per order when only that order's items or details are (including TCGplayer returning no details for it). |
+| `TcgplayerResponseInvalid` | Attempt or per order | A response didn't have the documented shape, a status the store can import or a configured order type name is missing from the manifest, or paging stalled. It is attempt-wide when search or manifest is affected, and per order when only that order's items or details are (including TCGplayer returning no details for it). |
 | `TcgplayerNotConfigured` | Attempt | No TCGplayer credentials are configured in this environment. No call was made. |
 
 `ImportOrderResult` is unchanged. API orders record `SourceOrderIdentifier` = the TCGplayer order number.
@@ -110,7 +110,7 @@ Response DTOs declare **only** the fields read (research.md §5–§7). There is
 | SKU | `skuId`, `productId` |
 | Product | `productId`, `imageUrl`, `extendedData[] {name, value}` |
 
-**Open orders** (FR-004, research.md §3): `TcgplayerOpenOrderIds` holds the ids the manifest resolved for the configured open order statuses, open pickup statuses and order types, and for the `InStorePickup` delivery type. The search sends the first three as its filters; the feed then drops searched orders whose details carry the in-store pickup delivery type. No order's status is re-checked.
+**Open orders** (research.md §3; changed by 023): `TcgplayerManifestIds` holds the ids the manifest resolved for the statuses the store can import, the configured order types and the `InStorePickup` delivery type. The store's choice picks the status ids the search sends, always with all three filters; the feed then drops searched orders of a type the store has turned off, by the delivery type in their details. No order's status is re-checked.
 
 `TcgplayerOptions` (configuration section `Tcgplayer`) is defined in [contracts/configuration.md](contracts/configuration.md).
 

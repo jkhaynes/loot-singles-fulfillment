@@ -26,6 +26,18 @@ public class Order
     public OrderStatus Status { get; set; }
 
     /// <summary>
+    /// Whether the customer collects this order or it is shipped (023). Set when the order is
+    /// created; only an update from TCGplayer corrects it.
+    /// </summary>
+    public required FulfillmentType FulfillmentType { get; set; }
+
+    /// <summary>
+    /// When the customer placed this order, if TCGplayer said (023). Null means not known; the
+    /// import time is never shown in its place.
+    /// </summary>
+    public DateTimeOffset? OrderedAt { get; set; }
+
+    /// <summary>
     /// The timestamp when this order was imported.
     /// </summary>
     public DateTimeOffset ImportedAt { get; set; }
@@ -64,6 +76,13 @@ public class Order
     public DateTimeOffset? FirstClaimedAt { get; set; }
 
     /// <summary>
+    /// Whether someone has finished picking this order, rather than only releasing it (023). Its
+    /// sleeve is then in the store, so a product nobody looked at makes the order need attention
+    /// instead of ready to pick. Set once and never cleared.
+    /// </summary>
+    public bool HasBeenFinished { get; set; }
+
+    /// <summary>
     /// When a Manager/Admin soft-deleted this order (021 R7). Not null means the order is deleted
     /// and hidden from every query by the global query filter. Set together with
     /// <see cref="DeletedByEmployeeId"/>.
@@ -74,6 +93,19 @@ public class Order
     /// The Manager/Admin who deleted this order. Null iff <see cref="DeletedAt"/> is null.
     /// </summary>
     public int? DeletedByEmployeeId { get; set; }
+
+    /// <summary>
+    /// When an update learned that this order is finished or cancelled on TCGplayer (023). Null
+    /// while it is open. A closed order is hidden from every query by the global query filter once
+    /// nobody holds it; unlike a deleted one, it still counts as already imported. Set together
+    /// with <see cref="CloseReason"/>.
+    /// </summary>
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>
+    /// Why the order was closed. Null iff <see cref="ClosedAt"/> is null.
+    /// </summary>
+    public CloseReason? CloseReason { get; set; }
 
     /// <summary>
     /// Navigation to the claiming employee, for surfacing the claimant's display name (FR-005).
