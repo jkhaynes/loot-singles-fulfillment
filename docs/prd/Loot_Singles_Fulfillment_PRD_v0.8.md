@@ -558,6 +558,14 @@ Swipe-to-advance and swipe-to-confirm are one gesture apart, and the
 second would violate §23. The distinction is stated here so it is not
 eroded during implementation.
 
+## 12.2 A Pick Moves On
+
+In the focused view, a saved pick takes the picker to the next product
+that is neither picked nor reported, or to the final review when none is
+left after it. A pick that can't be saved keeps them on the product. The
+order is still finished only by the picker (Product Owner decision,
+2026-12-26).
+
 ------------------------------------------------------------------------
 
 # 13. Set-Aware Picking

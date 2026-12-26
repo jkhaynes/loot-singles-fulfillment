@@ -1,38 +1,25 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { onePixelPng } from './support/fixtureImages'
+import { servedLine, signInAsHolder } from './support/servedOrder'
+import { doubleTap } from './support/taps'
 
 // 024: a card's image, larger. What only a real browser shows: Back, touch, and what a second tap
 // lands on. The order is served by the test, so nothing is claimed and no other spec's order is
 // touched.
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
-const line = (id: number, productName: string) => ({
-  id,
-  productName,
-  productLine: 'Pokemon',
-  set: 'Viewer Set',
-  collectorNumber: `#00${id}`,
-  rarity: null,
-  variant: null,
-  condition: 'Near Mint',
-  language: 'English',
-  quantity: 1,
-  imageUrl: `https://tcgplayer-cdn.tcgplayer.com/product/99100${id}_75w.jpg`,
-  pickOutcome: null,
-  currentIssue: null,
-})
+const line = (id: number, productName: string) =>
+  servedLine({
+    id,
+    productName,
+    imageUrl: `https://tcgplayer-cdn.tcgplayer.com/product/99100${id}_75w.jpg`,
+  })
 
 /** Opens an order this picker holds, and counts every outcome the page tries to record. */
 async function openOrder(page: Page) {
   const recorded: string[] = []
-  await page.goto('/')
-  await page.getByLabel(/username/i).fill('e2epickerseven')
-  await page.getByLabel(/pin/i).fill('1234')
-  await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
-
-  const me = (await (await page.request.get('/api/auth/me')).json()) as { employeeId: number }
+  const held = await signInAsHolder(page)
   await page.route('https://tcgplayer-cdn.tcgplayer.com/**', (route) =>
     route.fulfill({ contentType: 'image/png', body: onePixelPng }),
   )
@@ -43,14 +30,9 @@ async function openOrder(page: Page) {
     }
     return route.fulfill({
       json: {
+        ...held,
         orderId: 999024,
         tcgplayerOrderId: 'E2E-VIEWER-A1B2C',
-        status: 'inProgress',
-        fulfillmentType: 'shipping',
-        orderedAt: null,
-        closeReason: null,
-        claimedByEmployeeId: me.employeeId,
-        claimedByEmployeeName: 'E2E Picker Seven',
         lines: [line(1, 'First Viewer Card'), line(2, 'Second Viewer Card')],
       },
     })
@@ -123,11 +105,7 @@ for (const gap of [60, 250])
     const box = (await picked.boundingBox())!
     await openViewer(page)
 
-    const x = box.x + box.width / 2
-    const y = box.y + box.height / 2
-    await page.touchscreen.tap(x, y)
-    await page.waitForTimeout(gap)
-    await page.touchscreen.tap(x, y)
+    await doubleTap(page, box, gap)
 
     await expect(viewer(page)).toHaveCount(0)
     await page.waitForTimeout(500)

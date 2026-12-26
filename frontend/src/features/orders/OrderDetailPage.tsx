@@ -313,18 +313,24 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     return write
   }
 
-  // Neither records anything once Finish has begun: it would be saved without the label knowing.
-  async function handlePicked(lineId: number) {
-    if (!order || hasFinishBegun.current) return
+  // Neither handlePicked nor handleReportIssue records anything once Finish has begun: it would be
+  // saved without the label knowing.
+
+  /** Answers with the order once the pick is saved, or null when it wasn't (025). */
+  async function handlePicked(lineId: number): Promise<OrderDetail | null> {
+    if (!order || hasFinishBegun.current) return null
 
     setRecordingLineId(lineId)
     setActionError(null)
     try {
-      setOrder(withLoadedImages(await tracked(recordPicked(order.orderId, lineId)), order))
+      const saved = withLoadedImages(await tracked(recordPicked(order.orderId, lineId)), order)
+      setOrder(saved)
       setIssueFormLineId(null)
+      return saved
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return
+      if (showIfGoneOrClosed(error)) return null
       setActionError("Couldn't record that pick. Try refreshing the page.")
+      return null
     } finally {
       setRecordingLineId(null)
     }

@@ -1,47 +1,23 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { servedLine, signInAsHolder } from './support/servedOrder'
 
 // 023 review round 1: the order page's top and bottom bars on a phone. The order itself is served
 // by the test, so nothing is claimed and no other spec's order is touched.
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
-const PICKER = 'e2epickerseven'
-
-const line = (productName: string, pickOutcome: 'picked' | null = null) => ({
-  id: productName.length,
-  productName,
-  productLine: 'Pokemon',
-  set: 'Phone Set',
-  collectorNumber: '#001',
-  rarity: null,
-  variant: null,
-  condition: 'Near Mint',
-  language: 'English',
-  quantity: 1,
-  imageUrl: null,
-  pickOutcome,
-  currentIssue: null,
-})
+const line = (productName: string, pickOutcome: 'picked' | null = null) =>
+  servedLine({ id: productName.length, productName, pickOutcome })
 
 async function openOrder(page: Page, order: Record<string, unknown>, isMine: boolean) {
-  await page.goto('/')
-  await page.getByLabel(/username/i).fill(PICKER)
-  await page.getByLabel(/pin/i).fill('1234')
-  await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
-
-  const me = (await (await page.request.get('/api/auth/me')).json()) as { employeeId: number }
+  const held = await signInAsHolder(page)
   await page.route('**/api/orders/999001', (route) =>
     route.fulfill({
       json: {
+        ...held,
+        ...(isMine ? {} : { claimedByEmployeeId: null, claimedByEmployeeName: null }),
         orderId: 999001,
         tcgplayerOrderId: 'E2E-PHONE-A1B2C',
-        status: 'inProgress',
-        fulfillmentType: 'shipping',
-        orderedAt: null,
-        closeReason: null,
-        claimedByEmployeeId: isMine ? me.employeeId : null,
-        claimedByEmployeeName: isMine ? 'E2E Picker Seven' : null,
         lines: [line('First Phone Card'), line('Second Phone Card')],
         ...order,
       },

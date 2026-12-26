@@ -197,13 +197,13 @@ test('prints the stored packing slip for an order that was imported', async ({ p
   // Re-query each time rather than collecting handles up front: recording a pick re-renders the
   // list and marks the button as pressed, so handles taken before the first click go stale
   // and the rest of the loop silently clicks nothing.
-  // Wait for the list before counting anything in it: a count taken mid-render is zero, the
-  // loop then does nothing, and the failure surfaces later as a status that never changed.
-  await expect(page.getByRole('article').first()).toBeVisible()
-
   // A line with more than one copy reads 'Pulled all N', not 'Picked' — matching only the
   // latter silently clicks nothing and leaves the order In Progress.
   const unpicked = () => page.getByRole('button', { name: /^Picked$|^Pulled all/, pressed: false })
+  // Wait for a button before counting them: a count taken mid-render is zero, the loop then does
+  // nothing, and the failure surfaces later as a status that never changed. An article isn't enough,
+  // because the orders list this page replaces is made of them too.
+  await expect(unpicked().first()).toBeVisible()
   for (let remaining = await unpicked().count(); remaining > 0; remaining--) {
     await unpicked().first().click()
     await expect(unpicked()).toHaveCount(remaining - 1)

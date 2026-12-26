@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { tapsWorkAgain } from './support/taps'
 
 // 016-mobile-picking — the card-at-a-time view on a phone (spec US2).
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
@@ -49,14 +50,11 @@ test('picks through an order one card at a time, and never records by moving', a
   await page.addStyleTag({ content: 'html { filter: grayscale(1) }' })
   await expect(page.getByText('2', { exact: true })).toHaveCSS('font-weight', '800')
 
-  // ---- Recording is explicit, and visibly confirmed ----
+  // ---- Recording is explicit, and moves on to the next card (025) ----
+  // First Card was skipped, yet crossing into the next box does not stop the picker (FR-019a). An
+  // earlier build put a full-screen guard here, which on single-card boxes fired on nearly every
+  // card.
   await recordButton(page).click()
-  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
-
-  // ---- Moving is never blocked (FR-019a) ----
-  // First Card was skipped, yet crossing into the next box does not stop the picker. An earlier
-  // build put a full-screen guard here, which on single-card boxes fired on nearly every card.
-  await next(page).click()
   await expect(page.getByRole('heading', { name: 'Third Card', level: 2 })).toBeVisible()
   await expect(page.getByText(/new set/i)).toBeVisible()
 
@@ -71,16 +69,16 @@ test('picks through an order one card at a time, and never records by moving', a
   // Every product is listed whatever its outcome, and any of them can be jumped back to.
   await page.getByRole('button', { name: /First Card/i }).click()
   await expect(page.getByRole('heading', { name: 'First Card', level: 2 })).toBeVisible()
+  await tapsWorkAgain(page)
   await recordButton(page).click()
-  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
 
   // ---- Completing lets go of the order ----
   // One claim per employee is enforced server-side, so a picker who finished an order while
   // still holding it could never start another. Completing must actually release it.
-  // Back at the first of three cards after that jump, so three advances reach the review.
+  // Second Card is already picked, so the pick leads past it to Third, which is skipped.
+  await expect(page.getByRole('heading', { name: 'Third Card', level: 2 })).toBeVisible()
   await next(page).click()
-  await next(page).click()
-  await next(page).click()
+  await tapsWorkAgain(page)
   await expect(page.getByText(/count the sleeve/i)).toBeVisible()
   await page.getByRole('button', { name: /finish picking/i }).click()
 

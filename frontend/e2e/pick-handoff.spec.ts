@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
+import { tapsWorkAgain } from './support/taps'
 
 // 017-pick-completion-handoff T030 — quickstart.md scenarios 1 and 2.
 //
@@ -31,16 +32,14 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   await claim(page, 'e2epickereight', 'E2E-ORDER-00009')
 
   // Three copies of one card and five of another: eight physical cards across two products.
+  // Each pick leads to the next card, and the last to 016's review screen, "count the sleeve",
+  // without a tap on Next (025).
   await page.getByRole('button', { name: 'Pulled all 3' }).click()
-  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
-  await next(page).click()
+  await expect(page.getByRole('button', { name: 'Pulled all 5' })).toBeVisible()
+  await tapsWorkAgain(page)
   await page.getByRole('button', { name: 'Pulled all 5' }).click()
-  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
-
-  // Past the last card is 016's review screen — "count the sleeve" — which this feature leaves
-  // exactly as it was.
-  await next(page).click()
   await expect(page.getByText(/count the sleeve/i)).toBeVisible()
+  await tapsWorkAgain(page)
   await page.getByRole('button', { name: /finish picking/i }).click()
 
   // ---- The ending (FR-001, FR-002) ----
@@ -134,8 +133,8 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   await page.getByRole('button', { name: 'Next shipping order' }).click()
   await expect(page).toHaveURL(new RegExp(`/orders/${second.orderId}$`))
   await page.getByRole('button', { name: /^picked$/i }).click()
-  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
-  await next(page).click()
+  await expect(page.getByText(/count the sleeve/i)).toBeVisible()
+  await tapsWorkAgain(page)
   await page.getByRole('button', { name: /finish picking/i }).click()
 
   await expect(page.getByRole('heading', { name: 'Pick complete' })).toBeVisible()
@@ -147,9 +146,9 @@ test('a pick with an unresolved product ends held, and prints a hold label', asy
   await claim(page, 'e2epickernine', 'E2E-ORDER-00010')
 
   await page.getByRole('button', { name: 'Pulled all 7' }).click()
-  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pulled all 7' })).toHaveCount(0)
+  await tapsWorkAgain(page)
 
-  await next(page).click()
   // The report is held back so that Finish is tapped while it is still in flight, on every run
   // rather than by chance (BR-002). Finishing used to request the label at once, and under
   // production's snapshot isolation the label read the order from before the report: this order
@@ -212,10 +211,10 @@ test('finishing with a product never looked at ends held, not complete', async (
   await claim(page, 'e2epickerthirteen', 'E2E-ORDER-00015')
 
   await page.getByRole('button', { name: 'Pulled all 2' }).click()
-  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Skip Untouched', level: 2 })).toBeVisible()
+  await tapsWorkAgain(page)
 
   // Past the second product without recording anything, straight to the review.
-  await next(page).click()
   await next(page).click()
   await expect(page.getByText(/not looked at/i).first()).toBeVisible()
   await page.getByRole('button', { name: /finish picking/i }).click()
