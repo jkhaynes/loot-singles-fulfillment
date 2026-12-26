@@ -769,6 +769,12 @@ when the picker views the product:
 -   The original identifying information remains visible.
 -   The application does not select a best-guess image.
 
+## 17.3 Seeing the Image Larger
+
+Selecting a displayed card image shows it as large as the screen allows,
+on phones and desktop. The larger view shows the image only and records
+nothing (Product Owner decision, 2026-12-25).
+
 ------------------------------------------------------------------------
 
 # 18. Picking Progress
