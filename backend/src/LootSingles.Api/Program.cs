@@ -96,23 +96,21 @@ builder.Services.AddHttpClient(
 );
 builder.Services.AddSingleton(TimeProvider.System);
 
-// 021 FR-001..FR-005. In Development only, TCGplayer is the built-in synthetic set: obviously fake
-// keys, and the synthetic handler as the PRIMARY handler of the TCGplayer client so the real auth,
-// rate-limit and User-Agent handlers still run and nothing leaves the machine. The in-memory source
-// is added after every other configuration source (user secrets and environment variables are
-// already loaded by CreateBuilder), so no real key or base URL can win. No configuration key turns
-// this on; only the environment does.
+// 021 FR-001..FR-005. In Development only, TCGplayer is the built-in synthetic set: an obviously
+// fake gateway key, and the synthetic handler as the PRIMARY handler of the TCGplayer client,
+// standing in for the gateway, so the real gateway, timeout and User-Agent handlers still run and
+// nothing leaves the machine. The in-memory source is added after every other configuration source
+// (user secrets and environment variables are already loaded by CreateBuilder), so no real key or
+// gateway URL can win. No configuration key turns this on; only the environment does.
 var syntheticTcgplayer = builder.Environment.IsDevelopment();
 if (syntheticTcgplayer)
 {
     builder.Configuration.AddInMemoryCollection(
         new Dictionary<string, string?>
         {
-            ["Tcgplayer:PublicKey"] = "synthetic-public-id",
-            ["Tcgplayer:PrivateKey"] = "synthetic-private-id",
-            ["Tcgplayer:AccessToken"] = "synthetic-store-access",
+            ["Tcgplayer:GatewayUrl"] = SyntheticTcgplayerHandler.BaseUrl,
+            ["Tcgplayer:GatewayKey"] = SyntheticTcgplayerHandler.GatewayKey,
             ["Tcgplayer:StoreKey"] = "",
-            ["Tcgplayer:BaseUrl"] = SyntheticTcgplayerHandler.BaseUrl,
             ["Tcgplayer:PageSize"] = "2",
         }
     );

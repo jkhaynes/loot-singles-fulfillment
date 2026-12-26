@@ -547,7 +547,7 @@ public sealed partial class UpdateOrdersTests
 
         // Two at a time, then the search and nothing to import.
         Assert.Equal(
-            ["token", "store", "manifest", "details", "details", "details", "search"],
+            ["store", "manifest", "details", "details", "details", "search"],
             store.Tcgplayer.Requests.Select(request => request.Route)
         );
     }

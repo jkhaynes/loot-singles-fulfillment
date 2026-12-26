@@ -6,13 +6,13 @@ namespace LootSingles.Application.Import;
 /// </summary>
 public enum TcgplayerFeedFailure
 {
-    /// <summary>The TCGplayer credentials are not configured; nothing was sent.</summary>
+    /// <summary>The gateway address or app key is not configured; nothing was sent.</summary>
     NotConfigured,
 
     /// <summary>TCGplayer could not be reached, timed out, or answered 429 or 5xx.</summary>
     Unavailable,
 
-    /// <summary>TCGplayer refused the store's credentials or token.</summary>
+    /// <summary>The gateway or TCGplayer refused the connection.</summary>
     AccessRefused,
 
     /// <summary>A response could not be read or lacked a required field.</summary>
@@ -20,16 +20,51 @@ public enum TcgplayerFeedFailure
 }
 
 /// <summary>
+/// The gateway's fixed refusal reasons (contracts/gateway-calls.md). Carried on
+/// <see cref="TcgplayerFeedException"/> for the attempt's completion log; never stored or shown.
+/// </summary>
+public enum GatewayRefusal
+{
+    /// <summary>The gateway did not recognise the app key.</summary>
+    UnknownAppKey,
+
+    /// <summary>The request was not a GET, or its path is not on the allowlist.</summary>
+    PathNotAllowed,
+
+    /// <summary>The requested priority is above the app's maximum.</summary>
+    PriorityNotAllowed,
+
+    /// <summary>Too many of this app's requests were already waiting.</summary>
+    QueueFull,
+
+    /// <summary>The request waited too long in the queue and was not sent.</summary>
+    QueueTimeout,
+
+    /// <summary>The gateway is stopping for a redeploy.</summary>
+    ShuttingDown,
+
+    /// <summary>The gateway could not reach TCGplayer.</summary>
+    TcgplayerUnreachable,
+
+    /// <summary>TCGplayer refused the gateway's own credentials (needs a manager).</summary>
+    TcgplayerAuthRefused,
+}
+
+/// <summary>
 /// A failure getting orders from TCGplayer. The message is safe to log: it never carries a
-/// response body, token or key.
+/// response body, token or key. <see cref="GatewayRefusal"/> is set only when the TCGplayer
+/// gateway refused the request itself with one of its fixed reasons.
 /// </summary>
 public sealed class TcgplayerFeedException(
     TcgplayerFeedFailure failure,
     string message,
-    Exception? innerException = null
+    Exception? innerException = null,
+    GatewayRefusal? gatewayRefusal = null
 ) : Exception(message, innerException)
 {
     public TcgplayerFeedFailure Failure { get; } = failure;
+
+    public GatewayRefusal? GatewayRefusal { get; } = gatewayRefusal;
 }
 
 /// <summary>
@@ -39,9 +74,9 @@ public sealed class TcgplayerFeedException(
 public interface ITcgplayerOrderFeed
 {
     /// <summary>
-    /// The process-wide total of TCGplayer HTTP calls made so far, token requests included, as
-    /// counted by the rate limiter. The import service logs the difference between the start and
-    /// end of an attempt as <c>{CallCount}</c>.
+    /// The process-wide total of requests sent for TCGplayer data so far (each request to the
+    /// TCGplayer gateway counts once). The import service logs the difference between the start
+    /// and end of an attempt as <c>{CallCount}</c>.
     /// </summary>
     long CallCount { get; }
 

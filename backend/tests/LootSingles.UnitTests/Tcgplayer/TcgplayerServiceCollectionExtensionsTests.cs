@@ -1,6 +1,7 @@
 using System.Net;
 using LootSingles.Application.Import;
 using LootSingles.Infrastructure.Tcgplayer;
+using LootSingles.Infrastructure.Tcgplayer.Synthetic;
 using LootSingles.UnitTests.CardCatalog;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,10 +9,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace LootSingles.UnitTests.Tcgplayer;
 
 /// <summary>
-/// T024: <c>AddTcgplayer</c> is the one registration the API and the E2E host share, so these tests
-/// prove what the TCGplayer API agreement needs from it: every request, the token request
-/// included, carries the User-Agent, passes the shared rate limiter, and gets the bearer header.
-/// All values are synthetic.
+/// <c>AddTcgplayer</c> is the one registration the API and the E2E host share. Feature 022
+/// (contracts/gateway-calls.md): every request goes to Loot's TCGplayer gateway with the gateway
+/// key, the interactive priority and the User-Agent, never with a bearer token, and each attempt
+/// is bounded to 125 seconds. All values are synthetic.
 /// </summary>
 public sealed class TcgplayerServiceCollectionExtensionsTests
 {
@@ -22,21 +23,20 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
             )
             .Build();
 
-    private static readonly (string, string?)[] Secrets =
+    private static readonly (string, string?)[] Gateway =
     [
-        ("Tcgplayer:PublicKey", "synthetic-public-id"),
-        ("Tcgplayer:Private" + "Key", "synthetic-private-id"),
-        ("Tcgplayer:AccessToken", "synthetic-store-access"),
+        ("Tcgplayer:GatewayUrl", SyntheticTcgplayerHandler.BaseUrl),
+        ("Tcgplayer:GatewayKey", SyntheticTcgplayerHandler.GatewayKey),
     ];
 
     private static ServiceProvider Build(
-        StubHttpMessageHandler? primary,
+        HttpMessageHandler? primary,
         params (string Key, string? Value)[] values
     )
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddTcgplayer(Config([.. Secrets, .. values]));
+        services.AddTcgplayer(Config([.. Gateway, .. values]));
         if (primary is not null)
         {
             services
@@ -47,53 +47,119 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
         return services.BuildServiceProvider();
     }
 
-    private static StubHttpMessageHandler Upstream() =>
-        StubHttpMessageHandler.RespondingPerRequest(request => new HttpResponseMessage(
-            HttpStatusCode.OK
-        )
-        {
-            Content = new StringContent(
-                request.RequestUri!.AbsolutePath == "/token"
-                    ? """{"access_token":"synthetic-bearer-token-not-real","expires_in":1209600}"""
-                    : "{}"
-            ),
-        });
-
-    [Fact]
-    public async Task Api_request_carries_the_user_agent_and_bearer_token_and_the_token_request_is_counted_by_the_limiter()
-    {
-        var stub = Upstream();
-        await using var provider = Build(stub);
-        var client = provider
+    private static HttpClient Client(ServiceProvider provider) =>
+        provider
             .GetRequiredService<IHttpClientFactory>()
             .CreateClient(TcgplayerServiceCollectionExtensions.HttpClientName);
 
-        using var response = await client.GetAsync("stores/self");
+    private static StubHttpMessageHandler Upstream() =>
+        StubHttpMessageHandler.RespondingPerRequest(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}"),
+        });
+
+    [Fact]
+    public async Task Api_request_goes_to_the_gateway_with_the_key_priority_and_user_agent_and_no_authorization()
+    {
+        var stub = Upstream();
+        await using var provider = Build(stub);
+
+        using var response = await Client(provider).GetAsync("stores/self");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var token = Assert.Single(stub.Requests, r => r.RequestUri!.AbsolutePath == "/token");
-        var api = Assert.Single(stub.Requests, r => r.RequestUri!.AbsolutePath != "/token");
-        Assert.Equal(new Uri("https://api.tcgplayer.com/v1.39.0/stores/self"), api.RequestUri);
-        Assert.Equal("bearer", api.Headers.Authorization!.Scheme);
-        Assert.Equal("synthetic-bearer-token-not-real", api.Headers.Authorization.Parameter);
+        // One request and no other: no token request is ever made.
+        var api = Assert.Single(stub.Requests);
+        Assert.Equal(
+            new Uri("https://tcgplayer-synthetic.invalid/v1.39.0/stores/self"),
+            api.RequestUri
+        );
+        Assert.Equal(
+            SyntheticTcgplayerHandler.GatewayKey,
+            Assert.Single(api.Headers.GetValues("X-Gateway-Key"))
+        );
+        Assert.Equal("interactive", Assert.Single(api.Headers.GetValues("X-Gateway-Priority")));
         Assert.Equal(TcgplayerUserAgent.Value, api.Headers.UserAgent.ToString());
-        Assert.Equal(TcgplayerUserAgent.Value, token.Headers.UserAgent.ToString());
-        // Auth is the outer handler and the limiter the inner one, so the token request and the
-        // API call each take a slot.
-        Assert.Equal(2, provider.GetRequiredService<TcgplayerRateLimiter>().CallCount);
+        Assert.False(api.Headers.Contains("Authorization"));
+    }
+
+    [Fact]
+    public void Redirects_are_not_followed_so_the_gateway_key_cannot_be_sent_to_another_host()
+    {
+        // .NET re-sends custom headers such as X-Gateway-Key when it follows a redirect, below the
+        // gateway handler's own host check (research R8). Read from the real primary handler, the
+        // one production uses, so no stub is configured here.
+        using var provider = Build(null);
+        var handler = provider
+            .GetRequiredService<IHttpMessageHandlerFactory>()
+            .CreateHandler(TcgplayerServiceCollectionExtensions.HttpClientName);
+        while (handler is DelegatingHandler { InnerHandler: { } inner })
+        {
+            handler = inner;
+        }
+
+        Assert.False(Assert.IsType<SocketsHttpHandler>(handler).AllowAutoRedirect);
+    }
+
+    [Fact]
+    public async Task A_redirect_answer_is_an_invalid_response_and_sends_nothing_more()
+    {
+        var stub = StubHttpMessageHandler.RespondingPerRequest(_ => new HttpResponseMessage(
+            HttpStatusCode.Found
+        )
+        {
+            Headers = { Location = new Uri("https://elsewhere.example.test/") },
+        });
+        await using var provider = Build(stub);
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            provider
+                .GetRequiredService<TcgplayerApiClient>()
+                .GetStoreKeyAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
+        Assert.Single(stub.Requests);
+    }
+
+    [Fact]
+    public async Task Order_feed_call_count_rises_by_one_per_request()
+    {
+        var stub = Upstream();
+        await using var provider = Build(stub);
+        var feed = provider.GetRequiredService<ITcgplayerOrderFeed>();
+        var client = Client(provider);
+        var before = feed.CallCount;
+
+        (await client.GetAsync("stores/self")).Dispose();
+        (await client.GetAsync("catalog/skus/1")).Dispose();
+
+        Assert.Equal(2, stub.Requests.Count);
+        Assert.Equal(before + 2, feed.CallCount);
+    }
+
+    [Fact]
+    public async Task A_leftover_TCGplayer_base_url_does_not_change_where_requests_go()
+    {
+        // Spec FR-001: Tcgplayer:BaseUrl is never read, so a setting left over from before the
+        // gateway cannot send traffic to TCGplayer directly.
+        var stub = Upstream();
+        await using var provider = Build(stub, ("Tcgplayer:BaseUrl", "https://api.tcgplayer.com/"));
+
+        (await Client(provider).GetAsync("stores/self")).Dispose();
+
+        var api = Assert.Single(stub.Requests);
+        Assert.Equal("tcgplayer-synthetic.invalid", api.RequestUri!.Host);
     }
 
     [Fact]
     public async Task Api_client_is_a_typed_client_on_the_Tcgplayer_pipeline_with_a_shared_store_key_cache()
     {
-        var stub = StubHttpMessageHandler.RespondingPerRequest(request => new HttpResponseMessage(
+        var stub = StubHttpMessageHandler.RespondingPerRequest(_ => new HttpResponseMessage(
             HttpStatusCode.OK
         )
         {
             Content = new StringContent(
-                request.RequestUri!.AbsolutePath == "/token"
-                    ? """{"access_token":"synthetic-bearer-token-not-real","expires_in":1209600}"""
-                    : """{"success":true,"errors":[],"results":[{"sellerKey":"SYNSTORE1"}]}"""
+                """{"success":true,"errors":[],"results":[{"sellerKey":"SYNSTORE1"}]}"""
             ),
         });
         await using var provider = Build(stub);
@@ -103,42 +169,38 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
         Assert.Equal("SYNSTORE1", await first.GetStoreKeyAsync(CancellationToken.None));
         Assert.Equal("SYNSTORE1", await second.GetStoreKeyAsync(CancellationToken.None));
 
-        var api = Assert.Single(stub.Requests, r => r.RequestUri!.AbsolutePath != "/token");
-        Assert.Equal(new Uri("https://api.tcgplayer.com/v1.39.0/stores/self"), api.RequestUri);
+        var api = Assert.Single(stub.Requests);
+        Assert.Equal(
+            new Uri("https://tcgplayer-synthetic.invalid/v1.39.0/stores/self"),
+            api.RequestUri
+        );
         Assert.Equal(TcgplayerUserAgent.Value, api.Headers.UserAgent.ToString());
-        Assert.Equal("bearer", api.Headers.Authorization!.Scheme);
+        Assert.True(api.Headers.Contains("X-Gateway-Key"));
     }
 
     [Fact]
-    public void Client_has_no_overall_timeout_because_each_attempt_is_bounded_inside_the_limiter()
+    public void Client_has_no_overall_timeout_because_each_attempt_is_bounded_by_its_own_handler()
     {
-        // Ruling R15: a whole-call timeout would also count the time spent waiting for a
-        // rate-limit slot, failing a large import instead of slowing it down (FR-021, SC-002).
+        // A whole-call timeout would bound the entire paged import, not one attempt; each attempt
+        // is bounded by TcgplayerAttemptTimeoutHandler instead (research R5).
         using var provider = Build(null);
-        var client = provider
-            .GetRequiredService<IHttpClientFactory>()
-            .CreateClient(TcgplayerServiceCollectionExtensions.HttpClientName);
 
-        Assert.Equal(Timeout.InfiniteTimeSpan, client.Timeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, Client(provider).Timeout);
     }
 
-    // ---- R15: the 30-second bound covers one HTTP attempt, not the wait for a slot ----
+    // ---- R5: each attempt is bounded to 125 seconds, so the gateway's longest answer fits ----
 
     private static readonly DateTimeOffset Start = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
 
     private const string ManifestBody =
         """{"results":[{"orderStatusTypes":[{"id":1,"name":"Processing"},{"id":2,"name":"Ready To Ship"},{"id":3,"name":"Shipped"},{"id":4,"name":"Delivered"},{"id":5,"name":"Cancelled"}],"orderPickupStatusTypes":[{"id":1,"name":"Received"},{"id":3,"name":"Ready for Pickup"},{"id":4,"name":"Picked Up"},{"id":5,"name":"Cancelled"}],"orderDeliveryTypes":[{"id":4,"name":"InStorePickup"}],"orderTypes":[{"id":1,"name":"Normal"}]}]}""";
 
-    private static ServiceProvider BuildWithClock(
-        FakeTimeProvider time,
-        HttpMessageHandler primary,
-        params (string Key, string? Value)[] values
-    )
+    private static ServiceProvider BuildWithClock(FakeTimeProvider time, HttpMessageHandler primary)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<TimeProvider>(time);
-        services.AddTcgplayer(Config([.. Secrets, ("Tcgplayer:StoreKey", "SYNSTORE1"), .. values]));
+        services.AddTcgplayer(Config([.. Gateway, ("Tcgplayer:StoreKey", "SYNSTORE1")]));
         services
             .AddHttpClient(TcgplayerServiceCollectionExtensions.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(() => primary);
@@ -146,43 +208,34 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public async Task A_request_waiting_longer_than_30_seconds_for_a_rate_limit_slot_still_succeeds()
+    public async Task An_attempt_the_gateway_answers_after_120_seconds_succeeds()
     {
+        // Spec FR-009: the gateway's longest legitimate interactive answer is 120 seconds.
         var time = new FakeTimeProvider(Start);
-        var upstream = new SlowUpstream(hangApiCalls: false, hangToken: false);
-        await using var provider = BuildWithClock(
-            time,
-            upstream,
-            ("Tcgplayer:CallsPerMinute", "2")
-        );
+        var upstream = new SlowUpstream(time, TimeSpan.FromSeconds(120));
+        await using var provider = BuildWithClock(time, upstream);
         var client = provider.GetRequiredService<TcgplayerApiClient>();
 
-        // The token request and the first manifest call use both slots of this minute.
-        Assert.Equal(2, (await client.GetManifestIdsAsync(CancellationToken.None)).ReadyToShip);
+        var call = client.GetManifestIdsAsync(CancellationToken.None);
 
-        var waiting = client.GetManifestIdsAsync(CancellationToken.None);
-        await SettleAsync(time, expectedTimers: 1);
-        time.Advance(TimeSpan.FromSeconds(31));
-        await SettleAsync(time, expectedTimers: 1);
-        Assert.False(waiting.IsCompleted);
+        // The attempt bound and the gateway's 120-second answer.
+        await SettleAsync(time, expectedTimers: 2);
+        time.Advance(TimeSpan.FromSeconds(120));
 
-        time.Advance(TimeSpan.FromSeconds(29));
-
-        Assert.Equal(2, (await waiting.WaitAsync(TimeSpan.FromSeconds(10))).ReadyToShip);
-        Assert.Equal(3, provider.GetRequiredService<TcgplayerRateLimiter>().CallCount);
+        Assert.Equal(2, (await call.WaitAsync(TimeSpan.FromSeconds(10))).ReadyToShip);
     }
 
     [Fact]
-    public async Task An_attempt_TCGplayer_does_not_answer_within_30_seconds_is_Unavailable()
+    public async Task An_attempt_the_gateway_does_not_answer_within_125_seconds_is_Unavailable()
     {
         var time = new FakeTimeProvider(Start);
-        var upstream = new SlowUpstream(hangApiCalls: true, hangToken: false);
+        var upstream = new SlowUpstream(time, answerAfter: null);
         await using var provider = BuildWithClock(time, upstream);
         var client = provider.GetRequiredService<TcgplayerApiClient>();
 
         var call = client.GetManifestIdsAsync(CancellationToken.None);
         await SettleAsync(time, expectedTimers: 1);
-        time.Advance(TimeSpan.FromSeconds(29));
+        time.Advance(TimeSpan.FromSeconds(124));
         await SettleAsync(time, expectedTimers: 1);
         Assert.False(call.IsCompleted);
 
@@ -195,47 +248,25 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public async Task A_token_request_TCGplayer_does_not_answer_within_30_seconds_is_Unavailable()
+    public async Task Caller_cancellation_during_an_attempt_is_OperationCanceledException()
     {
         var time = new FakeTimeProvider(Start);
-        var upstream = new SlowUpstream(hangApiCalls: false, hangToken: true);
+        var upstream = new SlowUpstream(time, answerAfter: null);
         await using var provider = BuildWithClock(time, upstream);
         var client = provider.GetRequiredService<TcgplayerApiClient>();
 
-        var call = client.GetManifestIdsAsync(CancellationToken.None);
-        await SettleAsync(time, expectedTimers: 1);
-        time.Advance(TimeSpan.FromSeconds(30));
-
-        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
-            call.WaitAsync(TimeSpan.FromSeconds(10))
-        );
-        Assert.Equal(TcgplayerFeedFailure.Unavailable, failure.Failure);
-    }
-
-    [Fact]
-    public async Task Caller_cancellation_while_waiting_for_a_slot_is_OperationCanceledException()
-    {
-        var time = new FakeTimeProvider(Start);
-        var upstream = new SlowUpstream(hangApiCalls: false, hangToken: false);
-        await using var provider = BuildWithClock(
-            time,
-            upstream,
-            ("Tcgplayer:CallsPerMinute", "2")
-        );
-        var client = provider.GetRequiredService<TcgplayerApiClient>();
-        await client.GetManifestIdsAsync(CancellationToken.None);
-
         using var cancel = new CancellationTokenSource();
-        var waiting = client.GetManifestIdsAsync(cancel.Token);
+
+        var call = client.GetManifestIdsAsync(cancel.Token);
+
         await SettleAsync(time, expectedTimers: 1);
-        time.Advance(TimeSpan.FromSeconds(31));
         await cancel.CancelAsync();
 
         var thrown = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            waiting.WaitAsync(TimeSpan.FromSeconds(10))
+            call.WaitAsync(TimeSpan.FromSeconds(10))
         );
         Assert.Equal(cancel.Token, thrown.CancellationToken);
-        Assert.Equal(2, upstream.Requests);
+        Assert.Equal(1, upstream.Requests);
     }
 
     /// <summary>
@@ -256,10 +287,11 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
     }
 
     /// <summary>
-    /// Synthetic upstream: answers the token request and the manifest, or never answers one of
-    /// them until the request is cancelled.
+    /// Synthetic gateway: answers the manifest after <paramref name="answerAfter"/> on the fake
+    /// clock, or never answers (null) until the request is cancelled.
     /// </summary>
-    private sealed class SlowUpstream(bool hangApiCalls, bool hangToken) : HttpMessageHandler
+    private sealed class SlowUpstream(FakeTimeProvider time, TimeSpan? answerAfter)
+        : HttpMessageHandler
     {
         private int _requests;
 
@@ -271,41 +303,43 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
         )
         {
             Interlocked.Increment(ref _requests);
-            var isToken = request.RequestUri!.AbsolutePath == "/token";
-            if (isToken ? hangToken : hangApiCalls)
-            {
-                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            }
-
+            await Task.Delay(answerAfter ?? Timeout.InfiniteTimeSpan, time, cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(
-                    isToken
-                        ? """{"access_token":"synthetic-bearer-token-not-real","expires_in":1209600}"""
-                        : ManifestBody
-                ),
+                Content = new StringContent(ManifestBody),
             };
         }
     }
 
     [Fact]
-    public void Options_limiter_and_token_cache_are_singletons()
+    public void Options_and_call_counter_are_singletons()
     {
-        using var provider = Build(null, ("Tcgplayer:CallsPerMinute", "90"));
+        using var provider = Build(null);
 
-        Assert.Equal(90, provider.GetRequiredService<TcgplayerOptions>().CallsPerMinute);
         Assert.Same(
-            provider.GetRequiredService<TcgplayerRateLimiter>(),
-            provider.GetRequiredService<TcgplayerRateLimiter>()
+            provider.GetRequiredService<TcgplayerOptions>(),
+            provider.GetRequiredService<TcgplayerOptions>()
         );
         Assert.Same(
-            provider.GetRequiredService<TcgplayerTokenCache>(),
-            provider.GetRequiredService<TcgplayerTokenCache>()
+            provider.GetRequiredService<TcgplayerCallCounter>(),
+            provider.GetRequiredService<TcgplayerCallCounter>()
         );
     }
 
     [Fact]
-    public void No_secrets_still_registers_and_options_report_not_configured()
+    public void No_gateway_key_still_registers_and_reports_not_configured()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddTcgplayer(Config(("Tcgplayer:GatewayUrl", SyntheticTcgplayerHandler.BaseUrl)));
+        using var provider = services.BuildServiceProvider();
+
+        Assert.False(provider.GetRequiredService<TcgplayerOptions>().IsConfigured);
+        Assert.NotNull(provider.GetRequiredService<ITcgplayerOrderFeed>());
+    }
+
+    [Fact]
+    public void No_gateway_settings_at_all_still_registers_and_resolves_the_client()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -313,15 +347,7 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
         using var provider = services.BuildServiceProvider();
 
         Assert.False(provider.GetRequiredService<TcgplayerOptions>().IsConfigured);
-    }
-
-    [Fact]
-    public void Calls_per_minute_above_the_cap_fails_at_registration()
-    {
-        var services = new ServiceCollection();
-
-        Assert.Throws<InvalidOperationException>(() =>
-            services.AddTcgplayer(Config(("Tcgplayer:CallsPerMinute", "151")))
-        );
+        Assert.NotNull(provider.GetRequiredService<ITcgplayerOrderFeed>());
+        Assert.Null(Client(provider).BaseAddress);
     }
 }

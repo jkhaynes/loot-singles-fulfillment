@@ -81,17 +81,18 @@ subscription, tenant and client ids, resource group, app and job names, and the 
 The bootstrap PIN is credential-shaped too, but it exists for one job run and is changed at first
 sign-in (FR-032).
 
-**Feature 020 adds the repository's first deployment secrets**: three Container Apps secrets on the
-container app, which hold Loot's TCGplayer API credentials.
+**Feature 022 replaced feature 020's three TCGplayer secrets with one.** The production
+container app holds one Container Apps secret, the key for Loot's TCGplayer gateway. The gateway
+holds the TCGplayer credentials, not this app.
 
 | Secret | Holds | Referenced by |
 |---|---|---|
-| `tcgplayer-public-key` | the public key | `Tcgplayer__PublicKey=secretref:tcgplayer-public-key` |
-| `tcgplayer-private-key` | the private key | `Tcgplayer__PrivateKey=secretref:tcgplayer-private-key` |
-| `tcgplayer-access-token` | the store access token | `Tcgplayer__AccessToken=secretref:tcgplayer-access-token` |
+| `tcgplayer-gateway-key` | production's gateway key | `Tcgplayer__GatewayKey=secretref:tcgplayer-gateway-key` |
 
-They are created by hand in the portal and never appear in the
-repository, the image, a GitHub secret or a workflow. The steps are in
-[`specs/020-tcgplayer-api-import/tcgplayer-setup.md`](../../020-tcgplayer-api-import/tcgplayer-setup.md)
-Part 3, and the contract is `specs/020-tcgplayer-api-import/contracts/configuration.md`. Until all
-three are set the app runs normally and TCGplayer import reports that it is not set up.
+`Tcgplayer__GatewayUrl` is a plain setting, not a secret. The secret is created by hand in the
+portal and never appears in the repository, the image, a GitHub
+secret or a workflow. The three old secrets (`tcgplayer-public-key`, `tcgplayer-private-key` and
+`tcgplayer-access-token`) are removed at rollout. The steps are in
+[`specs/022-tcgplayer-gateway/quickstart.md`](../../022-tcgplayer-gateway/quickstart.md) section B,
+and the contract is `specs/022-tcgplayer-gateway/contracts/configuration.md`. Until the key is set
+the app runs normally and TCGplayer import reports that it is not set up.

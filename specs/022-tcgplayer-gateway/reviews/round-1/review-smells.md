@@ -1,0 +1,12 @@
+VERDICT: PASS
+
+## Findings
+None.
+
+## Notes
+1. backend/src/LootSingles.Infrastructure/Tcgplayer/TcgplayerApiClient.cs:477-571 Large Class / Divergent Change: the client (now about 600 lines) also holds the gateway's refusal vocabulary and a bounded `problem+json` parser, which change with the gateway contract and not with the TCGplayer calls. Extract Class (for example `TcgplayerGatewayRefusals.ReadAsync(response, cancellationToken)`).
+2. backend/src/LootSingles.Infrastructure/Tcgplayer/TcgplayerApiClient.cs:480, :509-510, :576 Data Clumps: the tuple `(GatewayRefusal Refusal, TcgplayerFeedFailure Failure)` is spelled out three times. Introduce Parameter Object (a small private record), or keep only `GatewayRefusal?` in the lookup and derive the failure from it in one switch.
+3. backend/src/LootSingles.Application/Import/ImportAttemptLog.cs:45-70 Duplicate Code: the new `if` copies the whole "failed before any orders could be evaluated" `LogWarning` (template and seven arguments) to append one field, so a later field has to be added to both. Consolidate Duplicate Conditional Fragments: build template and arguments once and append `GatewayRefusal` when set, as the branch at :130 already does.
+4. backend/src/LootSingles.Infrastructure/Tcgplayer/Synthetic/SyntheticTcgplayerHandler.cs:126-127 Duplicate Code: the `X-Gateway-Key` and `X-Gateway-Priority` literals repeat `KeyHeader` and `PriorityHeader` in TcgplayerGatewayHandler.cs:15-16, in the same project. A rename would fail loudly (the stand-in refuses the request), so it is Minor. Replace Magic Literal with Symbolic Constant: make the two constants `internal` and use them here.
+5. backend/tests/LootSingles.UnitTests/Tcgplayer/TcgplayerGatewayHandlerTests.cs:85-97 Duplicate Code: the new `RecordingHandler` records requests and returns a fixed status, which `StubHttpMessageHandler.RespondingPerRequest(...)` with its `Requests` list already does (the neighbouring TcgplayerServiceCollectionExtensionsTests uses it). Remove the class and call the helper.
+6. backend/tests/LootSingles.IntegrationTests/ImportUi/TcgplayerImportControllerTests.cs:466-491, :654-690 Duplicate Code: the branch adds `AccessRefusedMessage` (:494) and `AssertFailed` (:608), yet the 401 test it renamed still repeats the message literal, and the new leftover-keys test writes out the same three assertions by hand. Use the constant and the helper in both.

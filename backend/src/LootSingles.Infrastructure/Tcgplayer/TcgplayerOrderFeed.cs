@@ -28,13 +28,13 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 public sealed class TcgplayerOrderFeed(
     TcgplayerApiClient client,
     TcgplayerOptions options,
-    TcgplayerRateLimiter limiter
+    TcgplayerCallCounter counter
 ) : ITcgplayerOrderFeed
 {
     // One feed serves one import, so its manifest is read once.
     private TcgplayerManifestIds? _ids;
 
-    public long CallCount => limiter.CallCount;
+    public long CallCount => counter.Count;
 
     public int PageSize => options.PageSize;
 
@@ -228,14 +228,14 @@ public sealed class TcgplayerOrderFeed(
         return detailsByNumber;
     }
 
-    // Before any request, so an unconfigured environment never reaches the token request.
+    // Before any request, so an unconfigured environment never calls the gateway.
     private void ThrowIfNotConfigured()
     {
         if (!options.IsConfigured)
         {
             throw new TcgplayerFeedException(
                 TcgplayerFeedFailure.NotConfigured,
-                "TCGplayer credentials are not configured."
+                "The TCGplayer gateway is not configured."
             );
         }
     }

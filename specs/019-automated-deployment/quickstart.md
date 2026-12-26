@@ -300,7 +300,7 @@ a precise question, and confirming an *absence* by clicking through blades is wh
 | **C12–C13** GitHub environment and credential | **twice** — `stage`, then `production` | GitHub + Entra |
 | **C14** budget, **C15** custom domain, **C16** image visibility | once | — |
 | **C17** first manager account | **twice** — after each environment's first deploy | the environment's database |
-| **C18** TCGplayer secrets (feature 020) | **twice** — stage, then `prod`, before that feature is deployed | the environment's container app |
+| **C18** TCGplayer gateway key (features 020, 022) | once, on `prod`, before feature 022 is deployed | the environment's container app |
 
 Do the shared steps first, then everything per-environment for `stage`, then the same for `prod`.
 The shared Container Apps environment must exist before either container app can be created, and its
@@ -1071,18 +1071,21 @@ does. Seeing `warn: …XmlKeyManager[35]` in the logs at that moment is expected
 
 ---
 
-### C18. Before feature 020 deploys — add the TCGplayer secrets
+### C18. Before feature 022 deploys — add the TCGplayer gateway key
 
-**Twice, stage first.** Feature 020 (TCGplayer API order import) gives the container app its first
-secrets: `tcgplayer-public-key`, `tcgplayer-private-key` and `tcgplayer-access-token`. Everything
-before this step needed none (FR-019). The app starts without them and reports TCGplayer import as not
-set up, so adding them early does no harm.
+**On production** (stage is retired). Feature 020 (TCGplayer API order import) gave the container app its first
+secrets: `tcgplayer-public-key`, `tcgplayer-private-key` and `tcgplayer-access-token`. Feature 022
+replaced all three with one, `tcgplayer-gateway-key`, because the app now calls Loot's TCGplayer
+gateway and the gateway holds the TCGplayer credentials. Everything before this step needed no
+secrets (FR-019). The app starts without the key and reports TCGplayer import as not set up, so
+adding it early does no harm.
 
-Follow **Part 3** of
-[`specs/020-tcgplayer-api-import/tcgplayer-setup.md`](../020-tcgplayer-api-import/tcgplayer-setup.md).
-It covers adding the three secrets in the portal and the three `Tcgplayer__…` environment variables
-that reference them. Never put these values in the repository, a GitHub secret or a workflow, and
-never paste them into an AI tool.
+Follow **section B** of
+[`specs/022-tcgplayer-gateway/quickstart.md`](../022-tcgplayer-gateway/quickstart.md). It covers
+making the key, registering the environment with the gateway, adding the `tcgplayer-gateway-key`
+secret and the `Tcgplayer__GatewayKey` variable that references it, and removing the three old
+secrets and their variables once an import works. Never put the key in the repository, a GitHub
+secret or a workflow, and never paste it into an AI tool.
 
 ---
 ## Part D — The checks that matter

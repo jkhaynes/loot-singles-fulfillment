@@ -72,20 +72,18 @@ builder
         );
     });
 
-// 020 T039: obviously fake keys and the synthetic-fixture stub as the PRIMARY handler of the
-// TCGplayer client only, so the real auth, rate-limit, timeout and User-Agent handlers still run in
-// front of it and no request can leave the process. Added last, so these values override any
-// TCGplayer setting the environment carries. The stub lists only the eight orders that import
-// cleanly: the two the fixtures make invalid would be retried on every press, and "Update orders"
-// could then never report that nothing is new.
+// 020 T039: an obviously fake gateway key and the synthetic-fixture stub as the PRIMARY handler of
+// the TCGplayer client only, standing in for the gateway, so the real gateway, timeout and
+// User-Agent handlers still run in front of it and no request can leave the process. Added last,
+// so these values override any TCGplayer setting the environment carries. The stub lists only the
+// eight orders that import cleanly: the two the fixtures make invalid would be retried on every
+// press, and "Update orders" could then never report that nothing is new.
 builder.Configuration.AddInMemoryCollection(
     new Dictionary<string, string?>
     {
-        ["Tcgplayer:PublicKey"] = "synthetic-public-id",
-        ["Tcgplayer:PrivateKey"] = "synthetic-private-id",
-        ["Tcgplayer:AccessToken"] = "synthetic-store-access",
+        ["Tcgplayer:GatewayUrl"] = SyntheticTcgplayerHandler.BaseUrl,
+        ["Tcgplayer:GatewayKey"] = SyntheticTcgplayerHandler.GatewayKey,
         ["Tcgplayer:StoreKey"] = "",
-        ["Tcgplayer:BaseUrl"] = SyntheticTcgplayerHandler.BaseUrl,
         ["Tcgplayer:PageSize"] = "2",
     }
 );
@@ -108,9 +106,18 @@ builder
         Override = async request =>
         {
             var incoming = services.GetRequiredService<IHttpContextAccessor>().HttpContext;
-            if (incoming?.Request.Headers[E2ETcgplayerOutage.Header].ToString() == "unavailable")
+            var outage = incoming?.Request.Headers[E2ETcgplayerOutage.Header].ToString();
+            if (outage == "unavailable")
             {
                 return new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
+            }
+
+            if (outage == "gateway-auth-refused")
+            {
+                return SyntheticTcgplayerHandler.GatewayProblem(
+                    System.Net.HttpStatusCode.ServiceUnavailable,
+                    "tcgplayer_auth_refused"
+                );
             }
 
             if (request.Route == "items")

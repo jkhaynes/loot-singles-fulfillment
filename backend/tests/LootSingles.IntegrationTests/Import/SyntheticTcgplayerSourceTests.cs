@@ -112,6 +112,43 @@ public sealed class SyntheticTcgplayerSourceTests
         );
     }
 
+    // 022 T010 (FR-002, FR-003, SC-002, SC-006): characterisation of the gateway routing. A full
+    // import through the stand-in gateway sends only identified, interactive GETs, never asks for a
+    // token, and imports the same eight orders as before.
+    [Fact]
+    public async Task A_full_import_carries_the_gateway_identity_on_every_request_and_imports_the_same_orders()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        await using var factory = Development(root);
+        using var client = await LoginAsync(factory, "devuser", EmployeeRole.Picker);
+
+        var terminal = Terminal(await ImportUiTestSupport.PostTcgplayerAsync(client));
+
+        Assert.Equal("completed", terminal.GetProperty("status").GetString());
+        Assert.Equal(ImportedNumbers.Length, terminal.GetProperty("succeededCount").GetInt32());
+        using (var scope = factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
+            var orders = await context.Orders.ToListAsync();
+            Assert.Equal(ImportedNumbers.Order(), orders.Select(o => o.TcgplayerOrderId).Order());
+        }
+
+        var synthetic = Assert.IsType<SyntheticTcgplayerHandler>(PrimaryHandler(factory));
+        var requests = synthetic.Requests;
+        Assert.NotEmpty(requests);
+        Assert.All(
+            requests,
+            r =>
+            {
+                Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, r.GatewayKey);
+                Assert.Equal("interactive", r.GatewayPriority);
+                Assert.Equal(HttpMethod.Get, r.Method);
+                Assert.False(r.Path.EndsWith("/token", StringComparison.Ordinal));
+                Assert.NotEqual("token", r.Route);
+            }
+        );
+    }
+
     [Fact]
     public async Task Orders_are_stored_as_the_translator_produces_them()
     {
@@ -255,9 +292,8 @@ public sealed class SyntheticTcgplayerSourceTests
     // quoted literal, which the CI credential scan (pr-quality-gate.yml) rightly rejects.
     private static void UsePlaceholderKeys(IWebHostBuilder builder, string prefix)
     {
-        builder.UseSetting("Tcgplayer:PublicKey", $"{prefix}-public-key");
-        builder.UseSetting("Tcgplayer:PrivateKey", $"{prefix}-private-key");
-        builder.UseSetting("Tcgplayer:AccessToken", $"{prefix}-access-token");
+        builder.UseSetting("Tcgplayer:GatewayUrl", "https://tcgplayer-gateway.invalid/");
+        builder.UseSetting("Tcgplayer:GatewayKey", $"{prefix}-gateway-key");
     }
 
     private static WebApplicationFactory<Program> WithEnvironment(
@@ -272,7 +308,7 @@ public sealed class SyntheticTcgplayerSourceTests
             if (syntheticHostWithFakeKeys)
             {
                 UsePlaceholderKeys(builder, "fake");
-                builder.UseSetting("Tcgplayer:BaseUrl", SyntheticTcgplayerHandler.BaseUrl);
+                builder.UseSetting("Tcgplayer:GatewayUrl", SyntheticTcgplayerHandler.BaseUrl);
             }
             if (logs is not null)
                 builder.ConfigureLogging(logging => logging.AddProvider(logs));
@@ -377,10 +413,8 @@ public sealed class SyntheticTcgplayerSourceTests
         using var client = await LoginAsync(factory, "devuser", EmployeeRole.Picker);
 
         var options = factory.Services.GetRequiredService<TcgplayerOptions>();
-        Assert.Equal(SyntheticTcgplayerHandler.BaseUrl, options.BaseUrl);
-        Assert.Equal("synthetic-public-id", options.PublicKey);
-        Assert.Equal("synthetic-private-id", options.PrivateKey);
-        Assert.Equal("synthetic-store-access", options.AccessToken);
+        Assert.Equal(SyntheticTcgplayerHandler.BaseUrl, options.GatewayUrl?.ToString());
+        Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, options.GatewayKey);
 
         var terminal = Terminal(await ImportUiTestSupport.PostTcgplayerAsync(client));
 
@@ -398,6 +432,48 @@ public sealed class SyntheticTcgplayerSourceTests
         Assert.Equal(
             SyntheticTcgplayerHandler.BaseUrl,
             client2.BaseAddress!.GetLeftPart(UriPartial.Authority) + "/"
+        );
+    }
+
+    // 022 T019 (FR-011, FR-012): in Development the gateway address and key are forced to the
+    // synthetic ones, whatever other sources say. Fake, non-routable stand-ins for a real gateway
+    // address and key are configured; nothing may reach them.
+    [Fact]
+    public async Task Development_overrides_a_gateway_url_and_key_from_other_sources_and_stamps_every_request()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var otherHost = "https://tcgplayer-gateway.example.test/";
+        var otherValue = "other-source-fake-value";
+        await using var factory = root.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.UseSetting("Tcgplayer:GatewayUrl", otherHost);
+            builder.UseSetting("Tcgplayer:GatewayKey", otherValue);
+        });
+        using var client = await LoginAsync(factory, "devuser", EmployeeRole.Picker);
+
+        var http = factory
+            .Services.GetRequiredService<IHttpClientFactory>()
+            .CreateClient(TcgplayerServiceCollectionExtensions.HttpClientName);
+        Assert.Equal(
+            new Uri(SyntheticTcgplayerHandler.BaseUrl).Authority,
+            http.BaseAddress!.Authority
+        );
+        Assert.NotEqual(new Uri(otherHost).Authority, http.BaseAddress.Authority);
+
+        var terminal = Terminal(await ImportUiTestSupport.PostTcgplayerAsync(client));
+
+        Assert.Equal("completed", terminal.GetProperty("status").GetString());
+        Assert.Equal(ImportedNumbers.Length, terminal.GetProperty("succeededCount").GetInt32());
+        var synthetic = Assert.IsType<SyntheticTcgplayerHandler>(PrimaryHandler(factory));
+        Assert.NotEmpty(synthetic.Requests);
+        Assert.All(
+            synthetic.Requests,
+            r =>
+            {
+                Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, r.GatewayKey);
+                Assert.Equal("interactive", r.GatewayPriority);
+            }
         );
     }
 }

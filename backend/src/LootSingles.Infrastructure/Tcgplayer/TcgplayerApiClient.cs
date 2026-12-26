@@ -10,13 +10,13 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 /// <summary>
 /// The typed client for TCGplayer calls #2–#8 in contracts/tcgplayer-upstream.md: store key,
 /// manifest, order search, order details, order items, SKUs and products. Every request is a GET
-/// on a path relative to the versioned base address that <c>AddTcgplayer</c> sets, so the
-/// User-Agent, bearer token and rate limiter always apply. It fetches and pages only; the
-/// translator turns what it returns into candidates.
+/// on a path relative to the versioned gateway address that <c>AddTcgplayer</c> sets, so the
+/// User-Agent, the gateway key and priority, and the per-attempt timeout always apply (feature
+/// 022, contracts/gateway-calls.md). It fetches and pages only; the translator turns what it
+/// returns into candidates.
 ///
-/// HTTP outcomes become a <see cref="TcgplayerFeedException"/> (research.md §10). Failures the
-/// auth handler raises pass through unchanged. No request or response body is ever logged or put
-/// into an exception message.
+/// HTTP outcomes become a <see cref="TcgplayerFeedException"/> (research.md §10). No request or
+/// response body is ever logged or put into an exception message.
 /// </summary>
 public sealed class TcgplayerApiClient
 {
@@ -426,7 +426,11 @@ public sealed class TcgplayerApiClient
                 return new TcgplayerResponse<T> { Results = [] };
             }
 
-            ThrowForStatus(response.StatusCode, what);
+            ThrowForStatus(
+                response.StatusCode,
+                what,
+                await ReadGatewayRefusalAsync(response, cancellationToken).ConfigureAwait(false)
+            );
 
             TcgplayerResponse<T>? body;
             try
@@ -470,7 +474,107 @@ public sealed class TcgplayerApiClient
         }
     }
 
-    private static void ThrowForStatus(HttpStatusCode status, string what)
+    // contracts/gateway-calls.md, "Answers to feed failure": the gateway's own refusals.
+    private static readonly Dictionary<
+        string,
+        (GatewayRefusal Refusal, TcgplayerFeedFailure Failure)
+    > GatewayCodes = new(StringComparer.Ordinal)
+    {
+        ["unknown_app_key"] = (GatewayRefusal.UnknownAppKey, TcgplayerFeedFailure.AccessRefused),
+        ["path_not_allowed"] = (GatewayRefusal.PathNotAllowed, TcgplayerFeedFailure.AccessRefused),
+        ["priority_not_allowed"] = (
+            GatewayRefusal.PriorityNotAllowed,
+            TcgplayerFeedFailure.AccessRefused
+        ),
+        ["tcgplayer_auth_refused"] = (
+            GatewayRefusal.TcgplayerAuthRefused,
+            TcgplayerFeedFailure.AccessRefused
+        ),
+        ["queue_full"] = (GatewayRefusal.QueueFull, TcgplayerFeedFailure.Unavailable),
+        ["queue_timeout"] = (GatewayRefusal.QueueTimeout, TcgplayerFeedFailure.Unavailable),
+        ["shutting_down"] = (GatewayRefusal.ShuttingDown, TcgplayerFeedFailure.Unavailable),
+        ["tcgplayer_unreachable"] = (
+            GatewayRefusal.TcgplayerUnreachable,
+            TcgplayerFeedFailure.Unavailable
+        ),
+    };
+
+    private const int MaxProblemBodyBytes = 4096;
+
+    // The cap bounds the parse, not the transfer: HttpClient has already buffered the body.
+    // Only a non-success answer with Content-Type application/problem+json is looked at, at most
+    // 4 KB of it, and only its top-level string member "code". Anything else (a larger body, a
+    // read or parse error, a missing or unknown code) is no refusal, and the status decides.
+    private static async Task<(
+        GatewayRefusal Refusal,
+        TcgplayerFeedFailure Failure
+    )?> ReadGatewayRefusalAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        if (
+            response.IsSuccessStatusCode
+            || !string.Equals(
+                response.Content.Headers.ContentType?.MediaType,
+                "application/problem+json",
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var stream = await response
+                .Content.ReadAsStreamAsync(cancellationToken)
+                .ConfigureAwait(false);
+            var buffer = new byte[MaxProblemBodyBytes + 1];
+            var length = 0;
+            int read;
+            while (
+                length < buffer.Length
+                && (
+                    read = await stream
+                        .ReadAsync(buffer.AsMemory(length), cancellationToken)
+                        .ConfigureAwait(false)
+                ) > 0
+            )
+            {
+                length += read;
+            }
+
+            if (length > MaxProblemBodyBytes)
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(buffer.AsMemory(0, length));
+            return
+                document.RootElement is { ValueKind: JsonValueKind.Object } root
+                && root.TryGetProperty("code", out var code)
+                && code.ValueKind == JsonValueKind.String
+                && code.GetString() is { } wire
+                && GatewayCodes.TryGetValue(wire, out var mapped)
+                ? mapped
+                : null;
+        }
+        catch (Exception exception)
+            when (exception
+                    is JsonException
+                        or IOException
+                        or HttpRequestException
+                        or InvalidOperationException
+                        or NotSupportedException
+            )
+        {
+            return null;
+        }
+    }
+
+    private static void ThrowForStatus(
+        HttpStatusCode status,
+        string what,
+        (GatewayRefusal Refusal, TcgplayerFeedFailure Failure)? refusal
+    )
     {
         var code = (int)status;
         if (code is >= 200 and < 300)
@@ -478,17 +582,20 @@ public sealed class TcgplayerApiClient
             return;
         }
 
-        var failure = status switch
-        {
-            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                TcgplayerFeedFailure.AccessRefused,
-            HttpStatusCode.TooManyRequests => TcgplayerFeedFailure.Unavailable,
-            _ when code >= 500 => TcgplayerFeedFailure.Unavailable,
-            _ => TcgplayerFeedFailure.ResponseInvalid,
-        };
+        var failure =
+            refusal?.Failure
+            ?? status switch
+            {
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
+                    TcgplayerFeedFailure.AccessRefused,
+                HttpStatusCode.TooManyRequests => TcgplayerFeedFailure.Unavailable,
+                _ when code >= 500 => TcgplayerFeedFailure.Unavailable,
+                _ => TcgplayerFeedFailure.ResponseInvalid,
+            };
         throw new TcgplayerFeedException(
             failure,
-            string.Create(CultureInfo.InvariantCulture, $"{what} was answered with HTTP {code}.")
+            string.Create(CultureInfo.InvariantCulture, $"{what} was answered with HTTP {code}."),
+            gatewayRefusal: refusal?.Refusal
         );
     }
 
