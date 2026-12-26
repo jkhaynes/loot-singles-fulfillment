@@ -1,7 +1,7 @@
 # Design system
 
-Version: 2
-Approved: 2026-12-23
+Version: 3
+Approved: 2026-12-25
 
 ## What the owner brought
 The look the app already ships, not a new one:
@@ -27,6 +27,7 @@ Added for order types: a purple pickup tag and a pale grey shipping tag, square 
 Dark only.
 
 ## Changelog
+- v3 2026-12-25: a card image that opens larger. The card fills the screen on its own and a line under it says "Tap anywhere to close"; the owner didn't want a round X button. A magnifier marks the large image on the phone's picking screen, and list rows have none.
 - v2 2026-12-23:
   - Quieter order rows, because the owner found them "really busy": plain words in columns on a computer, no pill, tag box or underline. An order's total number of cards is plain; orange is only for more than one copy of the same card.
   - Managers select rows with checkboxes on a computer and delete from one bar above the list, instead of a menu on each row.

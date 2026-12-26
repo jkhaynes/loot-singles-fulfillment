@@ -183,6 +183,15 @@
   </section>
 
   <section>
+    <h2>Card image that opens larger</h2>
+    <p class="secondary">The mark shows on the phone's picking screen. The small images in an order's list have no mark, only the hover outline.</p>
+    <div style="display:flex;gap:var(--space-7);align-items:end;margin-top:var(--space-3)">
+      <button type="button" class="zoomable" style="width:180px;aspect-ratio:63/88" onclick="document.getElementById('viewer').showModal()" aria-label="See Example Drake larger"><img alt="Example Drake" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 63 88'%3E%3Crect width='63' height='88' rx='3' fill='%23d9c27a'/%3E%3Crect x='3' y='3' width='57' height='82' rx='2' fill='%23f3ecd8'/%3E%3Crect x='6' y='11' width='51' height='36' fill='%233b6fb5'/%3E%3C/svg%3E"><span class="zoomable__mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4M11 8v6M8 11h6"/></svg></span></button>
+    </div>
+    <dialog class="viewer" id="viewer" onclick="this.close()" aria-label="Example Drake"><img class="viewer__card" alt="Example Drake" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 63 88'%3E%3Crect width='63' height='88' rx='3' fill='%23d9c27a'/%3E%3Crect x='3' y='3' width='57' height='82' rx='2' fill='%23f3ecd8'/%3E%3Crect x='6' y='11' width='51' height='36' fill='%233b6fb5'/%3E%3C/svg%3E"><p class="viewer__hint">Click anywhere to close</p></dialog>
+  </section>
+
+  <section>
     <h2>Sample: end of a pick, on a phone</h2>
     <div class="phone" style="justify-items:center;text-align:center">
       <span class="stat__icon" data-status="picked"><svg class="icon"><use href="#check"/></svg></span>

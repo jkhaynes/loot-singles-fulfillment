@@ -24,6 +24,16 @@ export function cardImageSources(imageUrl: string): CardImageSources {
 
   const [, base, extension] = match
   const medium = `${base}_400w.${extension}`
-  const large = `${base}_in_1000x1000.${extension}`
+  const large = largestRendition(base, extension)
   return { src: medium, srcSet: `${medium} 400w, ${large} 1000w` }
+}
+
+/** The largest rendition of the same image, or null when the stored one is already that (024). */
+export function largestCardImage(imageUrl: string): string | null {
+  const match = tcgplayerThumbnail.exec(imageUrl)
+  return match === null ? null : largestRendition(match[1], match[2])
+}
+
+function largestRendition(base: string, extension: string): string {
+  return `${base}_in_1000x1000.${extension}`
 }
