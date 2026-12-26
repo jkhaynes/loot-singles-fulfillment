@@ -96,8 +96,11 @@ test('a reported product shows its issue, and is corrected from the sheet', asyn
   // ---- Scenario 3: found them all after all ----
   await chip(page, 'Wrong Variant').click()
   await sheet(page).getByRole('button', { name: 'Resolved' }).click()
-  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
+  // Resolving records the pick, so it moves on as any pick does (025).
+  await expect(page.getByRole('heading', { name: 'Issue Card One', level: 2 })).toBeVisible()
   await expect(sheet(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Previous card' }).click()
+  await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Wrong Variant' })).toHaveCount(0)
 
   // ---- Any issue type: a damaged card, reported with a note and no counts ----

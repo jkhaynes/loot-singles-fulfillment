@@ -4,6 +4,7 @@ import {
   computeProgress,
   pulledCardCount,
   groupOrderLines,
+  nextUnresolvedAfter,
   setGroupOf,
   unresolvedAcrossOrder,
 } from '../../src/features/orders/orderGrouping'
@@ -389,5 +390,46 @@ describe('pulledCardCount', () => {
       buildLine({ quantity: 1 }),
     ]
     expect(pulledCardCount(groupOrderLines(lines))).toBe(3)
+  })
+})
+
+// 025: after a pick, finished work is passed over.
+describe('nextUnresolvedAfter', () => {
+  it('finds the next product in the same set', () => {
+    const lines = [
+      buildLine({ set: 'Alpha', pickOutcome: 'picked' }),
+      buildLine({ set: 'Alpha', productName: 'A2' }),
+    ]
+
+    const next = nextUnresolvedAfter(groupOrderLines(lines), lines[0].id)
+
+    expect(next).toMatchObject({ kind: 'line', line: { productName: 'A2' }, enteringSet: null })
+  })
+
+  it('passes over picked and reported products, and whole sets of them, naming the set entered', () => {
+    const lines = [
+      buildLine({ set: 'Alpha', pickOutcome: 'picked' }),
+      buildLine({ set: 'Alpha', pickOutcome: 'picked' }),
+      buildIssueLine({ set: 'Beta' }),
+      buildLine({ set: 'Gamma', productName: 'G1' }),
+    ]
+
+    const next = nextUnresolvedAfter(groupOrderLines(lines), lines[0].id)
+
+    expect(next).toMatchObject({
+      kind: 'line',
+      line: { productName: 'G1' },
+      enteringSet: { setName: 'Gamma' },
+    })
+  })
+
+  it('is the end of the order when only earlier products are unresolved', () => {
+    const lines = [
+      buildLine({ set: 'Alpha' }),
+      buildLine({ set: 'Alpha', pickOutcome: 'picked' }),
+      buildLine({ set: 'Beta', pickOutcome: 'picked' }),
+    ]
+
+    expect(nextUnresolvedAfter(groupOrderLines(lines), lines[1].id)).toEqual({ kind: 'order-end' })
   })
 })

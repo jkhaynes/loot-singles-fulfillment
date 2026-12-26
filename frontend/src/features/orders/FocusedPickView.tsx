@@ -1,11 +1,17 @@
-import { useMemo, useState } from 'react'
-import { advanceFrom, computeProgress, setGroupOf } from './orderGrouping'
-import type { SetGroup } from './orderGrouping'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  advanceFrom,
+  computeProgress,
+  groupOrderLines,
+  nextUnresolvedAfter,
+  setGroupOf,
+} from './orderGrouping'
+import type { Advance, SetGroup } from './orderGrouping'
 import { OrderFinish } from './OrderFinish'
 import { ReportIssueForm } from './ReportIssueForm'
 import { ReportedIssueDetails } from './ReportedIssueDetails'
 import { nonEnglishLanguage, pickingIssueTypeLabel, pullLabel } from './ordersApi'
-import type { PickingIssueDetail, ReportIssueRequest } from './ordersApi'
+import type { OrderDetail, PickingIssueDetail, ReportIssueRequest } from './ordersApi'
 import { LineCardImage } from './LineCardImage'
 
 /**
@@ -19,6 +25,8 @@ import { LineCardImage } from './LineCardImage'
  * 2. Moving is never blocked (FR-019a). Advancing is looking, not deciding, so nothing
  *    outstanding stops it. Everything gets checked once, on the final review.
  *
+ * A saved pick does move the picker on, since nothing is left to do on that card (025).
+ *
  * One card, one action, one way out. A box change is a band on the card rather than a screen of
  * its own, because most boxes hold a single card and an interstitial between every card is all
  * ceremony and no content.
@@ -31,7 +39,8 @@ export interface FocusedPickViewProps {
   onLineChange: (lineId: number) => void
   recordingLineId: number | null
   isFinishing: boolean
-  onPicked: (lineId: number) => void
+  /** Resolves to the order once the pick is saved, or to null when it wasn't. */
+  onPicked: (lineId: number) => Promise<OrderDetail | null>
   onReportIssue: (lineId: number, request: ReportIssueRequest) => void
   /** The picker has completed the order from the final review. */
   onCompleted: () => void
@@ -40,6 +49,13 @@ export interface FocusedPickViewProps {
 
 /** Minimum horizontal travel before a drag counts as a swipe rather than a tap. */
 const SWIPE_THRESHOLD_PX = 50
+
+/**
+ * How long the record and finish buttons ignore taps after a pick moves the picker on. They sit
+ * where the first tap landed, so the second half of a double tap would record a card nobody has
+ * seen, or finish the order (025).
+ */
+const DOUBLE_TAP_MS = 500
 
 /* Shown when a line has no image, or none of its sources loads (PRD §17). */
 const noImage = (
@@ -73,6 +89,18 @@ export function FocusedPickView({
   const [isShowingIssue, setIsShowingIssue] = useState(false)
   const [enteredSet, setEnteredSet] = useState<SetGroup | null>(null)
   const [touchStartX, setTouchStartX] = useState<number | null>(null)
+  /** Counts moves, so a pick that saves late can tell the picker has moved since. */
+  const moves = useRef(0)
+  /** When a pick last moved the picker on; long ago once they move by hand. */
+  const movedOnAt = useRef(-Infinity)
+
+  // Turning the phone takes this view away. A pick still saving then has no one to move.
+  useEffect(
+    () => () => {
+      moves.current += 1
+    },
+    [],
+  )
 
   const currentIndex = orderedLines.findIndex((line) => line.id === currentLineId)
   const line = orderedLines[currentIndex] ?? orderedLines[0]
@@ -82,26 +110,56 @@ export function FocusedPickView({
   const progress = computeProgress(groups, line.id)
   const box = setGroupOf(groups, line.id)
 
-  function goTo(lineId: number, entering: SetGroup | null = null) {
-    setCurrentLineId(lineId)
-    onLineChange(lineId)
-    setEnteredSet(entering)
-    setIsReviewing(false)
+  function leaveCard() {
+    moves.current += 1
+    movedOnAt.current = -Infinity
     setIsReportingIssue(false)
     setIsShowingIssue(false)
   }
 
-  function goNext() {
-    const advance = advanceFrom(groups, line.id)
+  function goTo(lineId: number, entering: SetGroup | null = null) {
+    leaveCard()
+    setCurrentLineId(lineId)
+    onLineChange(lineId)
+    setEnteredSet(entering)
+    setIsReviewing(false)
+  }
 
+  function follow(advance: Advance) {
     // Past the last card: the review, which is the only screen that interrupts.
     if (advance.kind === 'order-end') {
-      setIsReportingIssue(false)
+      leaveCard()
       setIsReviewing(true)
       return
     }
 
     goTo(advance.line.id, advance.enteringSet)
+  }
+
+  function goNext() {
+    follow(advanceFrom(groups, line.id))
+  }
+
+  function moveOn(from: SetGroup[]) {
+    follow(nextUnresolvedAfter(from, line.id))
+    movedOnAt.current = performance.now()
+  }
+
+  const hasJustMovedOn = () => performance.now() - movedOnAt.current < DOUBLE_TAP_MS
+
+  /** Records the pick, then moves on. A card already picked has nothing to save. */
+  async function pick() {
+    if (hasJustMovedOn()) return
+    if (line.pickOutcome === 'picked') {
+      moveOn(groups)
+      return
+    }
+
+    const movesBefore = moves.current
+    const saved = await onPicked(line.id)
+    // Not saved, and the page says so; or the picker has gone elsewhere, and stays there.
+    if (!saved || moves.current !== movesBefore) return
+    moveOn(groupOrderLines(saved.lines))
   }
 
   function goPrevious() {
@@ -115,7 +173,9 @@ export function FocusedPickView({
         isFinishing={isFinishing}
         groups={groups}
         onReturnToLine={(lineId) => goTo(lineId)}
-        onComplete={onCompleted}
+        onComplete={() => {
+          if (!hasJustMovedOn()) onCompleted()
+        }}
         onBackToCards={() => setIsReviewing(false)}
       />
     )
@@ -261,7 +321,7 @@ export function FocusedPickView({
               className="btn btn--primary btn--large btn--block focused-pick__picked"
               aria-pressed={isPicked}
               disabled={isRecording}
-              onClick={() => onPicked(line.id)}
+              onClick={pick}
             >
               {isRecording ? 'Recording…' : isPicked ? 'Picked ✓' : pullLabel(line.quantity)}
             </button>
@@ -300,7 +360,7 @@ export function FocusedPickView({
         <ReportedIssueSheet
           issue={issue}
           isSaving={isRecording}
-          onResolved={() => onPicked(line.id)}
+          onResolved={pick}
           onEdit={() => {
             setIsShowingIssue(false)
             setIsReportingIssue(true)

@@ -153,19 +153,36 @@ export type Advance =
  * point where finishing is actually attempted.
  */
 export function advanceFrom(groups: SetGroup[], fromLineId: number): Advance {
+  return firstAfter(groups, fromLineId, () => true)
+}
+
+/**
+ * Where a pick leads: the next product with no outcome, passing over finished work (025).
+ *
+ * Only products after this one count. Any skipped before it are listed on the final review.
+ */
+export function nextUnresolvedAfter(groups: SetGroup[], fromLineId: number): Advance {
+  return firstAfter(groups, fromLineId, (line) => !isResolved(line))
+}
+
+function firstAfter(
+  groups: SetGroup[],
+  fromLineId: number,
+  matches: (line: OrderLineDetail) => boolean,
+): Advance {
   const ordered = groups.flatMap((group) => group.lines.map((line) => ({ line, group })))
   const index = ordered.findIndex((entry) => entry.line.id === fromLineId)
-  if (index === -1 || index === ordered.length - 1) return { kind: 'order-end' }
+  if (index === -1) return { kind: 'order-end' }
 
-  const current = ordered[index]
-  const next = ordered[index + 1]
+  const next = ordered.slice(index + 1).find((entry) => matches(entry.line))
+  if (!next) return { kind: 'order-end' }
 
   return {
     kind: 'line',
     line: next.line,
     // Named only on the step that actually crosses into a new box, so the card can announce it
     // without a screen of its own (FR-015).
-    enteringSet: next.group === current.group ? null : next.group,
+    enteringSet: next.group === ordered[index].group ? null : next.group,
   }
 }
 
