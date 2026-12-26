@@ -176,9 +176,10 @@ test('pinching zooms to three times at most, and a drag then moves the card', as
   expect((await cardBox(page)).x).toBeCloseTo(0, 0)
 
   await page.setViewportSize({ width: 844, height: 390 })
+  // The page hears of the turn a moment later, and then pulls the card back over the middle.
+  await expect.poll(async () => (await cardBox(page)).x).toBeLessThan(422)
   const turned = await cardBox(page)
   expect(turned.x + turned.width).toBeGreaterThan(422)
-  expect(turned.x).toBeLessThan(422)
   await page.setViewportSize({ width: 390, height: 844 })
 
   await expect(viewer(page)).toBeVisible()
