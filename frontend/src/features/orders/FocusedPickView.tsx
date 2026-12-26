@@ -26,8 +26,9 @@ import { LineCardImage } from './LineCardImage'
 
 export interface FocusedPickViewProps {
   groups: SetGroup[]
-  /** The card to start on, for a phone turned while its image was open; null is the first. */
+  /** The card to start on, for a phone turned away from this view and back; null is the first. */
   initialLineId: number | null
+  onLineChange: (lineId: number) => void
   recordingLineId: number | null
   isFinishing: boolean
   onPicked: (lineId: number) => void
@@ -53,6 +54,7 @@ const newSetLabel = (set: SetGroup) =>
 export function FocusedPickView({
   groups,
   initialLineId,
+  onLineChange,
   recordingLineId,
   isFinishing,
   onPicked,
@@ -82,6 +84,7 @@ export function FocusedPickView({
 
   function goTo(lineId: number, entering: SetGroup | null = null) {
     setCurrentLineId(lineId)
+    onLineChange(lineId)
     setEnteredSet(entering)
     setIsReviewing(false)
     setIsReportingIssue(false)

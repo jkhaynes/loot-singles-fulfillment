@@ -47,7 +47,7 @@ import './OrderDetailPage.css'
  */
 interface OpenCard {
   lineId: number
-  src: string
+  shownSrc: string
 }
 
 type LoadState = 'loading' | 'loaded' | 'not-found' | 'error'
@@ -381,8 +381,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const untouchedProducts = progress.totalProducts - progress.resolvedProducts
   const openCard = (useLocation().state as { openCard?: OpenCard } | null)?.openCard
   const openLine = order?.lines.find((line) => line.id === openCard?.lineId)
-  const openImage = (lineId: number, src: string) =>
-    navigate('.', { state: { openCard: { lineId, src } satisfies OpenCard } })
+  const openImage = (lineId: number, shownSrc: string) => {
+    setPickingLineId(lineId)
+    navigate('.', { state: { openCard: { lineId, shownSrc } satisfies OpenCard } })
+  }
+  /** Kept here because turning a phone swaps the picking view for the list and back. */
+  const [pickingLineId, setPickingLineId] = useState(openCard?.lineId ?? null)
   const isPhone = useIsPhone()
   // Picking on a phone is one card and one action (FR-029): the order's own title and status
   // pushed the record button below the fold. Until the order is this
@@ -510,7 +514,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       ) : isFocused ? (
         <FocusedPickView
           groups={setGroups}
-          initialLineId={openLine?.id ?? null}
+          initialLineId={pickingLineId}
+          onLineChange={setPickingLineId}
           recordingLineId={recordingLineId}
           isFinishing={isFinishing}
           onPicked={handlePicked}
@@ -738,7 +743,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           key={openLine.id}
           name={openLine.productName}
           imageUrl={openLine.imageUrl}
-          shownSrc={openCard.src}
+          shownSrc={openCard.shownSrc}
           onClose={() => navigate(-1)}
         />
       )}

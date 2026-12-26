@@ -29,7 +29,7 @@ const lines = () => [
   buildLine({ id: 3, set: 'Alpha', productName: 'Plain Card', imageUrl: null }),
 ]
 
-/** Stands in for the browser: its Back button, and how many steps the history has moved. */
+/** Stands in for the browser: its Back button, and which page it is on. */
 function Browser() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -107,6 +107,14 @@ describe('OrderDetailPage — a card image, larger', () => {
     expect(within(viewer()!).queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('marks the image on the picking screen, and leaves the list plain', async () => {
+    renderPage()
+    expect((await opener('First Card')).querySelector('svg')).toBeNull()
+
+    act(() => media.setWidth(390))
+    expect((await opener('First Card')).querySelector('svg')).toBeInTheDocument()
+  })
+
   it('offers nothing to tap where there is no image', async () => {
     renderPage()
     await opener('First Card')
@@ -158,7 +166,7 @@ describe('OrderDetailPage — a card image, larger', () => {
   })
 
   it('shows the card again after a refresh', async () => {
-    renderPage({ openCard: { lineId: 2, src: scryfall('second') } })
+    renderPage({ openCard: { lineId: 2, shownSrc: scryfall('second') } })
 
     expect(await screen.findByRole('dialog', { name: 'Second Card' })).toBeInTheDocument()
   })
@@ -167,7 +175,7 @@ describe('OrderDetailPage — a card image, larger', () => {
     ['is not in the order', 99],
     ['has no image', 3],
   ])('opens nothing for a line that %s', async (_, lineId) => {
-    renderPage({ openCard: { lineId, src: scryfall('gone') } })
+    renderPage({ openCard: { lineId, shownSrc: scryfall('gone') } })
     await opener('First Card')
 
     expect(viewer()).not.toBeInTheDocument()
@@ -185,6 +193,31 @@ describe('OrderDetailPage — a card image, larger', () => {
 
       fireEvent.click(viewer()!)
       await waitFor(() => expect(viewer()).not.toBeInTheDocument())
+      expect(screen.getByRole('heading', { name: 'Second Card' })).toBeInTheDocument()
+    })
+
+    it('comes back to the same card when the image is closed while the phone is turned', async () => {
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Next card' }))
+      await userEvent.click(await opener('Second Card'))
+      act(() => media.setWidth(844))
+
+      fireEvent.click(viewer()!)
+      await waitFor(() => expect(viewer()).not.toBeInTheDocument())
+      act(() => media.setWidth(390))
+
+      expect(screen.getByRole('heading', { name: 'Second Card' })).toBeInTheDocument()
+    })
+
+    it('picks up at a card opened from the list while the phone was turned', async () => {
+      media.setWidth(844)
+      renderPage()
+      await userEvent.click(await opener('Second Card'))
+      fireEvent.click(viewer()!)
+      await waitFor(() => expect(viewer()).not.toBeInTheDocument())
+
+      act(() => media.setWidth(390))
+
       expect(screen.getByRole('heading', { name: 'Second Card' })).toBeInTheDocument()
     })
 

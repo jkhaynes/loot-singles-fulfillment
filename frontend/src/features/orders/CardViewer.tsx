@@ -85,6 +85,8 @@ export function CardViewer({ name, imageUrl, shownSrc, onClose }: CardViewerProp
         src={sharper === 'loaded' ? (largest ?? shownSrc) : shownSrc}
         alt={name}
         draggable={false}
+        // The page behind has its own answer to an image that won't load; a broken one isn't it.
+        onError={close}
       />
       {largest !== null && (sharper === 'loading' || sharper === 'slow') && (
         <img

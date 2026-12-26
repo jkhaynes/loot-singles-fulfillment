@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { MagnifierPlusIcon } from '../../components/icons'
 import { cardImageSources } from './cardImage'
 
 interface LineCardImageProps {
@@ -59,11 +60,8 @@ export function LineCardImage({
         onError={() => setFailed({ url: imageUrl, count: failures + 1 })}
       />
       {hasMark && (
-        <span className="zoomable__mark" aria-hidden="true">
-          <svg className="icon" viewBox="0 0 24 24">
-            <circle cx="11" cy="11" r="7" />
-            <path d="m16.5 16.5 4 4M11 8v6M8 11h6" />
-          </svg>
+        <span className="zoomable__mark">
+          <MagnifierPlusIcon />
         </span>
       )}
     </button>

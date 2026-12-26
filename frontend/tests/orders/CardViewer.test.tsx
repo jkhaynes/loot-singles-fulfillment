@@ -57,6 +57,14 @@ describe('CardViewer', () => {
     expect(line()).toHaveTextContent("Couldn't load a sharper image. Tap anywhere to close")
   })
 
+  it('closes rather than show a broken picture', () => {
+    const { onClose } = renderViewer(scryfall, scryfall)
+
+    fireEvent.error(card())
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['another catalog has no larger version', scryfall, scryfall],
     ['the largest one is already on the page', thumbnail, large],
