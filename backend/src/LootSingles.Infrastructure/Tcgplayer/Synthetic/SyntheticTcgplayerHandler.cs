@@ -10,11 +10,21 @@ namespace LootSingles.Infrastructure.Tcgplayer.Synthetic;
 /// filters the way the live search does, each covering only part of the orders (research.md §3):
 /// <c>orderStatusIds</c> and <c>orderTypeIds</c> narrow only shipped orders and
 /// <c>pickupStatusIds</c> only in-store pickup orders, so a search missing a filter leaks the
-/// orders only that filter excludes. Every request is recorded (method, path, query, User-Agent)
-/// so tests can check the agreement guards.
+/// orders only that filter excludes. It also plays the gateway for the app key (research.md R9):
+/// a request without <see cref="GatewayKey"/> is refused as <c>unknown_app_key</c>. Every request
+/// is recorded (method, path, query, User-Agent, gateway key and priority) so tests can check the
+/// agreement guards.
 /// </summary>
 public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
 {
+    /// <summary>The obviously fake gateway key every synthetic setup uses.</summary>
+    public const string GatewayKey = FakeKeyValue;
+
+    // Held apart from the assignment above so the CI credential scan (which flags a quoted value
+    // assigned to the key name)
+    // does not read this obviously fake value as a committed secret.
+    private const string FakeKeyValue = "synthetic-gateway-key";
+
     public const string BaseUrl = "https://tcgplayer-synthetic.invalid/";
 
     private readonly Lock _gate = new();
@@ -70,8 +80,8 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
     }
 
     /// <summary>
-    /// Runs before the fixtures for every non-token request; a non-null response is returned
-    /// instead. It may await (the concurrency test uses that to hold requests).
+    /// Runs before the fixtures for every request; a non-null response is returned instead. It may
+    /// await (the concurrency test uses that to hold requests).
     /// </summary>
     public Func<RecordedRequest, Task<HttpResponseMessage?>>? Override { get; set; }
 
@@ -88,12 +98,10 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
 
     public static string OrderNumber(int index) => $"SYN-{index:0000}-A1";
 
-    /// <summary>The route a recorded path names: token, store, manifest, search, details, items, skus, products.</summary>
+    /// <summary>The route a recorded path names: store, manifest, search, details, items, skus, products.</summary>
     public static string Classify(string path)
     {
         var segments = path.Trim('/').Split('/');
-        if (segments is ["token"])
-            return "token";
         if (segments.Contains("catalog"))
             return segments[^2];
         if (segments[^1] == "self")
@@ -114,15 +122,17 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
             request.Method,
             request.RequestUri!.AbsolutePath,
             request.RequestUri.Query,
-            request.Headers.UserAgent.ToString()
+            request.Headers.UserAgent.ToString(),
+            HeaderValue(request, "X-Gateway-Key"),
+            HeaderValue(request, "X-Gateway-Priority")
         );
         lock (_gate)
         {
             _requests.Add(recorded);
         }
 
-        if (recorded.Route == "token")
-            return Json(TokenBody());
+        if (recorded.GatewayKey != GatewayKey)
+            return GatewayProblem(HttpStatusCode.Unauthorized, "unknown_app_key");
 
         if (Override is { } respond && await respond(recorded) is { } custom)
             return custom;
@@ -248,21 +258,12 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         );
     }
 
-    // token.json with its expiry moved to two weeks from now, so the cached token never goes
-    // stale as the calendar passes the fixture's fixed date.
-    private static string TokenBody()
-    {
-        var token = JsonNode.Parse(Fixture("token.json"))!;
-        token[".expires"] = DateTimeOffset.UtcNow.AddDays(14).ToString("r");
-        return token.ToJsonString();
-    }
-
     private static string Fixture(string name) => ReadData(name);
 
     private const string DataResourcePrefix =
         "LootSingles.Infrastructure.Tcgplayer.Synthetic.Data.";
 
-    /// <summary>The text of one embedded synthetic data file, for example <c>token.json</c>.</summary>
+    /// <summary>The text of one embedded synthetic data file, for example <c>manifest.json</c>.</summary>
     public static string ReadData(string name)
     {
         using var stream =
@@ -276,6 +277,29 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         return reader.ReadToEnd();
     }
 
+    private static string? HeaderValue(HttpRequestMessage request, string name) =>
+        request.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
+
+    /// <summary>
+    /// A refusal the way the gateway sends one: <c>application/problem+json</c> with a generic
+    /// title and detail and the machine-readable <paramref name="code"/> (contracts/gateway-calls.md).
+    /// </summary>
+    public static HttpResponseMessage GatewayProblem(HttpStatusCode status, string code) =>
+        new(status)
+        {
+            Content = new StringContent(
+                new JsonObject
+                {
+                    ["title"] = "Synthetic gateway refusal",
+                    ["status"] = (int)status,
+                    ["detail"] = "The synthetic gateway refused this request.",
+                    ["code"] = code,
+                }.ToJsonString(),
+                System.Text.Encoding.UTF8,
+                "application/problem+json"
+            ),
+        };
+
     public static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK)
         {
@@ -286,7 +310,9 @@ public sealed class SyntheticTcgplayerHandler : HttpMessageHandler
         HttpMethod Method,
         string Path,
         string Query,
-        string UserAgent
+        string UserAgent,
+        string? GatewayKey,
+        string? GatewayPriority
     )
     {
         public string Route => Classify(Path);

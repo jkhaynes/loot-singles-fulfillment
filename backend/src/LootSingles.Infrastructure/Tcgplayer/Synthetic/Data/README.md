@@ -12,7 +12,6 @@ Counting rules the fixtures follow: `productCount` in order details is the sum o
 
 | File | Purpose |
 |---|---|
-| `token.json` | `POST /token` response: `access_token`, `expires_in`, `.issued`, `.expires`. |
 | `stores-self.json` | `GET /stores/self`: the `sellerKey` (store key). |
 | `manifest.json` | Orders manifest: `orderStatusTypes` (`Processing` 1, `Ready To Ship` 2, `Delivered` 4, …), `orderPickupStatusTypes` (`Received` 1, `Picked Up` 4, …), `orderDeliveryTypes` (`InStorePickup` 4) and `orderTypes` (`Normal` 1, `Direct` 2). |
 | `search-page1.json` | Order search with all three filters, first page (offset 0): 5 order numbers, `totalItems` 10. |
@@ -32,5 +31,3 @@ Counting rules the fixtures follow: `productCount` in order details is the sum o
 | `items-catalog-not-found.json` | `SYN-0010-A1`: one line whose SKU (7000099) is unknown to the catalog, and one whose product (8000011) is. |
 | `skus.json` | `GET /catalog/skus/...`: SKU to product id; 7000099 is reported in `errors` as not found. |
 | `products.json` | `GET /catalog/products/...?getExtendedFields=true`: image, `Rarity` and `Number` entries; the sealed box (8000013) has no `Number`; 8000011 is reported in `errors` as not found. |
-
-`token.json`'s `.expires` is a fixed date (2026-10-23). A test that serves it on the real clock will see an expired token once that date passes, so it must shift `.expires` forward first (as `SyntheticTcgplayerHandler` does). A test on a `FakeTimeProvider` anchored to `.issued` needs no shift.

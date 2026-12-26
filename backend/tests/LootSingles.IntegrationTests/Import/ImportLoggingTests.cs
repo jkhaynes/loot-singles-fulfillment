@@ -1,10 +1,14 @@
 using System.Data.Common;
+using System.Net;
 using System.Runtime.CompilerServices;
 using LootSingles.Application.Import;
 using LootSingles.Domain.Orders;
 using LootSingles.Infrastructure.Import;
 using LootSingles.Infrastructure.Persistence;
+using LootSingles.Infrastructure.Tcgplayer.Synthetic;
 using LootSingles.IntegrationTests.Auth;
+using LootSingles.IntegrationTests.ImportUi;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -378,6 +382,165 @@ public class ImportLoggingTests
             entry.GetState<FailureType>("AttemptFailureType")
         );
         Assert.Equal(2, entry.GetState<int?>("CallCount"));
+    }
+
+    // 022 T013 (FR-014, FR-010): the completion entry names the gateway's reason, so a manager can
+    // tell a bad key from a busy gateway. Driven through the real client in front of the stand-in.
+    [Theory]
+    [InlineData(
+        HttpStatusCode.ServiceUnavailable,
+        "queue_timeout",
+        "TcgplayerUnavailable",
+        "QueueTimeout"
+    )]
+    [InlineData(
+        HttpStatusCode.BadGateway,
+        "tcgplayer_auth_refused",
+        "TcgplayerAccessRefused",
+        "TcgplayerAuthRefused"
+    )]
+    public async Task ApiImport_GatewayRefusal_LogsTheReasonOnTheCompletionEntry(
+        HttpStatusCode status,
+        string code,
+        string failureType,
+        string refusal
+    )
+    {
+        var logs = new ImportTestSupport.CapturingLoggerProvider();
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler
+        {
+            Override = _ =>
+                Task.FromResult<HttpResponseMessage?>(
+                    SyntheticTcgplayerHandler.GatewayProblem(status, code)
+                ),
+        };
+        await using var factory = HostWithLogs(root, stub, logs);
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        var entry = Assert.Single(CompletionEntries(logs));
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Equal(failureType, entry.GetState<FailureType>("AttemptFailureType").ToString());
+        Assert.Equal(refusal, entry.GetState<GatewayRefusal>("GatewayRefusal").ToString());
+        Assert.Contains($"GatewayRefusal={refusal}", entry.Message, StringComparison.Ordinal);
+        AssertNoKeyInAnyLog(logs);
+    }
+
+    [Fact]
+    public async Task ApiImport_TcgplayerUnavailableWithoutGatewayCode_LogsNoGatewayRefusal()
+    {
+        var logs = new ImportTestSupport.CapturingLoggerProvider();
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler
+        {
+            Override = _ =>
+                Task.FromResult<HttpResponseMessage?>(
+                    new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                ),
+        };
+        await using var factory = HostWithLogs(root, stub, logs);
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        var entry = Assert.Single(CompletionEntries(logs));
+        Assert.Equal(
+            FailureType.TcgplayerUnavailable,
+            entry.GetState<FailureType>("AttemptFailureType")
+        );
+        Assert.DoesNotContain(entry.State, pair => pair.Key == "GatewayRefusal");
+        Assert.DoesNotContain("GatewayRefusal", entry.Message, StringComparison.Ordinal);
+        AssertNoKeyInAnyLog(logs);
+    }
+
+    [Fact]
+    public async Task ApiImport_Success_LogsNoGatewayRefusal()
+    {
+        var logs = new ImportTestSupport.CapturingLoggerProvider();
+        await using var root = new AuthWebApplicationFactory();
+        await using var factory = HostWithLogs(
+            root,
+            new SyntheticTcgplayerHandler
+            {
+                OpenOrderNumbers =
+                [
+                    .. new[] { 1, 2, 3, 4, 5, 8, 9, 10 }.Select(
+                        SyntheticTcgplayerHandler.OrderNumber
+                    ),
+                ],
+            },
+            logs
+        );
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        var entry = Assert.Single(CompletionEntries(logs));
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.DoesNotContain(entry.State, pair => pair.Key == "GatewayRefusal");
+        Assert.DoesNotContain("GatewayRefusal", entry.Message, StringComparison.Ordinal);
+        AssertNoKeyInAnyLog(logs);
+    }
+
+    // appsettings.json pins System.Net.Http.HttpClient.Tcgplayer to Warning, and a category rule
+    // beats the minimum level, so this lets the HttpClient categories through at Trace (the
+    // production rule is unchanged) to see what they would log if they were ever turned up.
+    private static WebApplicationFactory<Program> HostWithLogs(
+        WebApplicationFactory<Program> root,
+        SyntheticTcgplayerHandler stub,
+        ImportTestSupport.CapturingLoggerProvider logs
+    ) =>
+        ImportUiTestSupport
+            .WithTcgplayerStub(root, stub)
+            .WithWebHostBuilder(builder =>
+                builder.ConfigureServices(services =>
+                    services.AddLogging(logging =>
+                    {
+                        logging.SetMinimumLevel(LogLevel.Trace);
+                        logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Trace);
+                        logging.AddFilter("System.Net.Http.HttpClient.Tcgplayer", LogLevel.Trace);
+                        logging.AddProvider(logs);
+                    })
+                )
+            );
+
+    private static List<ImportTestSupport.LogEntry> CompletionEntries(
+        ImportTestSupport.CapturingLoggerProvider logs
+    ) =>
+        logs
+            .Entries.Where(entry =>
+                entry.Message.StartsWith("Import attempt ", StringComparison.Ordinal)
+                // The 023 summary of the orders already here is a separate entry.
+                && !entry.Message.Contains("orders already here", StringComparison.Ordinal)
+            )
+            .ToList();
+
+    private static void AssertNoKeyInAnyLog(ImportTestSupport.CapturingLoggerProvider logs)
+    {
+        // Prove the capture can see the Tcgplayer client's own log lines before trusting it.
+        Assert.Contains(
+            logs.Entries,
+            entry =>
+                entry.Category?.StartsWith(
+                    "System.Net.Http.HttpClient.Tcgplayer",
+                    StringComparison.Ordinal
+                ) == true
+        );
+        foreach (var entry in logs.Entries)
+        {
+            var texts = new List<string> { entry.Message, entry.Exception?.ToString() ?? "" };
+            texts.AddRange(entry.State.Select(pair => pair.Value?.ToString() ?? ""));
+            Assert.DoesNotContain(
+                texts,
+                text =>
+                    text.Contains(
+                        SyntheticTcgplayerHandler.GatewayKey,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+            );
+        }
     }
 
     [Fact]

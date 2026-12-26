@@ -45,6 +45,8 @@ public sealed class TcgplayerApiImportService(
         // Save now so attempt.Id is assigned before any result or log statement references it.
         await persistence.SaveChangesAsync(cancellationToken);
 
+        // The gateway's reason for the first feed failure, for the completion log only.
+        GatewayRefusal? gatewayRefusal = null;
         // Read once, so a change made while this runs applies from the next import.
         var settings = await settingsRepository.GetAsync(cancellationToken);
 
@@ -60,13 +62,16 @@ public sealed class TcgplayerApiImportService(
                 Closed = changes.Closed,
                 ReopenedCount = reopened,
             };
-        void FailWith(TcgplayerFeedException exception) =>
+        void FailWith(TcgplayerFeedException exception)
+        {
             Fail(
                 attempt,
                 exception,
                 isAnythingChanged: succeeded + reopened + changes.CorrectedCount > 0
                     || changes.Closed.Count > 0
             );
+            gatewayRefusal ??= exception.GatewayRefusal;
+        }
 
         try
         {
@@ -166,7 +171,8 @@ public sealed class TcgplayerApiImportService(
         ImportAttemptLog.LogCompletion(
             logger,
             attempt,
-            checked((int)(feed.CallCount - callCountAtStart))
+            checked((int)(feed.CallCount - callCountAtStart)),
+            gatewayRefusal
         );
         yield return Progress(isComplete: true);
     }

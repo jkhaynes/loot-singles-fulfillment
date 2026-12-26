@@ -23,7 +23,7 @@ public sealed class TcgplayerPiiTests
 
     private static readonly string[] SecretAndBodyMarkers =
     [
-        "synthetic-", // the fake keys, the store access token and the fixture bearer token
+        "synthetic-", // the fake gateway key
         "access_token",
         "\"orderNumber\"",
         "\"productCount\"",

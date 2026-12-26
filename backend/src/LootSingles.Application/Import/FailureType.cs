@@ -50,8 +50,8 @@ public enum FailureType
     /// returned 5xx or 429.</summary>
     TcgplayerUnavailable,
 
-    /// <summary>Attempt-wide failure (API import): TCGplayer rejected the store credentials
-    /// (401 after one refresh, or 403).</summary>
+    /// <summary>Attempt-wide failure (API import): the gateway or TCGplayer refused the
+    /// connection (401 or 403, or the gateway reporting that TCGplayer refused its credentials).</summary>
     TcgplayerAccessRefused,
 
     /// <summary>API import: a response did not have the documented shape, a configured open
@@ -59,8 +59,8 @@ public enum FailureType
     /// manifest is affected, per order when only that order's items are.</summary>
     TcgplayerResponseInvalid,
 
-    /// <summary>Attempt-wide failure (API import): no TCGplayer credentials are configured in
-    /// this environment. No call was made.</summary>
+    /// <summary>Attempt-wide failure (API import): the gateway address or app key is not
+    /// configured in this environment. No call was made.</summary>
     TcgplayerNotConfigured,
 
     /// <summary>Per-order failure: the source didn't say whether the order is an in-store pickup or a

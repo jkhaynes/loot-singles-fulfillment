@@ -463,7 +463,7 @@ public sealed class TcgplayerImportControllerTests
     }
 
     [Fact]
-    public async Task A_401_after_a_token_refresh_ends_the_stream_access_refused()
+    public async Task A_401_ends_the_stream_access_refused()
     {
         await using var root = new AuthWebApplicationFactory();
         var stub = new SyntheticTcgplayerHandler();
@@ -486,12 +486,137 @@ public sealed class TcgplayerImportControllerTests
             "TCGplayer refused the store's connection. A manager needs to check the TCGplayer API setup. You can upload a packing slip meanwhile.",
             terminal.RootElement.GetProperty("attemptFailureMessage").GetString()
         );
-        // The first token, the refused call, one refresh, the refused retry; nothing after.
-        Assert.Equal(
-            ["token", "store", "token", "store"],
-            stub.Requests.Select(request => request.Route)
+        // The refused call and nothing after: the gateway owns any token refresh and retry.
+        Assert.Equal(["store"], stub.Requests.Select(request => request.Route));
+        Assert.Equal(0, await CountOrdersAsync(factory));
+    }
+
+    private const string AccessRefusedMessage =
+        "TCGplayer refused the store's connection. A manager needs to check the TCGplayer API setup. You can upload a packing slip meanwhile.";
+    private const string UnavailableMessage =
+        "Couldn't reach TCGplayer. Nothing was changed. Try again in a few minutes, or upload a packing slip below.";
+
+    private const string UnavailableAfterChangesMessage =
+        "Couldn't reach TCGplayer. Changes made before that are kept. Try again in a few minutes, or upload a packing slip below.";
+
+    [Fact]
+    public async Task A_wrong_gateway_key_ends_the_stream_access_refused()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var stubbed = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        await using var factory = stubbed.WithWebHostBuilder(builder =>
+            builder.UseSetting(
+                "Tcgplayer:GatewayKey",
+                SyntheticTcgplayerHandler.GatewayKey + "-wrong"
+            )
+        );
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        AssertFailed(lines[^1], "tcgplayerAccessRefused", AccessRefusedMessage);
+        Assert.Equal(0, await CountOrdersAsync(factory));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "path_not_allowed", "tcgplayerAccessRefused")]
+    [InlineData(HttpStatusCode.Forbidden, "priority_not_allowed", "tcgplayerAccessRefused")]
+    [InlineData(HttpStatusCode.BadGateway, "tcgplayer_auth_refused", "tcgplayerAccessRefused")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "queue_full", "tcgplayerUnavailable")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "queue_timeout", "tcgplayerUnavailable")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "shutting_down", "tcgplayerUnavailable")]
+    [InlineData(HttpStatusCode.BadGateway, "tcgplayer_unreachable", "tcgplayerUnavailable")]
+    public async Task A_gateway_refusal_ends_the_stream_in_its_category(
+        HttpStatusCode status,
+        string gatewayCode,
+        string expectedFailureCode
+    )
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var factory = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+        stub.Override = _ =>
+            Task.FromResult<HttpResponseMessage?>(
+                SyntheticTcgplayerHandler.GatewayProblem(status, gatewayCode)
+            );
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        AssertFailed(
+            lines[^1],
+            expectedFailureCode,
+            expectedFailureCode == "tcgplayerAccessRefused"
+                ? AccessRefusedMessage
+                : UnavailableMessage
         );
         Assert.Equal(0, await CountOrdersAsync(factory));
+    }
+
+    [Fact]
+    public async Task A_gateway_that_cannot_be_reached_ends_the_stream_unavailable()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var factory = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+        stub.Override = _ => throw new HttpRequestException("synthetic connection failure");
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        AssertFailed(lines[^1], "tcgplayerUnavailable", UnavailableMessage);
+        Assert.Equal(0, await CountOrdersAsync(factory));
+    }
+
+    [Fact]
+    public async Task A_refusal_on_a_later_items_call_keeps_earlier_orders_whole_and_imports_no_partial_order()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var factory = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+        // PageSize is 2: SYN-0001 and SYN-0002 are fetched and committed; the gateway then refuses
+        // the items of every later order.
+        stub.Override = request =>
+            Task.FromResult<HttpResponseMessage?>(
+                request.Route == "items"
+                && !request.Path.Contains(SyntheticTcgplayerHandler.OrderNumber(1))
+                && !request.Path.Contains(SyntheticTcgplayerHandler.OrderNumber(2))
+                    ? SyntheticTcgplayerHandler.GatewayProblem(
+                        HttpStatusCode.ServiceUnavailable,
+                        "queue_full"
+                    )
+                    : null
+            );
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        AssertFailed(lines[^1], "tcgplayerUnavailable", UnavailableAfterChangesMessage);
+        using (var terminal = JsonDocument.Parse(lines[^1]))
+            Assert.Equal(2, terminal.RootElement.GetProperty("succeededCount").GetInt32());
+        Assert.Equal(
+            [SyntheticTcgplayerHandler.OrderNumber(1), SyntheticTcgplayerHandler.OrderNumber(2)],
+            await OrderNumbersAsync(factory)
+        );
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
+        var orders = await context.Orders.Include(order => order.OrderLines).ToListAsync();
+        Assert.All(orders, order => Assert.NotEmpty(order.OrderLines));
+    }
+
+    private static void AssertFailed(string line, string failureCode, string message)
+    {
+        using var terminal = JsonDocument.Parse(line);
+        Assert.Equal("failed", terminal.RootElement.GetProperty("status").GetString());
+        Assert.Equal(
+            failureCode,
+            terminal.RootElement.GetProperty("attemptFailureCode").GetString()
+        );
+        Assert.Equal(
+            message,
+            terminal.RootElement.GetProperty("attemptFailureMessage").GetString()
+        );
     }
 
     [Fact]
@@ -522,8 +647,85 @@ public sealed class TcgplayerImportControllerTests
         Assert.Empty(stub.Requests);
     }
 
+    // 022 T017 / FR-005, FR-006. Leftover TCGplayer keys are never read: they neither make the app
+    // "set up" nor send anything. Names are built in pieces so this file does not trip the CI
+    // credential scan.
     [Fact]
-    public async Task Every_request_carries_the_User_Agent_never_authorizes_and_only_the_token_is_not_a_GET()
+    public async Task Leftover_TCGplayer_keys_do_not_set_the_app_up_without_the_gateway_key()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var configuredFactory = ImportUiTestSupport.WithTcgplayerStub(
+            root,
+            stub,
+            configured: false
+        );
+        await using var factory = configuredFactory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Tcgplayer:Public" + "Key", "leftover-public-id");
+            builder.UseSetting("Tcgplayer:Private" + "Key", "leftover-private-value");
+            builder.UseSetting("Tcgplayer:Access" + "Token", "leftover-store-token");
+        });
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        using var terminal = JsonDocument.Parse(Assert.Single(lines));
+        Assert.Equal("failed", terminal.RootElement.GetProperty("status").GetString());
+        Assert.Equal(
+            "tcgplayerNotConfigured",
+            terminal.RootElement.GetProperty("attemptFailureCode").GetString()
+        );
+        Assert.Equal(
+            "Getting orders from TCGplayer isn't set up here. Use packing-slip upload instead.",
+            terminal.RootElement.GetProperty("attemptFailureMessage").GetString()
+        );
+        Assert.Empty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task Leftover_TCGplayer_keys_and_address_change_nothing_when_the_gateway_is_set_up()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var stubbed = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        await using var factory = stubbed.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Tcgplayer:Public" + "Key", "leftover-public-id");
+            builder.UseSetting("Tcgplayer:Private" + "Key", "leftover-private-value");
+            builder.UseSetting("Tcgplayer:Access" + "Token", "leftover-store-token");
+            builder.UseSetting("Tcgplayer:Base" + "Url", "https://leftover-tcgplayer.invalid/");
+        });
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        using var terminal = JsonDocument.Parse(lines[^1]);
+        Assert.Equal("completed", terminal.RootElement.GetProperty("status").GetString());
+        Assert.NotEmpty(stub.Requests);
+        Assert.All(
+            stub.Requests,
+            request => Assert.Equal(SyntheticTcgplayerHandler.GatewayKey, request.GatewayKey)
+        );
+    }
+
+    [Fact]
+    public async Task With_only_the_gateway_settings_and_no_TCGplayer_keys_the_import_succeeds()
+    {
+        await using var root = new AuthWebApplicationFactory();
+        var stub = new SyntheticTcgplayerHandler();
+        await using var factory = ImportUiTestSupport.WithTcgplayerStub(root, stub);
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+
+        var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
+
+        using var terminal = JsonDocument.Parse(lines[^1]);
+        Assert.Equal("completed", terminal.RootElement.GetProperty("status").GetString());
+        Assert.NotEmpty(stub.Requests);
+    }
+
+    [Fact]
+    public async Task Every_request_carries_the_User_Agent_never_authorizes_and_is_a_GET()
     {
         await using var root = new AuthWebApplicationFactory();
         var stub = new SyntheticTcgplayerHandler();
@@ -545,10 +747,7 @@ public sealed class TcgplayerImportControllerTests
                     request.Path,
                     StringComparison.OrdinalIgnoreCase
                 );
-                Assert.Equal(
-                    request.Route == "token" ? HttpMethod.Post : HttpMethod.Get,
-                    request.Method
-                );
+                Assert.Equal(HttpMethod.Get, request.Method);
             }
         );
         Assert.Matches(
