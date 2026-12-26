@@ -83,6 +83,45 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public void Redirects_are_not_followed_so_the_gateway_key_cannot_be_sent_to_another_host()
+    {
+        // .NET re-sends custom headers such as X-Gateway-Key when it follows a redirect, below the
+        // gateway handler's own host check (research R8). Read from the real primary handler, the
+        // one production uses, so no stub is configured here.
+        using var provider = Build(null);
+        var handler = provider
+            .GetRequiredService<IHttpMessageHandlerFactory>()
+            .CreateHandler(TcgplayerServiceCollectionExtensions.HttpClientName);
+        while (handler is DelegatingHandler { InnerHandler: { } inner })
+        {
+            handler = inner;
+        }
+
+        Assert.False(Assert.IsType<SocketsHttpHandler>(handler).AllowAutoRedirect);
+    }
+
+    [Fact]
+    public async Task A_redirect_answer_is_an_invalid_response_and_sends_nothing_more()
+    {
+        var stub = StubHttpMessageHandler.RespondingPerRequest(_ => new HttpResponseMessage(
+            HttpStatusCode.Found
+        )
+        {
+            Headers = { Location = new Uri("https://elsewhere.example.test/") },
+        });
+        await using var provider = Build(stub);
+
+        var failure = await Assert.ThrowsAsync<TcgplayerFeedException>(() =>
+            provider
+                .GetRequiredService<TcgplayerApiClient>()
+                .GetStoreKeyAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(TcgplayerFeedFailure.ResponseInvalid, failure.Failure);
+        Assert.Single(stub.Requests);
+    }
+
+    [Fact]
     public async Task Order_feed_call_count_rises_by_one_per_request()
     {
         var stub = Upstream();

@@ -60,6 +60,9 @@ public static class TcgplayerServiceCollectionExtensions
                     );
                 }
             )
+            // .NET would re-send X-Gateway-Key to wherever a redirect points, below the gateway
+            // handler's host check. The gateway never redirects, so a 3xx is an invalid response.
+            .UseSocketsHttpHandler((handler, _) => handler.AllowAutoRedirect = false)
             // The first handler added is outermost: the gateway key and priority are set, and the
             // request counted, once per request sent.
             .AddHttpMessageHandler<TcgplayerGatewayHandler>()

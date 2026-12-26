@@ -300,7 +300,7 @@ a precise question, and confirming an *absence* by clicking through blades is wh
 | **C12–C13** GitHub environment and credential | **twice** — `stage`, then `production` | GitHub + Entra |
 | **C14** budget, **C15** custom domain, **C16** image visibility | once | — |
 | **C17** first manager account | **twice** — after each environment's first deploy | the environment's database |
-| **C18** TCGplayer gateway key (features 020, 022) | **twice** — stage, then `prod`, before feature 022 is deployed | the environment's container app |
+| **C18** TCGplayer gateway key (features 020, 022) | once, on `prod`, before feature 022 is deployed | the environment's container app |
 
 Do the shared steps first, then everything per-environment for `stage`, then the same for `prod`.
 The shared Container Apps environment must exist before either container app can be created, and its

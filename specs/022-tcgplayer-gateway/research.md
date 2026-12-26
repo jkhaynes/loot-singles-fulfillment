@@ -67,7 +67,7 @@ All findings come from reading the gateway's source and specs (`tcgplayer-gatewa
 
 ## R8. Keeping the key on the gateway only
 
-- **Decision**: The gateway handler sets `X-Gateway-Key` and the priority only on requests whose scheme, host and port match `GatewayUrl`, the same guard the auth handler applies today.
+- **Decision**: The gateway handler sets `X-Gateway-Key` and the priority only on requests whose scheme, host and port match `GatewayUrl`, the same guard the auth handler applies today. The client also doesn't follow redirects (added 2026-12-26 from the round 1 security review), because .NET would re-send the key to the redirect's host, below that guard.
 - **Rationale**: the key can never leak to another host. `System.Net.Http.HttpClient.Tcgplayer` stays at `Warning`, and .NET redacts logged header values by default, so the key never reaches a log.
 
 ## R9. Synthetic data and the E2E host
