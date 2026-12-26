@@ -20,7 +20,7 @@ public interface IPackingRepository
     Task<PackingView?> ResolveAsync(PackingCode code, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Orders picked but not yet packed — what is physically still on the shelf (FR-030).
+    /// Shipping orders picked but not yet packed, the longest-waiting customer first (FR-030, 023).
     /// </summary>
     Task<IReadOnlyList<PackingView>> GetAwaitingPackingAsync(CancellationToken cancellationToken);
 

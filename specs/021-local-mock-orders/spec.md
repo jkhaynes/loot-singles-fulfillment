@@ -137,19 +137,19 @@ A Manager/Admin deletes an order, or all orders at once. The app asks them to co
 - **FR-009**: The mock import MUST NOT add any check on which database it writes to. Keeping the local app on its own database is the developer's responsibility (Assumptions).
 
 - **FR-010**: Deleting orders MUST be available only to Manager/Admin employees, in every environment, and MUST be enforced by the server. Requests from any other role MUST be refused.
-- **FR-011**: A Manager/Admin MUST be able to delete a single order.
-- **FR-012**: A Manager/Admin MUST be able to delete all deletable orders in one action.
-- **FR-013**: On production, only an order that has never been claimed MUST be deletable, and the server MUST refuse any other. Locally and on stage, an order in any status MUST be deletable, including one that is claimed, picked, packed or has unresolved picking issues.
-- **FR-014**: Every deletion MUST require an explicit confirmation first. The confirmation MUST state the order number, or for all orders how many will be deleted (and on production how many will be kept as touched), and whether any of them is claimed or has unresolved picking issues.
+- **FR-011** *(superseded 2026-12-23 by `specs/023-order-types/spec.md`)*: A Manager/Admin MUST be able to delete a single order.
+- **FR-012** *(superseded 2026-12-23 by `specs/023-order-types/spec.md`)*: A Manager/Admin MUST be able to delete all deletable orders in one action.
+- **FR-013** *(superseded 2026-12-23 by `specs/023-order-types/spec.md`)*: On production, only an order that has never been claimed MUST be deletable, and the server MUST refuse any other. Locally and on stage, an order in any status MUST be deletable, including one that is claimed, picked, packed or has unresolved picking issues.
+- **FR-014** *(superseded 2026-12-23 by `specs/023-order-types/spec.md`)*: Every deletion MUST require an explicit confirmation first. The confirmation MUST state the order number, or for all orders how many will be deleted (and on production how many will be kept as touched), and whether any of them is claimed or has unresolved picking issues.
 - **FR-015**: Every deletion MUST record the Manager/Admin who did it and the time. The record MUST NOT contain customer details.
 - **FR-016**: Deletion MUST be soft. A deleted order MUST be hidden from every screen and count, and MUST keep its lines, claims, pick outcomes, picking issues, packing details and their employees and times, unchanged. Its stored packing slip MUST be removed at deletion; the log of who retrieved that slip MUST be kept.
 - **FR-017**: A deleted order MUST NOT count as already imported. Importing it again by either path MUST create a fresh, unpicked copy as a new order, and MUST leave the deleted order and its history unchanged.
 - **FR-018**: An employee acting on an order that was deleted MUST be told it no longer exists. No action on a deleted order may succeed.
 - **FR-019**: Deleting orders MUST NOT change employees or their records, and MUST NOT change import history.
-- **FR-020**: On production, deletion MUST never change or hide the pick history of an order that anyone has claimed.
-- **FR-021**: Deleting a single order MUST be offered from a per-order menu on **Browse Orders**, not as a button shown on every row. Where an order can't be deleted (production, already claimed), its menu MUST say why instead of offering the action.
-- **FR-022**: The single-order confirmation MUST name the order, and its buttons MUST say what they do ("Delete order" and "Keep order"). The delete button MUST be styled as destructive and MUST NOT be the default choice. The warnings about a current claim or an unresolved picking issue MUST appear only when they apply.
-- **FR-023**: Deleting all orders MUST require the Manager/Admin to type `DELETE` before the delete button works, in addition to the counts in FR-014.
+- **FR-020** *(superseded 2026-12-23 by `specs/023-order-types/spec.md`)*: On production, deletion MUST never change or hide the pick history of an order that anyone has claimed.
+- **FR-021** *(superseded 2026-12-23 by `specs/023-order-types/spec.md`)*: Deleting a single order MUST be offered from a per-order menu on **Browse Orders**, not as a button shown on every row. Where an order can't be deleted (production, already claimed), its menu MUST say why instead of offering the action.
+- **FR-022** *(superseded 2026-12-23 by `specs/023-order-types/spec.md`)*: The single-order confirmation MUST name the order, and its buttons MUST say what they do ("Delete order" and "Keep order"). The delete button MUST be styled as destructive and MUST NOT be the default choice. The warnings about a current claim or an unresolved picking issue MUST appear only when they apply.
+- **FR-023** *(superseded 2026-12-23 by `specs/023-order-types/spec.md`)*: Deleting all orders MUST require the Manager/Admin to type `DELETE` before the delete button works, in addition to the counts in FR-014.
 
 ### Key Entities
 

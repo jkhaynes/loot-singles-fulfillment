@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 using LootSingles.Infrastructure.Import;
 using LootSingles.Infrastructure.Persistence;
 using LootSingles.IntegrationTests.Auth;
@@ -34,7 +35,7 @@ public sealed class ParserExceptionSafetyTests
         );
 
         ImportProgressUpdate? final = null;
-        await foreach (var update in service.ImportAsync(Stream.Null))
+        await foreach (var update in service.ImportAsync(Stream.Null, FulfillmentType.Shipping))
         {
             final = update;
         }

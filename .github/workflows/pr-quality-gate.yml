@@ -4,7 +4,7 @@ on:
   pull_request:
     branches:
       - main
-  # 019 T024. Lets deploy-stage.yml reuse these same jobs rather than copy them. The gate runs
+  # 019 T024. Lets deploy-production.yml reuse these same jobs rather than copy them. The gate runs
   # against the merge commit, which no pull request ever tested.
   workflow_call:
 

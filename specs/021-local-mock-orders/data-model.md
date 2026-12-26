@@ -23,7 +23,7 @@ Unchanged and kept on a deleted order: lines, pick outcomes and who recorded the
 
 ### Query filter
 
-`HasQueryFilter(o => o.DeletedAt == null)` on `Order`. Only the deletion code and the deletion summary use `IgnoreQueryFilters()`. Nothing else may bypass the filter.
+`HasQueryFilter(o => o.DeletedAt == null)` on `Order`. Only the deletion code and the deletion summary use `IgnoreQueryFilters()`. Nothing else may bypass the filter. (Feature 023 adds a second, named filter for closed orders, which import and update bypass on its own; the deletion filter still applies there.)
 
 ### Backfill (in the migration)
 

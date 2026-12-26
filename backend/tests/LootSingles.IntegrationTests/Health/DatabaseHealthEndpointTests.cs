@@ -111,12 +111,8 @@ public sealed class DatabaseHealthEndpointTests(SqlServerContainerFixture fixtur
     [Fact]
     public async Task Is_not_exposed_unless_the_environment_opts_in()
     {
-        // 019 BR-001 / T050. contracts/health-api.md says this check is production-only, because
-        // each call wakes stage's auto-paused free-tier database and spends about an hour of a
-        // ~55-hour monthly allowance. Until now that was enforced only by deploy-stage.yml choosing
-        // not to call it — the endpoint was registered everywhere and anonymous, so anything that
-        // found stage's public address could drain the allowance and take stage offline until the
-        // 1st of the month.
+        // 019 BR-001 / T050. The endpoint is anonymous and reads the database, so an environment
+        // on an auto-pausing free-tier database could have its allowance drained by any caller.
         //
         // Opting in rather than out is the point: a new environment is quiet by default, and an
         // environment that wants the check has to say so.

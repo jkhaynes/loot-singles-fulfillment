@@ -13,7 +13,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 }
 
 const chip = (page: Page, issue: string) => page.getByRole('button', { name: issue, exact: true })
@@ -26,7 +26,7 @@ async function report(
   note: string,
   issueType = 'cardNotFound',
 ) {
-  await page.getByRole('button', { name: /report an issue/i }).click()
+  await page.getByRole('button', { name: /report issue/i }).click()
   await page.getByLabel('Issue type').selectOption(issueType)
   if (required) await page.getByLabel('Quantity required').fill(required)
   if (found) await page.getByLabel('Quantity found').fill(found)
@@ -66,7 +66,7 @@ test('a reported product shows its issue, and is corrected from the sheet', asyn
   // The defect, asserted directly: nothing on the screen offers to pull all 4.
   await expect(page.getByRole('button', { name: /pulled all/i })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^picked/i })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /report an issue/i })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /report issue/i })).toHaveCount(0)
 
   // ---- Scenario 2: the sheet shows what was reported ----
   await chip(page, 'Card Not Found').click()
@@ -78,9 +78,12 @@ test('a reported product shows its issue, and is corrected from the sheet', asyn
 
   // ---- Scenario 5: someone without the claim can read it, and do nothing else ----
   const onlooker = await asOnlooker(browser, page.url())
-  await chip(onlooker, 'Card Not Found').click()
-  await expect(sheet(onlooker).getByRole('button')).toHaveText(['Close'])
-  await expect(onlooker.getByRole('button', { name: 'Next card ›' })).toHaveCount(0)
+  await expect(onlooker.getByRole('status').filter({ hasText: 'Card Not Found' })).toContainText(
+    'Only 3 in the binder slot',
+  )
+  await expect(
+    onlooker.getByRole('button', { name: /resolved|edit report|picked|pulled|report issue/i }),
+  ).toHaveCount(0)
   await onlooker.context().close()
 
   // ---- Scenario 4: change the report ----

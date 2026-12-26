@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using LootSingles.Api.Controllers;
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 using LootSingles.Infrastructure.Persistence;
 using LootSingles.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Hosting;
@@ -87,6 +88,67 @@ public sealed class ImportsControllerValidationTests
         await AssertNoOrdersAsync(factory.Services);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("unknown")]
+    [InlineData("0")]
+    public async Task AnUploadWithoutOneOfTheTwoTypesIsRefusedAndCreatesNothing(string? type)
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+        using var form = ImportUiTestSupport.FileForm(
+            await ReadFixtureAsync("valid-multi-order-batch.pdf"),
+            fulfillmentType: type
+        );
+
+        var response = await client.PostAsync("/api/imports", form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(
+            "in-store pickups or shipping orders",
+            await response.Content.ReadAsStringAsync()
+        );
+        await AssertNoOrdersAsync(factory.Services);
+    }
+
+    [Theory]
+    [InlineData("inStorePickup", FulfillmentType.InStorePickup)]
+    [InlineData("shipping", FulfillmentType.Shipping)]
+    public async Task EveryOrderInAnUploadGetsTheChosenTypeAndNoOrderTime(
+        string type,
+        FulfillmentType expected
+    )
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        using var client = await ImportUiTestSupport.LoginAsync(factory);
+        using var form = ImportUiTestSupport.FileForm(
+            await ReadFixtureAsync("valid-multi-order-batch.pdf"),
+            fulfillmentType: type
+        );
+
+        var response = await client.PostAsync("/api/imports", form);
+        await response.Content.ReadAsStringAsync();
+
+        using var scope = factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();
+        var orders = await context.Orders.ToListAsync();
+        Assert.NotEmpty(orders);
+        Assert.All(
+            orders,
+            order =>
+            {
+                Assert.Equal(expected, order.FulfillmentType);
+                Assert.Null(order.OrderedAt);
+            }
+        );
+    }
+
+    private static Task<byte[]> ReadFixtureAsync(string name) =>
+        File.ReadAllBytesAsync(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "PackingSlips", name)
+        );
+
     [Fact]
     public async Task FileExactlyAt25MiBBoundaryReachesImportProcessing()
     {
@@ -130,6 +192,7 @@ public sealed class ImportsControllerValidationTests
 
         public async IAsyncEnumerable<ImportProgressUpdate> ImportAsync(
             Stream packingSlipPdf,
+            FulfillmentType fulfillmentType,
             [EnumeratorCancellation] CancellationToken cancellationToken = default
         )
         {

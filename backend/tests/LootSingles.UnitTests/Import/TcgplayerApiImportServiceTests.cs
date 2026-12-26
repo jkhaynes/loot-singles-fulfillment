@@ -172,7 +172,7 @@ public sealed class TcgplayerApiImportServiceTests
     [InlineData(
         TcgplayerFeedFailure.Unavailable,
         FailureType.TcgplayerUnavailable,
-        "Couldn't reach TCGplayer. Orders already imported are kept. Try again in a few minutes, or upload a packing slip."
+        "Couldn't reach TCGplayer. Nothing was changed. Try again in a few minutes, or upload a packing slip below."
     )]
     [InlineData(
         TcgplayerFeedFailure.AccessRefused,
@@ -292,8 +292,14 @@ public sealed class TcgplayerApiImportServiceTests
     ) =>
         new(
             feed,
+            new ExistingOrderUpdater(
+                feed,
+                new NoExistingOrders(),
+                NullLogger<ExistingOrderUpdater>.Instance
+            ),
             new OrderImporter(persistence, NullLogger<OrderImporter>.Instance),
             persistence,
+            new StartingSettings(),
             NullLogger<TcgplayerApiImportService>.Instance
         );
 
@@ -331,7 +337,13 @@ public sealed class TcgplayerApiImportServiceTests
 
         public List<List<string>> Fetched { get; } = [];
 
+        public Task<IReadOnlyList<TcgplayerOrderState>> GetOrderStatesAsync(
+            IReadOnlyList<string> orderNumbers,
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<TcgplayerOrderState>>([]);
+
         public Task<IReadOnlyList<string>> GetOpenOrderNumbersAsync(
+            ImportSettings settings,
             CancellationToken cancellationToken
         )
         {
@@ -358,8 +370,8 @@ public sealed class TcgplayerApiImportServiceTests
             IReadOnlyList<OrderCandidate> candidates = orderNumbers
                 .Select(number =>
                     Rejections.TryGetValue(number, out var rejection)
-                        ? new OrderCandidate(number, [], rejection)
-                        : new OrderCandidate(number, [Line()])
+                        ? new OrderCandidate(number, [], RejectedBySource: rejection)
+                        : new OrderCandidate(number, [Line()], FulfillmentType.Shipping)
                 )
                 .ToList();
             return Task.FromResult(candidates);
@@ -379,6 +391,46 @@ public sealed class TcgplayerApiImportServiceTests
                 ImageUrl: null,
                 Quantity: 1
             );
+    }
+
+    // Updating the orders already here is covered over a real database by UpdateOrdersTests.
+    private sealed class NoExistingOrders : IExistingOrderRepository
+    {
+        public Task<IReadOnlyList<string>> GetNotClosedOrderNumbersAsync(
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<ExistingOrderChanges> ApplyAsync(
+            IReadOnlyList<TcgplayerOrderState> states,
+            DateTimeOffset now,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(ExistingOrderChanges.None);
+
+        public Task<IReadOnlyList<string>> GetClosedOrderNumbersAsync(
+            IReadOnlyList<string> orderNumbers,
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<int> ReopenAsync(
+            IReadOnlyList<string> orderNumbers,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(0);
+    }
+
+    private sealed class StartingSettings : IImportSettingsRepository
+    {
+        public Task<ImportSettings> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(
+                new ImportSettings
+                {
+                    ReadyToShip = true,
+                    Processing = false,
+                    Received = true,
+                }
+            );
+
+        public Task SaveAsync(ImportSettings settings, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakePersistence(IEnumerable<string>? existing = null) : IImportPersistence

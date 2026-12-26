@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import {
   changeEmployeeRole,
   createEmployee,
@@ -14,6 +13,8 @@ import {
   WouldRemoveLastManagerAdminError,
 } from './adminApi'
 import type { EmployeeListItem } from './adminApi'
+import { LoadError, Loading } from '../../components/LoadState'
+import { PageHeader } from '../../components/PageHeader'
 import './AdminPage.css'
 
 export function AdminPage() {
@@ -163,52 +164,50 @@ export function AdminPage() {
   }
 
   return (
-    <main className="admin-page">
-      <header className="admin-header">
-        <div>
-          <h1>Manage Employees</h1>
-          <p>View and manage picker and manager accounts.</p>
-        </div>
-        <nav className="admin-navigation" aria-label="Admin navigation">
-          <Link to="/">Dashboard</Link>
-        </nav>
-      </header>
+    <main className="page">
+      <PageHeader title="Manage Employees" sub="View and manage picker and manager accounts." />
 
-      <section className="admin-panel" aria-label="Create Employee">
+      <section className="card stack" aria-label="Create Employee">
         <h2>Create Employee</h2>
         <form className="admin-create-form" onSubmit={handleCreateEmployee}>
           {createError && (
-            <p role="alert" className="admin-banner admin-banner--error">
-              {createError}
-            </p>
+            <div role="alert" className="alert alert--danger">
+              <p>{createError}</p>
+            </div>
           )}
-          <div className="admin-form-field">
-            <label htmlFor="create-employee-username">Username</label>
+          <div className="field">
+            <label className="field__label" htmlFor="create-employee-username">
+              Username
+            </label>
             <input
               id="create-employee-username"
-              className="admin-input"
+              className="input"
               type="text"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               required
             />
           </div>
-          <div className="admin-form-field">
-            <label htmlFor="create-employee-display-name">Display Name</label>
+          <div className="field">
+            <label className="field__label" htmlFor="create-employee-display-name">
+              Display Name
+            </label>
             <input
               id="create-employee-display-name"
-              className="admin-input"
+              className="input"
               type="text"
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
               required
             />
           </div>
-          <div className="admin-form-field">
-            <label htmlFor="create-employee-initial-pin">Initial PIN</label>
+          <div className="field">
+            <label className="field__label" htmlFor="create-employee-initial-pin">
+              Initial PIN
+            </label>
             <input
               id="create-employee-initial-pin"
-              className="admin-input"
+              className="input"
               type="password"
               inputMode="numeric"
               value={initialPin}
@@ -216,11 +215,13 @@ export function AdminPage() {
               required
             />
           </div>
-          <div className="admin-form-field">
-            <label htmlFor="create-employee-role">Role</label>
+          <div className="field">
+            <label className="field__label" htmlFor="create-employee-role">
+              Role
+            </label>
             <select
               id="create-employee-role"
-              className="admin-select"
+              className="select"
               value={role}
               onChange={(event) => setRole(event.target.value)}
             >
@@ -228,36 +229,34 @@ export function AdminPage() {
               <option value="ManagerAdmin">Manager/Admin</option>
             </select>
           </div>
-          <button
-            type="submit"
-            className="admin-button admin-button--primary"
-            disabled={isCreating}
-          >
+          <button type="submit" className="btn btn--primary" disabled={isCreating}>
             {isCreating ? 'Creating…' : 'Create Employee'}
           </button>
         </form>
       </section>
 
       {rowActionError && (
-        <p role="alert" className="admin-banner admin-banner--error">
-          {rowActionError}
-        </p>
+        <div role="alert" className="alert alert--danger">
+          <p>{rowActionError}</p>
+        </div>
       )}
-      {rowActionSuccess && <p className="admin-banner admin-banner--success">{rowActionSuccess}</p>}
+      {rowActionSuccess && (
+        <div className="alert alert--success">
+          <p>{rowActionSuccess}</p>
+        </div>
+      )}
 
-      <section className="admin-panel">
+      <section className="card stack">
         <h2>Employee Roster</h2>
         {isLoading ? (
-          <p className="admin-state">Loading employees…</p>
+          <Loading what="employees" />
         ) : hasError ? (
-          <p role="alert" className="admin-state admin-state--error">
-            Couldn't load employees. Try refreshing the page.
-          </p>
+          <LoadError what="employees" onRetry={() => void refreshEmployees()} />
         ) : employees.length === 0 ? (
-          <p className="admin-state">No employees yet.</p>
+          <p className="secondary">No employees yet.</p>
         ) : (
-          <div className="admin-table-wrapper">
-            <table className="admin-employee-table">
+          <div className="table-wrap">
+            <table className="table">
               <thead>
                 <tr>
                   <th scope="col">Username</th>
@@ -288,7 +287,7 @@ export function AdminPage() {
                       <div className="admin-row-actions">
                         <select
                           aria-label="Change role"
-                          className="admin-select admin-select--compact"
+                          className="select admin-row-actions__role"
                           value={employee.role}
                           onChange={(event) =>
                             handleChangeRole(employee.employeeId, event.target.value)
@@ -302,7 +301,7 @@ export function AdminPage() {
                         <div className="admin-pin-reset">
                           <input
                             aria-label="New PIN"
-                            className="admin-input admin-input--compact"
+                            className="input admin-pin-reset__input"
                             type="password"
                             inputMode="numeric"
                             value={pinDrafts[employee.employeeId] ?? ''}
@@ -315,7 +314,7 @@ export function AdminPage() {
                           />
                           <button
                             type="button"
-                            className="admin-button admin-button--ghost"
+                            className="btn btn--small"
                             onClick={() => handleResetPin(employee.employeeId)}
                             disabled={actingEmployeeId === employee.employeeId}
                           >
@@ -326,7 +325,7 @@ export function AdminPage() {
                         {employee.isActive ? (
                           <button
                             type="button"
-                            className="admin-button admin-button--ghost"
+                            className="btn btn--small"
                             onClick={() => handleDeactivate(employee.employeeId)}
                             disabled={actingEmployeeId === employee.employeeId}
                           >
@@ -335,7 +334,7 @@ export function AdminPage() {
                         ) : (
                           <button
                             type="button"
-                            className="admin-button admin-button--ghost"
+                            className="btn btn--small"
                             onClick={() => handleReactivate(employee.employeeId)}
                             disabled={actingEmployeeId === employee.employeeId}
                           >
@@ -345,7 +344,7 @@ export function AdminPage() {
                         {employee.isLocked && (
                           <button
                             type="button"
-                            className="admin-button admin-button--ghost"
+                            className="btn btn--small"
                             onClick={() => handleUnlock(employee.employeeId)}
                             disabled={actingEmployeeId === employee.employeeId}
                           >

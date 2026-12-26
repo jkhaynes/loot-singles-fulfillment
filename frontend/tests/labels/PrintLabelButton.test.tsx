@@ -18,6 +18,7 @@ vi.mock('qrcode-generator', () => ({
 const label: ordersApi.LabelContent = {
   orderId: 121,
   tcgplayerOrderId: 'F8433182-7B9B3B-BC75E',
+  fulfillmentType: 'shipping',
   cardCount: 8,
   pickedBy: [{ employeeId: 1, displayName: 'Jordan' }],
   pickedAt: '2026-09-21T14:14:00Z',
@@ -43,7 +44,7 @@ describe('PrintLabelButton', () => {
     await userEvent.click(screen.getByRole('button', { name: /print label/i }))
 
     expect(ordersApi.getOrderLabel).toHaveBeenCalledWith(121)
-    expect(await screen.findByLabelText('Ready to pack label')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Order label')).toBeInTheDocument()
     expect(window.print).toHaveBeenCalledTimes(1)
   })
 
@@ -51,7 +52,7 @@ describe('PrintLabelButton', () => {
     vi.mocked(ordersApi.getOrderLabel).mockResolvedValue({
       ...label,
       isHeld: true,
-      unresolvedProducts: ['Latias ex'],
+      unresolvedProducts: [{ productName: 'Latias ex', issueType: 'cardNotFound' }],
     })
     render(<PrintLabelButton orderId={121} />)
 

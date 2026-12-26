@@ -1,4 +1,5 @@
 using LootSingles.Application.Import;
+using LootSingles.Domain.Orders;
 
 namespace LootSingles.UnitTests.Import;
 
@@ -29,7 +30,7 @@ public class OrderCandidateValidatorTests
         );
 
     private static OrderCandidate Order(string? identifier, params OrderLineCandidate[] lines) =>
-        new(identifier, lines);
+        new(identifier, lines, FulfillmentType.Shipping);
 
     [Fact]
     public void Validate_ValidCandidate_ReturnsNull()
@@ -47,6 +48,23 @@ public class OrderCandidateValidatorTests
 
         Assert.Equal(FailureType.MissingOrderIdentifier, result!.Value.Type);
         Assert.Equal("An order page is missing its order identifier.", result.Value.Message);
+    }
+
+    [Fact]
+    public void Validate_MissingFulfillmentType_Rejects()
+    {
+        var result = OrderCandidateValidator.Validate(
+            Order("SYN-0001", Line()) with
+            {
+                FulfillmentType = null,
+            }
+        );
+
+        Assert.Equal(FailureType.MissingFulfillmentType, result!.Value.Type);
+        Assert.Equal(
+            "Order 'SYN-0001': TCGplayer didn't say whether it's pickup or shipping. A manager should check it on TCGplayer.",
+            result.Value.Message
+        );
     }
 
     [Fact]
@@ -181,7 +199,7 @@ public class OrderCandidateValidatorTests
         var candidate = new OrderCandidate(
             null,
             [],
-            (FailureType.MissingCollectorNumber, "adapter says no")
+            RejectedBySource: (FailureType.MissingCollectorNumber, "adapter says no")
         );
 
         var result = OrderCandidateValidator.Validate(candidate);

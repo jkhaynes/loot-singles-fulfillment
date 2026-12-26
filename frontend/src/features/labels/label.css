@@ -22,6 +22,7 @@
   --label-band-width: 0.16in;
 
   --label-code-size: 15pt;
+  --label-type-size: 11pt;
   --label-count-size: 9pt;
   --label-picker-size: 6.5pt;
 
@@ -40,6 +41,9 @@
   color: #000;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.15;
+  text-align: left;
+  /* Browsers leave backgrounds off paper by default, and the white words on black would vanish. */
+  print-color-adjust: exact;
 }
 
 /* A hold label is distinguished by an inverted band, never by colour, so it survives a monochrome
@@ -80,10 +84,31 @@
 }
 
 .order-label__code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4pt;
   margin: 0;
+  white-space: nowrap;
   font-size: var(--label-code-size);
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+/* Where the sleeve goes. Solid black for a pickup, an outline for shipping, so the two differ at a
+   glance in one colour. On a hold label only HOLD is solid. */
+.order-label__type {
+  border: 1.5pt solid #000;
+  padding: 0 4pt;
+  background: #fff;
+  color: #000;
+  font-size: var(--label-type-size);
+  letter-spacing: 0.06em;
+}
+
+.order-label__type--solid {
+  background: #000;
+  color: #fff;
 }
 
 .order-label__counts {
@@ -116,6 +141,8 @@
 .order-label__barcode svg {
   width: 100%;
   height: calc(var(--label-barcode-height) + 0.1in);
+  /* The number sits on the bottom edge, where rounding can shave it. */
+  overflow: visible;
   display: block;
 }
 

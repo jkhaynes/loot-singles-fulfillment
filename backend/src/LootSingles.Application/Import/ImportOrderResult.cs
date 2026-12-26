@@ -1,3 +1,5 @@
+using LootSingles.Domain.Orders;
+
 namespace LootSingles.Application.Import;
 
 /// <summary>
@@ -57,4 +59,9 @@ public class ImportOrderResult
     /// Per FR-007, no partially-populated Order ever exists for a rejected result, so there is nothing to reference.
     /// </summary>
     public int? ResultingOrderId { get; set; }
+
+    /// <summary>
+    /// The type of the order that came in, null if rejected. Not stored: the order has it.
+    /// </summary>
+    public FulfillmentType? FulfillmentType { get; set; }
 }

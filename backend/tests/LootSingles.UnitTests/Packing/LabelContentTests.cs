@@ -113,7 +113,10 @@ public sealed class LabelContentTests
         var label = LabelContent.From(order, Names((1, "Jordan")));
 
         Assert.True(label.IsHeld);
-        Assert.Equal(["Pikachu ex"], label.UnresolvedProducts);
+        Assert.Equal(
+            ["Pikachu ex"],
+            label.UnresolvedProducts.Select(product => product.ProductName)
+        );
     }
 
     // Branch review round 3, BR-001. The review lets a picker finish with products they never
@@ -137,7 +140,10 @@ public sealed class LabelContentTests
         var label = LabelContent.From(order, Names((1, "Jordan")));
 
         Assert.True(label.IsHeld);
-        Assert.Equal(["Charizard ex"], label.UnresolvedProducts);
+        Assert.Equal(
+            ["Charizard ex"],
+            label.UnresolvedProducts.Select(product => product.ProductName)
+        );
         Assert.Equal(2, label.CardCount);
     }
 
@@ -165,7 +171,10 @@ public sealed class LabelContentTests
         var label = LabelContent.From(order, Names((1, "Jordan")));
 
         Assert.True(label.IsHeld);
-        Assert.Equal(["Reported Card", "Skipped Card"], label.UnresolvedProducts);
+        Assert.Equal(
+            ["Reported Card", "Skipped Card"],
+            label.UnresolvedProducts.Select(product => product.ProductName)
+        );
     }
 
     [Fact]
@@ -246,6 +255,7 @@ public sealed class LabelContentTests
         {
             Id = 121,
             TcgplayerOrderId = "F8433182-7B9B3B-BC75E",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.InProgress,
             ImportedAt = At("08:00"),
             OrderLines = lines,

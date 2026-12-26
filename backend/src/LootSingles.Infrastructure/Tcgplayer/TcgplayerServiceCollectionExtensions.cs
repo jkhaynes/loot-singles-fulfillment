@@ -35,9 +35,8 @@ public static class TcgplayerServiceCollectionExtensions
         services.AddTransient<TcgplayerGatewayHandler>();
         services.AddTransient<TcgplayerAttemptTimeoutHandler>();
 
-        // Stateless over the transient typed client and the singleton options and counter, so it
-        // is transient too: the same lifetime as the client it composes.
-        services.AddTransient<ITcgplayerOrderFeed, TcgplayerOrderFeed>();
+        // Scoped: both halves of one update share it, and with it the manifest it has read.
+        services.AddScoped<ITcgplayerOrderFeed, TcgplayerOrderFeed>();
 
         return services
             .AddHttpClient(

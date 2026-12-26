@@ -1,6 +1,6 @@
 -- DEV ONLY. Deletes every order and everything that hangs off an order. Run it through
 -- Clear-DevOrders.ps1 (and its runner, ClearDevOrders.cs), which refuse any database unless "dev"
--- is a whole word of its name or the server is LocalDB. Never run it by hand against stage or
+-- is a whole word of its name or the server is LocalDB. Never run it by hand against
 -- production.
 --
 -- Parameter @Preview (bit), required:

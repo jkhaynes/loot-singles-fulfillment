@@ -4,7 +4,7 @@ What changed?
 
 ## Related Requirement / Specification
 
-Link the PRD section, Spec Kit spec, and/or GitHub issue.
+Link the PRD section, feature spec, and/or GitHub issue.
 
 ## Testing
 
@@ -35,7 +35,7 @@ Does the implementation match the approved specification?
 - [ ] Tests added or updated
 - [ ] Test suite passes
 - [ ] Specification compliance verified
-- [ ] `/branch-review` completed with zero remaining Required findings
+- [ ] `/review-panel` approved, or its findings answered here
 - [ ] Relevant Playwright validation completed
 - [ ] No secrets committed
 - [ ] No plaintext PINs stored

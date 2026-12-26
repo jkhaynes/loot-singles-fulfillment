@@ -1,6 +1,14 @@
-# Quickstart: Automated Stage and Production Deployment
+# Quickstart: Automated Production Deployment
 
 **Feature**: 019 | **Date**: 2026-09-22
+
+> **Stage was retired on 2026-12-23 (Product Owner decision).** Production is the only environment,
+> and merging to `main` deploys to it (Part H). Stage's Azure resources, DNS records and GitHub
+> environment were deleted the same day.
+>
+> Parts A to G are kept as the record of how Azure was set up, for both environments. If you ever
+> rebuild production from them, skip every stage step, read `stage` in a resource name as `prod`,
+> and ignore comparisons between the two.
 
 Three parts:
 
@@ -20,44 +28,61 @@ operator dashboard (Part G).
 
 No Azure account needed. Do this before any infrastructure exists.
 
+The commands are for Windows PowerShell, run from the repository root, one at a time.
+
 ### Build
 
-```bash
+```powershell
 dotnet build backend/LootSingles.sln
-cd frontend && npm ci && npm run build && cd ..
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
 ### Automated tests
 
-```bash
+The integration tests need Docker Desktop running.
+
+```powershell
 dotnet test backend/tests/LootSingles.UnitTests
-dotnet test backend/tests/LootSingles.IntegrationTests   # needs Docker for Testcontainers
+dotnet test backend/tests/LootSingles.IntegrationTests
 ```
 
-Expect all green, including the new `ForwardedHeadersTests`, `HealthEndpointTests`,
-`DatabaseHealthEndpointTests`, `SpaFallbackTests`, `DataProtectionPersistenceTests` and
-`MigrateCommandTests`.
+Expect all green.
 
 ### The container image
 
-```bash
+Start Docker Desktop first. An error naming `dockerDesktopLinuxEngine` means it is not running.
+
+```powershell
 docker build -t loot-singles:local .
-docker run --rm loot-singles:local migrate          # must fail WITHOUT printing a connection string
-docker run --rm -p 8080:8080 \
-  -e "ConnectionStrings__LootSingles=<your local connection string>" \
-  loot-singles:local
 ```
 
-Against the running container:
+This one must fail, **without** printing a connection string:
+
+```powershell
+docker run --rm loot-singles:local migrate
+```
+
+Now serve the app. `/health/database` exists only where the second setting is on:
+
+```powershell
+docker run --rm -p 8080:8080 -e "ConnectionStrings__LootSingles=<your connection string>" -e "HealthChecks__ExposeDatabaseEndpoint=true" loot-singles:local
+```
+
+A connection string that relies on your own Microsoft sign-in may not work here, because the
+container cannot see that sign-in. For everyday local use, run `./scripts/start-dev.ps1` instead.
+
+In a second window, check the running container. Type `curl.exe`, not `curl`: in Windows PowerShell
+plain `curl` is a different command.
 
 | Command | Expected |
 |---|---|
-| `curl -i localhost:8080/health` | `200`, empty body |
-| `curl -i localhost:8080/health/database` | `200` with a reachable database |
-| `curl -i localhost:8080/api/unknown` | **`404`**, not HTML |
-| `curl -i localhost:8080/api/orders` | **`401`**, not HTML |
-| `curl -s localhost:8080/ \| grep 'id="root"'` | Matches — the web build is in the image |
-| `curl -s localhost:8080/orders/1 \| grep 'id="root"'` | Matches — deep links serve the web app |
+| `curl.exe -i http://localhost:8080/health` | `200`, empty body |
+| `curl.exe -i http://localhost:8080/health/database` | `200` with a reachable database |
+| `curl.exe -i http://localhost:8080/api/unknown` | **`404`**, not HTML |
+| `curl.exe -i http://localhost:8080/api/orders` | **`401`**, not HTML |
+| `curl.exe -s http://localhost:8080/ \| Select-String 'id="root"'` | Matches: the web build is in the image |
+| `curl.exe -s http://localhost:8080/orders/1 \| Select-String 'id="root"'` | Matches: deep links serve the web app |
 | `docker inspect -f '{{.Config.User}}' loot-singles:local` | **Not** `root` or empty |
 
 > The image has an `ENTRYPOINT` and no `CMD`, so an argument is passed *to the application*, not run
@@ -66,12 +91,14 @@ Against the running container:
 
 ### The failure that matters most
 
-Stop the database, or point the container at an unreachable one, and check both endpoints:
+Point the container at a database it cannot reach, and check both endpoints:
 
-```bash
-curl -i localhost:8080/health           # MUST still be 200 — this is the contract
-curl -i localhost:8080/health/database  # MUST be 503
+```powershell
+curl.exe -i http://localhost:8080/health
+curl.exe -i http://localhost:8080/health/database
 ```
+
+The first MUST still be `200`. The second MUST be `503`.
 
 If `/health` returns anything but `200` here, Azure would destroy a *working* application because of
 a database problem. That is the exact failure FR-023 exists to prevent.
@@ -1046,7 +1073,7 @@ does. Seeing `warn: …XmlKeyManager[35]` in the logs at that moment is expected
 
 ### C18. Before feature 022 deploys — add the TCGplayer gateway key
 
-**Twice, stage first.** Feature 020 (TCGplayer API order import) gave the container app its first
+**On production** (stage is retired). Feature 020 (TCGplayer API order import) gave the container app its first
 secrets: `tcgplayer-public-key`, `tcgplayer-private-key` and `tcgplayer-access-token`. Feature 022
 replaced all three with one, `tcgplayer-gateway-key`, because the app now calls Loot's TCGplayer
 gateway and the gateway holds the TCGplayer credentials. Everything before this step needed no
@@ -1357,62 +1384,33 @@ you, and this does not replace it.
 Everything before this part is done once. This part is done every time a change ships. Written
 from the first real releases, 2026-09-23.
 
-### Stage releases itself
+### A merge starts the production release
 
-Merging a pull request into `main` starts **Deploy to stage** on its own. There is nothing to press.
-It runs the quality checks again on the merged code, builds the image, runs the migration, switches
-the app to the new image and checks the live site. It takes 10 to 15 minutes, most of it the backend
-tests.
+Merging a pull request into `main` starts **Deploy to production** on its own. It runs the quality
+checks again on the merged code, builds the image, runs the migration, switches the app to the new
+image and checks the live site, including that the app can read its database. It takes 10 to 15
+minutes, most of it the backend tests.
 
-Watch it under the repository's **Actions** tab → **Deploy to stage**. Green means stage runs the
-merged commit. Red at any step after the image was recorded means the workflow already put the
-previous image back — stage is on the last good version, and the failed step's log says why.
+**A merge that changes only documentation starts nothing.** That means Markdown files and anything
+under `docs/` or `specs/`. If the same merge changes any other file, it deploys. To deploy anyway,
+use **Actions** → **Deploy to production** → **Run workflow** on `main`.
 
-**Check stage yourself before releasing it further.** Sign in at
-**https://fulfillment-test.lootcardshop.com** and try the change. That is the whole point of stage.
+**There is no test environment before the shop.** Try the change locally before merging it.
 
-### Production is released by hand, one named commit at a time
+Watch it under the repository's **Actions** tab → **Deploy to production**. If the `production`
+GitHub environment has a required reviewer, the run shows **Waiting** before the deploy job, and
+nothing in production changes until someone approves it.
 
-**1. Get the full commit id** that stage is running. It must be all 40 characters — the workflow
-refuses a short one before touching anything:
-
-```powershell
-git fetch origin
-git rev-parse origin/main
-```
-
-That is the latest merge. To be sure it is what stage runs:
-
-```powershell
-az containerapp show -g rg-loot-singles-stage -n ca-loot-singles-stage `
-  --query "properties.template.containers[0].image" -o tsv
-```
-
-The image ends in `sha-` followed by the same 40 characters.
-
-**2. Start the release.** GitHub → **Actions** → **Deploy to production** in the left sidebar →
-**Run workflow** → leave the branch on `main` → paste the full id into **commit** → **Run workflow**.
-
-**3. Approve it.** Open the new run; it shows **Waiting**. The job is named **Deploy &lt;commit&gt; to
-production** — confirm it is the commit you meant, because this is the moment you are approving
-exactly that build. Then **Review deployments** → tick **production** → **Approve and deploy**.
-
-Nothing touches production until you approve. Declining, or leaving it waiting, changes nothing.
-Merging something else while it waits does not change what it ships either — the commit was fixed
-when you pressed **Run workflow**.
-
-**4. Watch it finish.** Three to five minutes: migration, app update, smoke test. The smoke test's
-last check, `check /health/database 200`, is the one that proves the production app can still read
-its own database.
-
-**If it goes red**, the workflow has already put production back on the image it was running, and
-the failed step's log says why. Nothing is half-deployed, with one exception worth knowing: a
+Green means production runs the merged commit. If a step fails after the current image was recorded,
+the workflow puts that image back, and the failed step's log says why. One exception worth knowing: a
 migration that ran stays applied, because the rollback restores the image, never the schema. That is
-safe only because migrations must be additive (FR-016), which a test enforces.
+safe only because migrations must be additive (FR-016).
 
-**5. Check it yourself.** Open **https://fulfillment.lootcardshop.com**. The design keeps anyone
-signed in signed in across a release (FR-026); being signed in before and after one is the check
-that confirms it (T036).
+Then open **https://fulfillment.lootcardshop.com** and check the change yourself.
+
+### Undoing a release
+
+Revert the pull request on GitHub and merge the revert. It deploys like any other merge.
 
 ### When to release
 
@@ -1424,14 +1422,11 @@ that proves it (T049) — until then, a quiet moment is the cautious choice.
 
 # Part 3 — What only a real deployment proves
 
-Once per environment, by hand. No test or script substitutes for these.
+By hand. No test or script substitutes for these.
 
 1. **Sign in on a phone** over the public address, claim an order, record a pick. The first real
    *write* through the application identity (SC-001).
 2. **Deploy again** and confirm you are still signed in (SC-005).
-3. **Merge a change while a production release waits for approval**, then approve, and confirm
-   production runs the commit that was named — not the newer one. This is the single most valuable
-   check in the feature and the easiest to skip because the release "obviously" works (SC-004).
-4. **Find a log line from days ago** in the workspace, not the live stream (SC-006).
-5. **Read a sample of retained records** and confirm no customer names, addresses, PINs or tokens
+3. **Find a log line from days ago** in the workspace, not the live stream (SC-006).
+4. **Read a sample of retained records** and confirm no customer names, addresses, PINs or tokens
    appear (FR-022).

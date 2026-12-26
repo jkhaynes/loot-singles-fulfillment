@@ -17,7 +17,7 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -85,6 +85,34 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
                     b.HasIndex("ResultingOrderId");
 
                     b.ToTable("ImportOrderResults");
+                });
+
+            modelBuilder.Entity("LootSingles.Application.Import.ImportSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Processing")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ReadyToShip")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Received")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ImportSettings");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Processing = false,
+                            ReadyToShip = true,
+                            Received = true
+                        });
                 });
 
             modelBuilder.Entity("LootSingles.Domain.Employees.Employee", b =>
@@ -179,6 +207,12 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ClaimedByEmployeeId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CloseReason")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -188,12 +222,21 @@ namespace LootSingles.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("FirstClaimedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("FulfillmentType")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("HasBeenFinished")
+                        .HasColumnType("bit");
+
                     b.Property<int>("ImportSource")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
                     b.Property<DateTimeOffset>("ImportedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("OrderedAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset?>("PackedAt")

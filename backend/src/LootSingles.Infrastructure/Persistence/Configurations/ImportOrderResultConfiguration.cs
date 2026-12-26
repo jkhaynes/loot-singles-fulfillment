@@ -19,5 +19,8 @@ public class ImportOrderResultConfiguration : IEntityTypeConfiguration<ImportOrd
             .WithMany()
             .HasForeignKey(result => result.ResultingOrderId)
             .IsRequired(false);
+
+        // The order holds its type; the result carries it only while the import is reported.
+        builder.Ignore(result => result.FulfillmentType);
     }
 }

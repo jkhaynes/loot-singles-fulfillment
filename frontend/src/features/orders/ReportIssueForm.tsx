@@ -45,7 +45,7 @@ export function ReportIssueForm({
 
   return (
     <form
-      className="order-detail-line__issue-form"
+      className="card stack issue-form"
       onSubmit={(event) => {
         event.preventDefault()
         onSubmit({
@@ -56,9 +56,12 @@ export function ReportIssueForm({
         })
       }}
     >
-      <div>
-        <label htmlFor={`issue-type-${lineId}`}>Issue type</label>
+      <div className="field">
+        <label className="field__label" htmlFor={`issue-type-${lineId}`}>
+          Issue type
+        </label>
         <select
+          className="select"
           id={`issue-type-${lineId}`}
           value={issueType}
           onChange={(event) => setIssueType(event.target.value as PickingIssueType)}
@@ -70,10 +73,13 @@ export function ReportIssueForm({
           ))}
         </select>
       </div>
-      <div className="order-detail-line__issue-quantities">
-        <div>
-          <label htmlFor={`required-quantity-${lineId}`}>Quantity required</label>
+      <div className="issue-form__quantities">
+        <div className="field">
+          <label className="field__label" htmlFor={`required-quantity-${lineId}`}>
+            Quantity required
+          </label>
           <input
+            className="input"
             id={`required-quantity-${lineId}`}
             type="number"
             min="0"
@@ -82,9 +88,12 @@ export function ReportIssueForm({
             onChange={(event) => setRequiredQuantity(event.target.value)}
           />
         </div>
-        <div>
-          <label htmlFor={`found-quantity-${lineId}`}>Quantity found</label>
+        <div className="field">
+          <label className="field__label" htmlFor={`found-quantity-${lineId}`}>
+            Quantity found
+          </label>
           <input
+            className="input"
             id={`found-quantity-${lineId}`}
             type="number"
             min="0"
@@ -94,9 +103,12 @@ export function ReportIssueForm({
           />
         </div>
       </div>
-      <div>
-        <label htmlFor={`issue-note-${lineId}`}>Note (optional)</label>
+      <div className="field">
+        <label className="field__label" htmlFor={`issue-note-${lineId}`}>
+          Note (optional)
+        </label>
         <textarea
+          className="input"
           id={`issue-note-${lineId}`}
           rows={2}
           maxLength={500}
@@ -104,11 +116,11 @@ export function ReportIssueForm({
           onChange={(event) => setNote(event.target.value)}
         />
       </div>
-      <div className="order-detail-line__issue-actions">
-        <button type="submit" disabled={isSubmitting}>
+      <div className="issue-form__actions">
+        <button type="submit" className="btn btn--primary" disabled={isSubmitting}>
           Submit Issue
         </button>
-        <button type="button" onClick={onCancel} disabled={isSubmitting}>
+        <button type="button" className="btn" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </button>
       </div>

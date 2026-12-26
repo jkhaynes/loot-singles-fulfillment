@@ -1,30 +1,57 @@
+/** How an order reaches its customer. Every order is one or the other. */
+export type FulfillmentType = 'inStorePickup' | 'shipping'
+
+export const fulfillmentTypeNames: Record<FulfillmentType, string> = {
+  inStorePickup: 'In-store pickup',
+  shipping: 'Shipping',
+}
+
 export interface OrderListItem {
   orderId: number
   tcgplayerOrderId: string
-  status: string
-  importedAt: string
+  status: OrderStatus
+  fulfillmentType: FulfillmentType
+  /** Every copy of every card. */
+  cardCount: number
+  /** When the customer ordered; null when it isn't known. */
+  orderedAt: string | null
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null
-  canDelete: boolean
-  deleteBlockedReason: 'claimed_before' | null
 }
 
 export type PickOutcome = 'picked' | 'hasIssue'
 
+export const fulfillmentTypes: FulfillmentType[] = ['inStorePickup', 'shipping']
+
+/** Each type as a noun: "1 pickup", "3 shipping orders". */
+export const otherFulfillmentType = (type: FulfillmentType): FulfillmentType =>
+  type === 'shipping' ? 'inStorePickup' : 'shipping'
+
+export const fulfillmentTypeNouns: Record<FulfillmentType, { one: string; many: string }> = {
+  inStorePickup: { one: 'pickup', many: 'pickups' },
+  shipping: { one: 'shipping order', many: 'shipping orders' },
+}
+
+/** The design system's `data-type` value, which gives each type its color. */
+export const fulfillmentTypeColors: Record<FulfillmentType, string> = {
+  inStorePickup: 'pickup',
+  shipping: 'shipping',
+}
+
+export type OrderStatus = 'ready' | 'inProgress' | 'needsAttention' | 'picked' | 'packed'
+
+/** Every order status by name, in the order screens list them. */
+export const orderStatusNames: Record<OrderStatus, string> = {
+  ready: 'Ready',
+  inProgress: 'In Progress',
+  needsAttention: 'Needs Attention',
+  picked: 'Picked',
+  packed: 'Packed',
+}
+
 /** Human-readable label for an order status, so no screen renders the raw enum value. */
 export function orderStatusLabel(status: string): string {
-  switch (status) {
-    case 'ready':
-      return 'Ready'
-    case 'inProgress':
-      return 'In Progress'
-    case 'picked':
-      return 'Picked'
-    case 'needsAttention':
-      return 'Needs Attention'
-    default:
-      return status
-  }
+  return orderStatusNames[status as OrderStatus] ?? status
 }
 
 export type PickingIssueType =
@@ -94,13 +121,21 @@ export interface OrderLineDetail {
   language: string | null
 }
 
+/** Why TCGplayer closed an order. */
+export type CloseReason = 'finished' | 'cancelled'
+
 export interface OrderDetail {
   orderId: number
   tcgplayerOrderId: string
   status: string
+  fulfillmentType: FulfillmentType
+  /** When the customer ordered; null when it isn't known. */
+  orderedAt: string | null
   lines: OrderLineDetail[]
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null
+  /** Set when the order was closed on TCGplayer while someone still holds it. */
+  closeReason: CloseReason | null
 }
 
 export interface OrderClaimUpdate {
@@ -109,12 +144,21 @@ export interface OrderClaimUpdate {
   status: string
   claimedByEmployeeId: number | null
   claimedByEmployeeName: string | null
+  /** Set after releasing an order that was closed on TCGplayer: it has left the list. */
+  closeReason: CloseReason | null
 }
 
 /** One employee who recorded a pick outcome on the order (FR-041). */
 export interface LabelContributor {
   employeeId: number
   displayName: string
+}
+
+/** A product that keeps an order from being finished. */
+export interface UnresolvedProduct {
+  productName: string
+  /** What was reported, or null when nobody looked at it. */
+  issueType: PickingIssueType | null
 }
 
 /**
@@ -124,13 +168,15 @@ export interface LabelContributor {
 export interface LabelContent {
   orderId: number
   tcgplayerOrderId: string
+  /** Says where the sleeve goes. */
+  fulfillmentType: FulfillmentType
   /** Physical cards pulled — the only count on the label (FR-004). */
   cardCount: number
   /** Every contributor, ordered by when they first contributed. */
   pickedBy: LabelContributor[]
   pickedAt: string | null
   isHeld: boolean
-  unresolvedProducts: string[]
+  unresolvedProducts: UnresolvedProduct[]
   /** Null until the issue-resolution feature records set-aside cards (FR-046). */
   setAsideCount: number | null
   /** Always false here; write-offs arrive with the issue-resolution feature (FR-014). */
@@ -145,24 +191,18 @@ export class OrderNotStartedError extends Error {
   }
 }
 
+/** TCGplayer finished or cancelled the order while it was being picked. It can only be released. */
+export class OrderClosedError extends Error {
+  constructor() {
+    super('This order was closed on TCGplayer')
+    this.name = 'OrderClosedError'
+  }
+}
+
 export class OrderNotFoundError extends Error {
   constructor() {
     super('Order not found')
     this.name = 'OrderNotFoundError'
-  }
-}
-
-export class OrderAlreadyDeletedError extends Error {
-  constructor() {
-    super('This order has already been deleted')
-    this.name = 'OrderAlreadyDeletedError'
-  }
-}
-
-export class OrderClaimedBeforeError extends Error {
-  constructor() {
-    super('This order has been claimed before and cannot be deleted')
-    this.name = 'OrderClaimedBeforeError'
   }
 }
 
@@ -243,6 +283,10 @@ export async function getOrderDetail(orderId: number): Promise<OrderDetail> {
   return (await response.json()) as OrderDetail
 }
 
+async function isOrderClosed(conflict: Response): Promise<boolean> {
+  return ((await conflict.json()) as { error: string }).error === 'order_closed'
+}
+
 export async function recordPicked(orderId: number, lineId: number): Promise<OrderDetail> {
   const response = await fetch(`/api/orders/${orderId}/lines/${lineId}/pick`, {
     method: 'POST',
@@ -254,7 +298,7 @@ export async function recordPicked(orderId: number, lineId: number): Promise<Ord
   }
 
   if (response.status === 409) {
-    throw new NotYourClaimError()
+    throw (await isOrderClosed(response)) ? new OrderClosedError() : new NotYourClaimError()
   }
 
   if (!response.ok) {
@@ -281,7 +325,7 @@ export async function reportIssue(
   }
 
   if (response.status === 409) {
-    throw new NotYourClaimError()
+    throw (await isOrderClosed(response)) ? new OrderClosedError() : new NotYourClaimError()
   }
 
   if (!response.ok) {
@@ -297,10 +341,13 @@ interface ClaimConflictBody {
   claimedByEmployeeName?: string | null
 }
 
-export async function pickNextOrder(): Promise<OrderClaimUpdate> {
+/** Claims the longest-waiting order of one type, never of the other. */
+export async function pickNextOrder(fulfillmentType: FulfillmentType): Promise<OrderClaimUpdate> {
   const response = await fetch('/api/orders/pick-next', {
     method: 'POST',
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fulfillmentType }),
   })
 
   if (response.status === 409) {
@@ -328,7 +375,7 @@ export async function getOrderLabel(orderId: number): Promise<LabelContent> {
   }
 
   if (response.status === 409) {
-    throw new OrderNotStartedError()
+    throw (await isOrderClosed(response)) ? new OrderClosedError() : new OrderNotStartedError()
   }
 
   if (!response.ok) {
@@ -336,68 +383,6 @@ export async function getOrderLabel(orderId: number): Promise<LabelContent> {
   }
 
   return (await response.json()) as LabelContent
-}
-
-export interface DeletionSummary {
-  /** Opaque server timestamp; pass back unchanged to deleteAllOrders. */
-  asOf: string
-  deletableCount: number
-  keptCount: number
-  claimedCount: number
-  withUnresolvedIssueCount: number
-}
-
-export interface DeleteAllResult {
-  deletedCount: number
-  keptCount: number
-}
-
-export async function getDeletionSummary(): Promise<DeletionSummary> {
-  const response = await fetch('/api/orders/deletion-summary', { credentials: 'include' })
-
-  if (!response.ok) {
-    throw new Error(`Failed to load the deletion summary (status ${response.status})`)
-  }
-
-  return (await response.json()) as DeletionSummary
-}
-
-export async function deleteOrder(orderId: number): Promise<void> {
-  const response = await fetch(`/api/orders/${orderId}`, {
-    method: 'DELETE',
-    credentials: 'include',
-  })
-
-  if (response.status === 404) {
-    const body = (await response.json()) as { error?: string }
-    if (body.error === 'order_already_deleted') {
-      throw new OrderAlreadyDeletedError()
-    }
-    throw new OrderNotFoundError()
-  }
-
-  if (response.status === 409) {
-    throw new OrderClaimedBeforeError()
-  }
-
-  if (!response.ok) {
-    throw new Error(`Failed to delete order (status ${response.status})`)
-  }
-}
-
-export async function deleteAllOrders(asOf: string): Promise<DeleteAllResult> {
-  const response = await fetch('/api/orders/delete-all', {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ asOf }),
-  })
-
-  if (!response.ok) {
-    throw new Error(`Failed to delete orders (status ${response.status})`)
-  }
-
-  return (await response.json()) as DeleteAllResult
 }
 
 export async function claimOrder(orderId: number): Promise<OrderClaimUpdate> {
@@ -428,8 +413,18 @@ export async function claimOrder(orderId: number): Promise<OrderClaimUpdate> {
   return (await response.json()) as OrderClaimUpdate
 }
 
-export async function releaseOrder(orderId: number): Promise<OrderClaimUpdate> {
-  const response = await fetch(`/api/orders/${orderId}/release`, {
+/** Gives the order up without finishing it: anyone can pick it again. */
+export function releaseOrder(orderId: number): Promise<OrderClaimUpdate> {
+  return endClaim(orderId, 'release')
+}
+
+/** Ends the picking and gives the order up. A product nobody looked at makes it need attention. */
+export function finishOrder(orderId: number): Promise<OrderClaimUpdate> {
+  return endClaim(orderId, 'finish')
+}
+
+async function endClaim(orderId: number, action: 'release' | 'finish'): Promise<OrderClaimUpdate> {
+  const response = await fetch(`/api/orders/${orderId}/${action}`, {
     method: 'POST',
     credentials: 'include',
   })
@@ -443,7 +438,7 @@ export async function releaseOrder(orderId: number): Promise<OrderClaimUpdate> {
   }
 
   if (!response.ok) {
-    throw new Error(`Failed to release order (status ${response.status})`)
+    throw new Error(`Failed to ${action} order (status ${response.status})`)
   }
 
   return (await response.json()) as OrderClaimUpdate
@@ -468,4 +463,9 @@ export async function forceReleaseOrder(orderId: number): Promise<OrderClaimUpda
   }
 
   return (await response.json()) as OrderClaimUpdate
+}
+
+/** The button that records a product as picked. More than one copy says so (PRD §15). */
+export function pullLabel(quantity: number): string {
+  return quantity > 1 ? `Pulled all ${quantity}` : 'Picked'
 }

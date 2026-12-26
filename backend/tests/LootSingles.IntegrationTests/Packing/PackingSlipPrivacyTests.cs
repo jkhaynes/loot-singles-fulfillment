@@ -168,6 +168,7 @@ public sealed class PackingSlipPrivacyTests
         var order = new Order
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Picked,
             ImportedAt = DateTimeOffset.Parse("2026-09-21T08:00:00Z"),
             OrderLines =

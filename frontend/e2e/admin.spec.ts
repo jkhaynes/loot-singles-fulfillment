@@ -6,7 +6,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 }
 
 async function newLoggedInPage(browser: Browser, username: string): Promise<Page> {
@@ -16,7 +16,14 @@ async function newLoggedInPage(browser: Browser, username: string): Promise<Page
   return page
 }
 
+/** Manage Employees and Log out sit under the person's name. */
+async function openNameMenu(page: Page) {
+  await page.getByRole('button', { name: 'E2E' }).click()
+  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible()
+}
+
 async function createEmployee(page: Page, username: string, displayName: string) {
+  await openNameMenu(page)
   await page.getByRole('link', { name: /manage employees/i }).click()
   await expect(page.getByRole('heading', { name: /manage employees/i })).toBeVisible()
 
@@ -55,6 +62,7 @@ test("Changing an employee's role invalidates their already-active session", asy
   await createEmployee(managerPage, 'e2eroletarget', 'E2E Role Target')
 
   const targetPage = await newLoggedInPage(browser, 'e2eroletarget')
+  await openNameMenu(targetPage)
   await expect(targetPage.getByRole('link', { name: /manage employees/i })).toHaveCount(0)
 
   const targetRow = managerPage.getByRole('row', { name: /e2eroletarget/i })
@@ -65,5 +73,6 @@ test("Changing an employee's role invalidates their already-active session", asy
   await expect(targetPage.getByRole('heading', { name: /log in/i })).toBeVisible()
 
   await login(targetPage, 'e2eroletarget')
+  await openNameMenu(targetPage)
   await expect(targetPage.getByRole('link', { name: /manage employees/i })).toBeVisible()
 })

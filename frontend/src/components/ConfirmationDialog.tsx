@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import './ConfirmationDialog.css'
 
 interface ConfirmationDialogProps {
   title: string
@@ -30,35 +29,35 @@ export function ConfirmationDialog({
   const [typedWord, setTypedWord] = useState('')
   const wordMissing = confirmWord !== undefined && typedWord !== confirmWord
   return (
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      className="confirmation-dialog"
-    >
-      <div className="confirmation-dialog__panel">
+    <div role="alertdialog" aria-modal="true" aria-labelledby={titleId} className="overlay">
+      <div className="dialog">
         <h2 id={titleId}>{title}</h2>
-        {children}
-        {confirmWord !== undefined && (
-          <div className="confirmation-dialog__word">
-            <label htmlFor={wordInputId}>Type {confirmWord} to confirm</label>
-            <input
-              id={wordInputId}
-              type="text"
-              value={typedWord}
-              autoComplete="off"
-              disabled={busy}
-              onChange={(e) => setTypedWord(e.target.value)}
-            />
-          </div>
-        )}
-        <div className="confirmation-dialog__actions">
-          <button type="button" autoFocus disabled={busy} onClick={onKeep}>
+        <div className="dialog__body">
+          {children}
+          {confirmWord !== undefined && (
+            <div className="field">
+              <label className="field__label" htmlFor={wordInputId}>
+                Type {confirmWord} to confirm
+              </label>
+              <input
+                id={wordInputId}
+                className="input"
+                type="text"
+                value={typedWord}
+                autoComplete="off"
+                disabled={busy}
+                onChange={(e) => setTypedWord(e.target.value)}
+              />
+            </div>
+          )}
+        </div>
+        <div className="dialog__actions">
+          <button type="button" className="btn" autoFocus disabled={busy} onClick={onKeep}>
             {keepLabel}
           </button>
           <button
             type="button"
-            className={destructive ? 'confirmation-dialog__confirm--destructive' : undefined}
+            className={`btn ${destructive ? 'btn--danger' : 'btn--primary'}`}
             disabled={busy || wordMissing}
             onClick={onConfirm}
           >

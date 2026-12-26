@@ -7,6 +7,10 @@ namespace LootSingles.Application.Packing;
 /// </summary>
 public sealed record LabelContributor(int EmployeeId, string DisplayName);
 
+/// <summary>A product that keeps an order from being finished.</summary>
+/// <param name="IssueType">What was reported, or null when nobody looked at the product.</param>
+public sealed record UnresolvedProduct(string ProductName, PickingIssueType? IssueType);
+
 /// <summary>
 /// Everything printed on an order's label, derived from the order itself
 /// (017-pick-completion-handoff FR-017).
@@ -19,6 +23,8 @@ public sealed record LabelContributor(int EmployeeId, string DisplayName);
 public sealed record LabelContent(
     int OrderId,
     string TcgplayerOrderId,
+    /// <summary>Which place the sleeve belongs in: the pickup bin or packing (023).</summary>
+    FulfillmentType FulfillmentType,
     /// <summary>Physical cards pulled — the only count on the label (FR-010, FR-004).</summary>
     int CardCount,
     /// <summary>
@@ -32,7 +38,7 @@ public sealed record LabelContent(
     /// <summary>Whether this is a hold label (FR-013).</summary>
     bool IsHeld,
     /// <summary>The products blocking the order, for the needs-a-manager ending (FR-003).</summary>
-    IReadOnlyList<string> UnresolvedProducts,
+    IReadOnlyList<UnresolvedProduct> UnresolvedProducts,
     /// <summary>
     /// Cards set aside with the order. Always null in this feature: nothing records one yet, and
     /// printing a zero would tell a manager "no cards set aside" on every hold label (FR-046).
@@ -48,7 +54,12 @@ public sealed record LabelContent(
     /// whether there is a label to print: a held order is never <c>Picked</c> and must still print
     /// one (FR-009).
     /// </summary>
-    bool HasStarted
+    bool HasStarted,
+    /// <summary>
+    /// Whether TCGplayer finished or cancelled the order (023). Its cards go back, so it gets no
+    /// label.
+    /// </summary>
+    bool IsClosed
 )
 {
     /// <param name="employeeDisplayNames">
@@ -80,6 +91,7 @@ public sealed record LabelContent(
         return new LabelContent(
             OrderId: order.Id,
             TcgplayerOrderId: order.TcgplayerOrderId,
+            FulfillmentType: order.FulfillmentType,
             CardCount: lines
                 .Where(line => line.PickOutcome == PickOutcome.Picked)
                 .Sum(line => line.Quantity),
@@ -92,11 +104,15 @@ public sealed record LabelContent(
             IsHeld: lines.Any(line => line.PickOutcome != PickOutcome.Picked),
             UnresolvedProducts: lines
                 .Where(line => line.PickOutcome != PickOutcome.Picked)
-                .Select(line => line.ProductName)
+                .Select(line => new UnresolvedProduct(
+                    line.ProductName,
+                    line.CurrentPickingIssue?.IssueType
+                ))
                 .ToList(),
             SetAsideCount: null,
             ShipsShort: false,
-            HasStarted: lines.Any(line => line.PickOutcome is not null)
+            HasStarted: lines.Any(line => line.PickOutcome is not null),
+            IsClosed: order.ClosedAt is not null
         );
     }
 }

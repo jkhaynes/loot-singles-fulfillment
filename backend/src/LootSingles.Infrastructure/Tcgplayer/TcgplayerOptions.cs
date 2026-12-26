@@ -24,12 +24,6 @@ public sealed class TcgplayerOptions
     /// <summary>The key that identifies this app to the gateway. A secret; never logged.</summary>
     public string? GatewayKey { get; init; }
 
-    /// <summary>Order status names that make a shipped order open (FR-004).</summary>
-    public IReadOnlyList<string> OpenOrderStatuses { get; init; } = ["Processing", "Ready To Ship"];
-
-    /// <summary>Pickup status names that make an in-store pickup order open (FR-004).</summary>
-    public IReadOnlyList<string> OpenPickupStatuses { get; init; } = ["Received"];
-
     /// <summary>Order type names that can be open (FR-004); Direct orders are not.</summary>
     public IReadOnlyList<string> OrderTypes { get; init; } = ["Normal"];
     public int PageSize { get; init; } = 50;
@@ -39,7 +33,7 @@ public sealed class TcgplayerOptions
 
     /// <summary>
     /// True only when the gateway address and key are both present. When false the app still starts
-    /// and PDF import keeps working; "Get new orders" reports not configured without calling out.
+    /// and PDF import keeps working; "Update orders" reports not configured without calling out.
     /// </summary>
     public bool IsConfigured => GatewayUrl is not null && !string.IsNullOrWhiteSpace(GatewayKey);
 
@@ -54,16 +48,6 @@ public sealed class TcgplayerOptions
             StoreKey = NullIfBlank(section[nameof(StoreKey)]),
             GatewayUrl = ReadGatewayUrl(section[nameof(GatewayUrl)]),
             GatewayKey = NullIfBlank(section[nameof(GatewayKey)]),
-            OpenOrderStatuses = ReadNames(
-                section,
-                nameof(OpenOrderStatuses),
-                defaults.OpenOrderStatuses
-            ),
-            OpenPickupStatuses = ReadNames(
-                section,
-                nameof(OpenPickupStatuses),
-                defaults.OpenPickupStatuses
-            ),
             OrderTypes = ReadNames(section, nameof(OrderTypes), defaults.OrderTypes),
             PageSize = ReadInt(section, nameof(PageSize), defaults.PageSize),
             CollectorNumberField =
@@ -93,7 +77,7 @@ public sealed class TcgplayerOptions
         var entries = list.GetChildren().ToList();
         if (entries.Count == 0)
         {
-            // A single value (Tcgplayer__OpenOrderStatuses=... without __0) is not a list. Taking
+            // A single value (Tcgplayer__OrderTypes=... without __0) is not a list. Taking
             // the defaults here would hide that the setting had no effect.
             return string.IsNullOrWhiteSpace(list.Value)
                 ? fallback

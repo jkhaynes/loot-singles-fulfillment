@@ -25,7 +25,7 @@ export function ScanBox({ onSubmit, isBusy }: ScanBoxProps) {
 
   return (
     <form
-      className="packing-scan"
+      className="field"
       onSubmit={(event) => {
         event.preventDefault()
         const code = value.trim()
@@ -38,12 +38,14 @@ export function ScanBox({ onSubmit, isBusy }: ScanBoxProps) {
         setValue('')
       }}
     >
-      <label htmlFor="packing-scan-input">Scan a label, or type an order number</label>
+      <label className="field__label" htmlFor="packing-scan-input">
+        Scan a label, or type an order number
+      </label>
       <div className="packing-scan__row">
         <input
           id="packing-scan-input"
           ref={inputRef}
-          className="packing-scan__input"
+          className="input packing-scan__input"
           value={value}
           autoComplete="off"
           // A scanner types the whole code in one burst; autocapitalize and autocorrect would
@@ -53,7 +55,7 @@ export function ScanBox({ onSubmit, isBusy }: ScanBoxProps) {
           spellCheck={false}
           onChange={(event) => setValue(event.target.value)}
         />
-        <button type="submit" className="packing-scan__button" disabled={isBusy}>
+        <button type="submit" className="btn btn--large" disabled={isBusy}>
           {isBusy ? 'Looking up…' : 'Look up'}
         </button>
       </div>

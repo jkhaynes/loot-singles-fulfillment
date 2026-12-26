@@ -41,20 +41,14 @@ describe('ConfirmationDialog', () => {
   it('styles the confirm button as destructive when destructive', () => {
     renderDialog({ destructive: true })
 
-    expect(screen.getByRole('button', { name: 'Delete order' })).toHaveClass(
-      'confirmation-dialog__confirm--destructive',
-    )
-    expect(screen.getByRole('button', { name: 'Keep order' })).not.toHaveClass(
-      'confirmation-dialog__confirm--destructive',
-    )
+    expect(screen.getByRole('button', { name: 'Delete order' })).toHaveClass('btn--danger')
+    expect(screen.getByRole('button', { name: 'Keep order' })).not.toHaveClass('btn--danger')
   })
 
   it('does not style the confirm button as destructive by default', () => {
     renderDialog()
 
-    expect(screen.getByRole('button', { name: 'Delete order' })).not.toHaveClass(
-      'confirmation-dialog__confirm--destructive',
-    )
+    expect(screen.getByRole('button', { name: 'Delete order' })).not.toHaveClass('btn--danger')
   })
 
   it('keeps confirm disabled until exactly the confirm word is typed', async () => {

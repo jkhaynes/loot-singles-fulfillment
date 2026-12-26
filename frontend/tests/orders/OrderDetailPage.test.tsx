@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,8 +6,18 @@ import { OrderDetailPage } from '../../src/features/orders/OrderDetailPage'
 import * as ordersApi from '../../src/features/orders/ordersApi'
 import { AuthProvider } from '../../src/features/auth/AuthContext'
 import * as authApi from '../../src/features/auth/authApi'
-import { buildIssueLine, buildLine, buildMultiGameLines } from '../support/orderBuilders'
+import {
+  buildIssueLine,
+  buildLine,
+  buildMultiGameLines,
+  buildReleased,
+} from '../support/orderBuilders'
 import { installMatchMedia } from '../support/matchMedia'
+import { buildDeletionCheck } from '../support/deletion'
+import * as deletionApi from '../../src/features/orders/deletionApi'
+import { buildLabel } from '../support/labels'
+import { readyCounts } from '../support/dashboard'
+import * as dashboardApi from '../../src/features/dashboard/dashboardApi'
 
 vi.mock('../../src/features/orders/ordersApi', async (original) => ({
   ...(await original<typeof import('../../src/features/orders/ordersApi')>()),
@@ -15,11 +25,19 @@ vi.mock('../../src/features/orders/ordersApi', async (original) => ({
   recordPicked: vi.fn(),
   reportIssue: vi.fn(),
   releaseOrder: vi.fn(),
+  finishOrder: vi.fn(),
   claimOrder: vi.fn(),
   forceReleaseOrder: vi.fn(),
   getOrderLabel: vi.fn(),
   pickNextOrder: vi.fn(),
 }))
+
+vi.mock('../../src/features/orders/deletionApi', () => ({
+  checkDeletion: vi.fn(),
+  deleteOrders: vi.fn(),
+}))
+
+vi.mock('../../src/features/dashboard/dashboardApi', () => ({ getDashboard: vi.fn() }))
 
 // Both encoders measure text through a canvas 2D context, which jsdom does not implement.
 vi.mock('jsbarcode', () => ({ default: vi.fn() }))
@@ -58,6 +76,8 @@ function claimedOrder(lines: ordersApi.OrderLineDetail[]): ordersApi.OrderDetail
     orderId: 42,
     tcgplayerOrderId: 'ORDER-DETAIL-42',
     status: 'inProgress',
+    fulfillmentType: 'shipping',
+    orderedAt: null,
     lines,
     claimedByEmployeeId: 1,
     claimedByEmployeeName: 'Test Picker',
@@ -92,6 +112,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Genesect ex',
@@ -121,9 +143,10 @@ describe('OrderDetailPage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { name: /ORDER-DETAIL-42/i })).toBeInTheDocument()
+    // The game and set belong to the group, once, not to each card in it.
+    expect(screen.getByRole('group', { name: 'Pokemon · SV: Black Bolt' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Pokemon · Base Set' })).toBeInTheDocument()
     const genesect = screen.getByRole('article', { name: /Genesect ex/i })
-    expect(within(genesect).getByText('Pokemon')).toBeInTheDocument()
-    expect(within(genesect).getByText('SV: Black Bolt')).toBeInTheDocument()
     expect(within(genesect).getByText('#067/086')).toBeInTheDocument()
     expect(within(genesect).getByText('Double Rare')).toBeInTheDocument()
     expect(within(genesect).getByText('Holofoil')).toBeInTheDocument()
@@ -131,8 +154,6 @@ describe('OrderDetailPage', () => {
     expect(within(genesect).getByText('3')).toBeInTheDocument()
 
     const pikachu = screen.getByRole('article', { name: /Pikachu/i })
-    expect(within(pikachu).getByText('Pokemon')).toBeInTheDocument()
-    expect(within(pikachu).getByText('Base Set')).toBeInTheDocument()
     expect(within(pikachu).getByText('#025/102')).toBeInTheDocument()
     expect(within(pikachu).getByText('Lightly Played')).toBeInTheDocument()
     expect(within(pikachu).getByText('1')).toBeInTheDocument()
@@ -145,6 +166,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Genesect ex',
@@ -183,11 +206,15 @@ describe('OrderDetailPage', () => {
     expect(within(pikachu).queryByText('×1')).not.toBeInTheDocument()
   })
 
-  it('renders the order status alongside its identifier', async () => {
+  it('renders the status of an order nobody holds alongside its identifier', async () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
+      claimedByEmployeeId: null,
+      claimedByEmployeeName: null,
       lines: [
         {
           productName: 'Pikachu',
@@ -227,33 +254,39 @@ describe('OrderDetailPage', () => {
 
     renderPage()
 
-    expect(await screen.findByText('1 of 3 lines confirmed')).toBeInTheDocument()
+    expect(await screen.findByText(/1 of 3 cards pulled/)).toBeInTheDocument()
     const pikachu = screen.getByRole('article', { name: /Pikachu/i })
     await userEvent.click(within(pikachu).getByRole('button', { name: 'Picked' }))
 
     expect(ordersApi.recordPicked).toHaveBeenCalledWith(42, 2)
-    expect(await screen.findByText('2 of 3 lines confirmed')).toBeInTheDocument()
+    expect(await screen.findByText(/2 of 3 cards pulled/)).toBeInTheDocument()
     expect(within(pikachu).getByRole('button', { name: 'Picked' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
   })
 
-  it('shows Picked in the header once the last line is confirmed', async () => {
+  it('shows no status line on your own order, before or after the last line is confirmed', async () => {
     const order = claimedOrder([line(1, 'Pikachu', null)])
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(order)
     vi.mocked(ordersApi.recordPicked).mockResolvedValue({
       ...order,
       status: 'picked',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [{ ...order.lines[0], pickOutcome: 'picked' }],
     })
 
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Picked' }))
+    expect(await screen.findByText(/0 of 1 card pulled/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Order status/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/is picking this order/)).not.toBeInTheDocument()
 
-    expect(await screen.findByLabelText('Order status: Picked')).toBeInTheDocument()
-    expect(screen.queryByText(/In Progress/)).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Picked' }))
+
+    expect(await screen.findByText(/1 of 1 card pulled/)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Order status/)).not.toBeInTheDocument()
   })
 
   it('does not offer the Picked action to someone who does not hold the claim', async () => {
@@ -294,7 +327,7 @@ describe('OrderDetailPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Picked' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn.?t record/i)
-    expect(screen.getByText('0 of 1 lines confirmed')).toBeInTheDocument()
+    expect(screen.getByText(/0 of 1 card pulled/)).toBeInTheDocument()
   })
 
   // 015-pick-completion T030: inline report-issue form per line (US2 AC1).
@@ -304,6 +337,8 @@ describe('OrderDetailPage', () => {
     vi.mocked(ordersApi.reportIssue).mockResolvedValue({
       ...order,
       status: 'needsAttention',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           ...order.lines[0],
@@ -324,7 +359,7 @@ describe('OrderDetailPage', () => {
     renderPage()
 
     const pikachu = await screen.findByRole('article', { name: /Pikachu/i })
-    await userEvent.click(within(pikachu).getByRole('button', { name: 'Report Issue' }))
+    await userEvent.click(within(pikachu).getByRole('button', { name: 'Report issue' }))
 
     await userEvent.selectOptions(
       within(pikachu).getByLabelText('Issue type'),
@@ -341,7 +376,7 @@ describe('OrderDetailPage', () => {
       foundQuantity: 1,
       note: 'Only one left',
     })
-    expect(await screen.findByLabelText(/Order status: Needs Attention/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit report' })).toBeInTheDocument()
     expect(within(pikachu).getByText(/Insufficient Quantity/)).toBeInTheDocument()
     expect(within(pikachu).getByText(/Only one left/)).toBeInTheDocument()
   })
@@ -353,7 +388,7 @@ describe('OrderDetailPage', () => {
 
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Report Issue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
     await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
 
@@ -370,7 +405,7 @@ describe('OrderDetailPage', () => {
 
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Report Issue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
     expect(screen.getByLabelText('Issue type')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
@@ -388,7 +423,7 @@ describe('OrderDetailPage', () => {
     renderPage()
 
     await screen.findByRole('article', { name: /Pikachu/i })
-    expect(screen.queryByRole('button', { name: 'Report Issue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Report issue' })).not.toBeInTheDocument()
   })
 
   // 015-pick-completion T050 (PO decision 2026-09-19): releasing returns the picker to the order
@@ -470,7 +505,7 @@ describe('OrderDetailPage', () => {
     const pikachu = await screen.findByRole('article', { name: /Pikachu/i })
     await userEvent.click(within(pikachu).getByRole('button', { name: 'Picked' }))
 
-    expect(await screen.findByText('1 of 2 lines confirmed')).toBeInTheDocument()
+    expect(await screen.findByText(/1 of 2 cards pulled/)).toBeInTheDocument()
     expect(within(pikachu).getByRole('img', { name: /Pikachu/i })).toHaveAttribute(
       'src',
       'https://example.com/pikachu.png',
@@ -487,6 +522,8 @@ describe('OrderDetailPage', () => {
     vi.mocked(ordersApi.reportIssue).mockResolvedValue({
       ...order,
       status: 'needsAttention',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           ...withImage,
@@ -506,11 +543,11 @@ describe('OrderDetailPage', () => {
 
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Report Issue' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
     await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
 
-    expect(await screen.findByLabelText(/Order status: Needs Attention/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Edit report' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Pikachu/i })).toHaveAttribute(
       'src',
       'https://example.com/pikachu.png',
@@ -531,6 +568,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Genesect ex',
@@ -574,6 +613,8 @@ describe('OrderDetailPage', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [
         {
           productName: 'Genesect ex',
@@ -700,7 +741,7 @@ describe('OrderDetailPage on a phone', () => {
     await screen.findByRole('article')
 
     // Before this replaced the view toggle, a picker was stuck on the order until the end.
-    expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument()
   })
 
   it('offers no view toggle', async () => {
@@ -719,8 +760,84 @@ describe('OrderDetailPage on a phone', () => {
     renderPage()
 
     await screen.findByRole('article')
-    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+    expect(screen.queryByText(/cards? pulled/)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /browse orders/i })).not.toBeInTheDocument()
+  })
+
+  it('says which type of order is being picked', async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...claimedOrder(buildMultiGameLines()),
+      fulfillmentType: 'inStorePickup',
+    })
+
+    renderPage()
+
+    await screen.findByRole('article')
+    expect(screen.getByText('In-store pickup')).toBeInTheDocument()
+  })
+
+  it('says when the customer ordered, and nothing when that is not known', async () => {
+    const order = { ...claimedOrder(buildMultiGameLines()), claimedByEmployeeId: 2 }
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...order,
+      orderedAt: '2026-10-05T14:30:00Z',
+    })
+    const { unmount } = renderPage()
+    expect(await screen.findByText(/^Oct 5/, { selector: 'time' })).toBeInTheDocument()
+    unmount()
+
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({ ...order, orderedAt: null })
+    renderPage()
+    expect((await screen.findAllByRole('article')).length).toBeGreaterThan(1)
+    expect(screen.queryByText(/Ordered/)).not.toBeInTheDocument()
+  })
+
+  // 023: one card at a time is for picking. Until the order is yours, a phone shows all of it.
+  it('shows the whole order until it is claimed, then one card at a time', async () => {
+    const lines = buildMultiGameLines()
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...claimedOrder(lines),
+      status: 'ready',
+      claimedByEmployeeId: null,
+      claimedByEmployeeName: null,
+    })
+    vi.mocked(ordersApi.claimOrder).mockResolvedValue({
+      orderId: 42,
+      tcgplayerOrderId: 'ORDER-DETAIL-42',
+      status: 'inProgress',
+      claimedByEmployeeId: 1,
+      claimedByEmployeeName: 'Test Picker',
+    })
+
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'ORDER-DETAIL-42' })).toBeInTheDocument()
+    expect(screen.getAllByRole('article')).toHaveLength(lines.length)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Claim' }))
+
+    expect(await screen.findByRole('button', { name: 'Next card' })).toBeInTheDocument()
+    expect(screen.getAllByRole('article')).toHaveLength(1)
+  })
+
+  it('shows the whole order, and who is picking it, when someone else holds it', async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...claimedOrder([line(1, 'Pikachu', 'picked'), line(2, 'Charizard', null)]),
+      claimedByEmployeeId: 2,
+      claimedByEmployeeName: 'Sam',
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Sam is picking this order.')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Order status/)).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('article', { name: /Pikachu/ })).getByText('Picked'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('article', { name: /Charizard/ })).getByText('Not picked'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /claim|picked|report issue/i })).toBeNull()
   })
 })
 
@@ -744,6 +861,8 @@ describe('OrderDetailPage — claiming', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'ready',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [buildLine({ productName: 'Pikachu ex' })],
       claimedByEmployeeId: null,
       claimedByEmployeeName: null,
@@ -835,6 +954,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
       displayName: 'Test Picker',
       role: 'Picker',
     })
+    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(readyCounts(1, 1))
     restore = installMatchMedia(390).restore
   })
 
@@ -872,18 +992,8 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
       claimedOrder([buildLine({ productName: 'Only Card', pickOutcome: 'picked' })]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
-    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue({
-      orderId: 42,
-      tcgplayerOrderId: 'ORDER-DETAIL-42',
-      cardCount: 1,
-      pickedBy: [{ employeeId: 1, displayName: 'Test Picker' }],
-      pickedAt: '2026-09-21T14:14:00Z',
-      isHeld: false,
-      unresolvedProducts: [],
-      setAsideCount: null,
-      shipsShort: false,
-    })
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
 
     renderPage()
     await screen.findByRole('article')
@@ -894,7 +1004,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     // Completing without releasing leaves the picker holding an order they have finished, and
     // unable to claim another.
-    expect(ordersApi.releaseOrder).toHaveBeenCalledWith(42)
+    expect(ordersApi.finishOrder).toHaveBeenCalledWith(42)
     // Feature 017 changed where this lands. A finished pick used to drop the picker back on the
     // order list with nothing to show for it; now it ends on a screen that states the count and
     // prints the label (PRD §22). Releasing an order without finishing it still returns to the
@@ -915,18 +1025,10 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
       orderId,
       tcgplayerOrderId: `ORDER-DETAIL-${orderId}`,
     }))
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
-    vi.mocked(ordersApi.getOrderLabel).mockImplementation(async (orderId: number) => ({
-      orderId,
-      tcgplayerOrderId: `ORDER-DETAIL-${orderId}`,
-      cardCount: 1,
-      pickedBy: [{ employeeId: 1, displayName: 'Test Picker' }],
-      pickedAt: '2026-09-21T14:14:00Z',
-      isHeld: false,
-      unresolvedProducts: [],
-      setAsideCount: null,
-      shipsShort: false,
-    }))
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.getOrderLabel).mockImplementation(async (orderId: number) =>
+      buildLabel({ orderId, tcgplayerOrderId: `ORDER-DETAIL-${orderId}` }),
+    )
     vi.mocked(ordersApi.pickNextOrder).mockResolvedValue({
       orderId: 43,
       tcgplayerOrderId: 'ORDER-DETAIL-43',
@@ -941,13 +1043,13 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
     await screen.findByText('Pick complete')
 
-    await user.click(screen.getByRole('button', { name: /next order/i }))
+    await user.click(screen.getByRole('button', { name: 'Next shipping order' }))
     await screen.findByRole('article')
     await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     expect(await screen.findByText('Pick complete')).toBeInTheDocument()
-    expect(ordersApi.releaseOrder).toHaveBeenLastCalledWith(43)
+    expect(ordersApi.finishOrder).toHaveBeenLastCalledWith(43)
   })
 
   // BR-002 (review round 2). Moving between cards never waits for a write, so Finish can be tapped
@@ -969,23 +1071,21 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
           }
         }),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
     // Answers the way the server would: held only once the report has been committed.
-    vi.mocked(ordersApi.getOrderLabel).mockImplementation(async () => ({
-      orderId: 42,
-      tcgplayerOrderId: 'ORDER-DETAIL-42',
-      cardCount: 0,
-      pickedBy: [{ employeeId: 1, displayName: 'Test Picker' }],
-      pickedAt: '2026-09-21T14:14:00Z',
-      isHeld: reportCommitted,
-      unresolvedProducts: reportCommitted ? ['Only Card'] : [],
-      setAsideCount: null,
-      shipsShort: false,
-    }))
+    vi.mocked(ordersApi.getOrderLabel).mockImplementation(async () =>
+      buildLabel({
+        cardCount: 0,
+        isHeld: reportCommitted,
+        unresolvedProducts: reportCommitted
+          ? [{ productName: 'Only Card', issueType: 'cardNotFound' }]
+          : [],
+      }),
+    )
 
     renderPage()
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: /report an issue/i }))
+    await user.click(screen.getByRole('button', { name: /report issue/i }))
     await user.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await user.click(screen.getByRole('button', { name: /submit issue/i }))
 
@@ -1001,80 +1101,22 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     expect(screen.queryByText('Pick complete')).not.toBeInTheDocument()
   })
 
-  // 017 convergence, FR-007: Next order behaves as Pick Next does, including when there is nothing
-  // to pick. Pick Next says so; Next order used to drop the picker on Browse Orders without a word.
-  it('says so when Next order finds nothing to pick, as Pick Next does', async () => {
+  it('says so when nothing has been picked yet', async () => {
     const user = userEvent.setup()
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
-      claimedOrder([buildLine({ productName: 'Only Card', pickOutcome: 'picked' })]),
+      claimedOrder([buildLine({ productName: 'Only Card' })]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
-    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue({
-      orderId: 42,
-      tcgplayerOrderId: 'ORDER-DETAIL-42',
-      cardCount: 1,
-      pickedBy: [{ employeeId: 1, displayName: 'Test Picker' }],
-      pickedAt: '2026-09-21T14:14:00Z',
-      isHeld: false,
-      unresolvedProducts: [],
-      setAsideCount: null,
-      shipsShort: false,
-    })
-    vi.mocked(ordersApi.pickNextOrder).mockRejectedValue(new ordersApi.NoOrdersAvailableError())
+    vi.mocked(ordersApi.getOrderLabel).mockRejectedValue(new ordersApi.OrderNotStartedError())
 
     renderPage()
     await screen.findByRole('article')
     await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
-    await screen.findByText('Pick complete')
 
-    await user.click(screen.getByRole('button', { name: /next order/i }))
-
-    expect(
-      await screen.findByText('No orders are currently available to pick.'),
-    ).toBeInTheDocument()
-    expect(screen.queryByText('Browse Orders list')).not.toBeInTheDocument()
-  })
-
-  // Branch review round 5 (T112). The ending is reached only from the phone's card view, but a
-  // phone turned sideways is wider than the breakpoint, and the page switches to the desktop
-  // layout with the ending still up. That layout shows errors in a header the ending hides, so
-  // Next order's "nothing to pick" message was drawn nowhere.
-  it('still says so after the phone is turned sideways on the ending', async () => {
-    restore?.()
-    const media = installMatchMedia(390)
-    restore = media.restore
-    const user = userEvent.setup()
-    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
-      claimedOrder([buildLine({ productName: 'Only Card', pickOutcome: 'picked' })]),
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Nothing has been picked on this order yet. To give it up, release it.',
     )
-    vi.mocked(ordersApi.releaseOrder).mockResolvedValue(undefined)
-    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue({
-      orderId: 42,
-      tcgplayerOrderId: 'ORDER-DETAIL-42',
-      cardCount: 1,
-      pickedBy: [{ employeeId: 1, displayName: 'Test Picker' }],
-      pickedAt: '2026-09-21T14:14:00Z',
-      isHeld: false,
-      unresolvedProducts: [],
-      setAsideCount: null,
-      shipsShort: false,
-    })
-    vi.mocked(ordersApi.pickNextOrder).mockRejectedValue(new ordersApi.NoOrdersAvailableError())
-
-    renderPage()
-    await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
-    await user.click(await screen.findByRole('button', { name: /finish picking/i }))
-    await screen.findByText('Pick complete')
-
-    // Landscape on a 390x844 phone.
-    act(() => media.setWidth(844))
-    await user.click(screen.getByRole('button', { name: /next order/i }))
-
-    expect(
-      await screen.findByText('No orders are currently available to pick.'),
-    ).toBeInTheDocument()
+    expect(ordersApi.finishOrder).not.toHaveBeenCalled()
   })
 
   it('keeps the picker on the order when completing fails', async () => {
@@ -1082,7 +1124,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
       claimedOrder([buildLine({ productName: 'Only Card', pickOutcome: 'picked' })]),
     )
-    vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new Error('network'))
+    vi.mocked(ordersApi.finishOrder).mockRejectedValue(new Error('network'))
 
     renderPage()
     await screen.findByRole('article')
@@ -1093,37 +1135,122 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     expect(screen.queryByText('Browse Orders list')).not.toBeInTheDocument()
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't/i)
   })
-
-  // BR-003. Shipped defect: the review's primary action called release unconditionally, so a
-  // picker who had merely walked through an order they never claimed was told the claim could
-  // not be released. There is nothing to release, and nothing to finish — only a screen to close.
-  it('releases nothing when closing an order it never held', async () => {
-    const user = userEvent.setup()
-    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
-      ...claimedOrder([buildLine({ productName: 'Only Card' })]),
-      status: 'ready',
-      claimedByEmployeeId: null,
-      claimedByEmployeeName: null,
-    })
-
-    renderPage()
-    await screen.findByRole('article')
-
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
-    // The button says what it does: nothing is being finished here.
-    expect(screen.queryByRole('button', { name: /finish picking/i })).not.toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: /^close$/i }))
-
-    expect(ordersApi.releaseOrder).not.toHaveBeenCalled()
-    expect(await screen.findByText('Browse Orders list')).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
 })
 
 // FR-045. A packed sleeve has already left the building, so offering to claim it is offering
 // something that cannot help. Note the boundary being drawn: a *picked* order stays claimable on
 // purpose (feature 015 lets a picker re-claim one and revise its lines to fix a mis-pick).
 // Packing is where that stops, which is why these two cases are tested against each other.
+describe('OrderDetailPage on a computer — finishing', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(authApi.me).mockResolvedValue({
+      employeeId: 1,
+      displayName: 'Test Picker',
+      role: 'Picker',
+    })
+    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(readyCounts(1, 1))
+  })
+
+  it('finishes from the whole order, and says what is left', async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
+      claimedOrder([
+        buildLine({ id: 1, productName: 'Pulled Card', quantity: 3, pickOutcome: 'picked' }),
+        buildLine({ id: 2, productName: 'Skipped Card', quantity: 2 }),
+      ]),
+    )
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
+
+    renderPage()
+    expect(await screen.findByText(/3 of 5 cards pulled/)).toHaveTextContent(
+      '3 of 5 cards pulled · 1 product not looked at',
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Finish picking · 3 cards' }))
+
+    expect(await screen.findByRole('heading', { name: 'Pick complete' })).toBeInTheDocument()
+    expect(ordersApi.finishOrder).toHaveBeenCalledWith(42)
+    // The order has been handed over: nothing here may offer to release or record it again.
+    expect(screen.queryByRole('button', { name: /^release$/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('article')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /home/i })).toHaveAttribute('href', '/')
+  })
+
+  const finishedOrder = async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
+      claimedOrder([buildLine({ productName: 'First Card', pickOutcome: 'picked' })]),
+    )
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
+    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /finish picking/i }))
+    await screen.findByRole('heading', { name: 'Pick complete' })
+  }
+
+  it('leaves the finish screen for the order this person already holds', async () => {
+    await finishedOrder()
+    vi.mocked(ordersApi.pickNextOrder).mockRejectedValue(
+      new ordersApi.EmployeeHasActiveClaimError(43),
+    )
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...claimedOrder([buildLine({ productName: 'Held Card' })]),
+      orderId: 43,
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Next shipping order' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'another order' }))
+
+    expect(await screen.findByRole('article', { name: /held card/i })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Pick complete' })).not.toBeInTheDocument()
+  })
+
+  it('shows nothing of the last order when the next one does not load', async () => {
+    await finishedOrder()
+    vi.mocked(ordersApi.pickNextOrder).mockResolvedValue({
+      orderId: 43,
+      tcgplayerOrderId: 'ORDER-43',
+      status: 'inProgress',
+      claimedByEmployeeId: 1,
+      claimedByEmployeeName: 'Test Picker',
+    })
+    vi.mocked(ordersApi.getOrderDetail).mockRejectedValue(new Error('down'))
+    await userEvent.click(screen.getByRole('button', { name: 'Next shipping order' }))
+
+    expect(await screen.findByRole('button', { name: /try again|retry/i })).toBeInTheDocument()
+    expect(screen.queryByText('ORDER-DETAIL-42')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^release$/i })).not.toBeInTheDocument()
+  })
+
+  // The label is read first, then the claim is released: a pick recorded in between would be
+  // saved, but the label and the finish screen would not know about it.
+  it('records nothing more once Finish is pressed', async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
+      claimedOrder([
+        buildLine({ id: 1, productName: 'Pulled Card', pickOutcome: 'picked' }),
+        buildLine({ id: 2, productName: 'Late Card' }),
+      ]),
+    )
+    vi.mocked(ordersApi.getOrderLabel).mockReturnValue(new Promise(() => {}))
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /finish picking/i }))
+    expect(screen.getByRole('button', { name: 'Finishing…' })).toBeDisabled()
+
+    const late = screen.getByRole('article', { name: /late card/i })
+    fireEvent.click(within(late).getByRole('button', { name: /^picked$/i }))
+    expect(ordersApi.recordPicked).not.toHaveBeenCalled()
+  })
+
+  it('offers no Finish on an order someone else holds', async () => {
+    vi.mocked(ordersApi.getOrderDetail).mockResolvedValue({
+      ...claimedOrder([buildLine({})]),
+      claimedByEmployeeId: 2,
+      claimedByEmployeeName: 'Sam',
+    })
+    renderPage()
+    await screen.findByRole('article')
+    expect(screen.queryByRole('button', { name: /finish picking/i })).not.toBeInTheDocument()
+  })
+})
+
 describe('OrderDetailPage — a packed order is not claimable', () => {
   beforeEach(() => {
     installMatchMedia(false)
@@ -1139,6 +1266,8 @@ describe('OrderDetailPage — a packed order is not claimable', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'packed',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [line(1, 'Pikachu', 'picked')],
       claimedByEmployeeId: null,
       claimedByEmployeeName: null,
@@ -1155,6 +1284,8 @@ describe('OrderDetailPage — a packed order is not claimable', () => {
       orderId: 42,
       tcgplayerOrderId: 'ORDER-DETAIL-42',
       status: 'picked',
+      fulfillmentType: 'shipping',
+      orderedAt: null,
       lines: [line(1, 'Pikachu', 'picked')],
       claimedByEmployeeId: null,
       claimedByEmployeeName: null,
@@ -1229,7 +1360,7 @@ describe('OrderDetailPage — a reported row (018 US4)', () => {
     expect(within(reported).getByRole('button', { name: 'Resolved' })).toBeInTheDocument()
     expect(within(reported).getByRole('button', { name: 'Edit report' })).toBeInTheDocument()
     expect(within(reported).queryByRole('button', { name: 'Picked' })).not.toBeInTheDocument()
-    expect(within(reported).queryByRole('button', { name: 'Report Issue' })).not.toBeInTheDocument()
+    expect(within(reported).queryByRole('button', { name: 'Report issue' })).not.toBeInTheDocument()
   })
 
   it('shows a damaged-card report with no counts line', async () => {
@@ -1353,7 +1484,7 @@ describe('OrderDetailPage — a reported row (018 US4)', () => {
 
     for (const name of ['Untouched Card', 'Pulled Card']) {
       expect(within(row(name)).getByRole('button', { name: 'Picked' })).toBeInTheDocument()
-      expect(within(row(name)).getByRole('button', { name: 'Report Issue' })).toBeInTheDocument()
+      expect(within(row(name)).getByRole('button', { name: 'Report issue' })).toBeInTheDocument()
       expect(within(row(name)).queryByRole('status')).not.toBeInTheDocument()
     }
   })
@@ -1481,6 +1612,69 @@ describe('OrderDetailPage — API-imported lines', () => {
     expect(card.querySelector('[data-emphasis="high"]')).toHaveTextContent('3')
   })
 
+  // 023: a computer deletes from the list, where several can be ticked.
+  describe('deleting from the page', () => {
+    let media: ReturnType<typeof installMatchMedia>
+    beforeEach(() => {
+      media = installMatchMedia(390)
+      vi.mocked(authApi.me).mockResolvedValue({
+        employeeId: 9,
+        displayName: 'Robin',
+        role: 'ManagerAdmin',
+      })
+      vi.mocked(deletionApi.checkDeletion).mockResolvedValue(
+        buildDeletionCheck({
+          claimedCount: 1,
+          pickers: [{ employeeId: 1, displayName: 'Test Picker' }],
+        }),
+      )
+      vi.mocked(deletionApi.deleteOrders).mockResolvedValue({ deletedCount: 1, kept: [] })
+      vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(
+        claimedOrder([line(1, 'Pikachu', null)]),
+      )
+    })
+    afterEach(() => media.restore())
+
+    it('lets a manager on a phone delete any order, then goes to the list', async () => {
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete order' }))
+
+      const dialog = await screen.findByRole('alertdialog')
+      expect(dialog).toHaveTextContent('Delete order ORDER-DETAIL-42?')
+      expect(dialog).toHaveTextContent('Test Picker is picking this order right now.')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete order' }))
+
+      expect(deletionApi.deleteOrders).toHaveBeenCalledWith([42], buildDeletionCheck().asOf)
+      expect(await screen.findByText('Browse Orders list')).toBeInTheDocument()
+    })
+
+    it('stays on the order and says so when the delete fails', async () => {
+      vi.mocked(deletionApi.checkDeletion).mockRejectedValue(new Error('down'))
+      renderPage()
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete order' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't delete. Try again.")
+      expect(screen.getByRole('heading', { name: 'ORDER-DETAIL-42' })).toBeInTheDocument()
+    })
+
+    it('is not offered to a picker, or on a computer', async () => {
+      media.setWidth(1280)
+      const { unmount } = renderPage()
+      await screen.findByRole('heading', { name: 'ORDER-DETAIL-42' })
+      expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+      unmount()
+
+      media.setWidth(390)
+      vi.mocked(authApi.me).mockResolvedValue({
+        employeeId: 2,
+        displayName: 'Alex',
+        role: 'Picker',
+      })
+      renderPage()
+      await screen.findByRole('heading', { name: 'ORDER-DETAIL-42' })
+      expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument()
+    })
+  })
+
   // 021 FR-018 / US4 scenario 6: an order deleted while a picker has it open must say so, not
   // leave them acting on stale lines behind a generic error.
   describe('when the order is deleted mid-pick', () => {
@@ -1528,7 +1722,7 @@ describe('OrderDetailPage — API-imported lines', () => {
       vi.mocked(ordersApi.reportIssue).mockRejectedValue(new ordersApi.OrderNotFoundError())
 
       renderPage()
-      await userEvent.click(await screen.findByRole('button', { name: 'Report Issue' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Report issue' }))
       await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
       await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
 
@@ -1634,23 +1828,13 @@ describe('OrderDetailPage — API-imported lines', () => {
 
         expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument()
         expectNotFoundState()
-        expect(ordersApi.releaseOrder).not.toHaveBeenCalled()
+        expect(ordersApi.finishOrder).not.toHaveBeenCalled()
       })
 
       it('shows it when finishing finds the order gone at release', async () => {
         vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(completeOrder())
-        vi.mocked(ordersApi.getOrderLabel).mockResolvedValue({
-          orderId: 42,
-          tcgplayerOrderId: 'ORDER-DETAIL-42',
-          cardCount: 1,
-          pickedBy: [{ employeeId: 1, displayName: 'Test Picker' }],
-          pickedAt: '2026-09-21T14:14:00Z',
-          isHeld: false,
-          unresolvedProducts: [],
-          setAsideCount: null,
-          shipsShort: false,
-        })
-        vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new ordersApi.OrderNotFoundError())
+        vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
+        vi.mocked(ordersApi.finishOrder).mockRejectedValue(new ordersApi.OrderNotFoundError())
 
         await openReviewAndFinish()
 

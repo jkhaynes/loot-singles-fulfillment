@@ -14,6 +14,7 @@ public class DiscardOrderTests
         var order = new Order
         {
             TcgplayerOrderId = "DISCARD-SLIP-0001",
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
             OrderLines =

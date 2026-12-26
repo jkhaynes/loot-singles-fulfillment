@@ -2,6 +2,13 @@
 
 **Feature**: `020-tcgplayer-api-import`. This extends `specs/004-order-import-ui/contracts/import-api.md`, which still governs `POST /api/imports` (PDF upload) unchanged.
 
+> **Changed by feature 023 (Update orders).** The button is now "Update orders", and the page's wording is the one in `specs/023-order-types/mockup/prototype.html`. The route first closes the orders already here that are finished or cancelled on TCGplayer, then imports. Every snapshot, on both routes, also has:
+>
+> - `closed[]`: `{ orderId, tcgplayerOrderId, reason: "finished" | "cancelled", fulfillmentType, wasPicked, needsAttention, claimedByEmployeeId?, claimedByEmployeeName? }`, always empty for a PDF. A claimed one stays listed until it is released. A snapshot is written as soon as orders are closed, before any order is detected.
+> - `reopenedCount`: closed orders that are open again on TCGplayer.
+>
+> `tcgplayerUnavailable` says "Nothing was changed." or "Changes made before that are kept." instead of "Orders already imported are kept."
+
 ## `POST /api/imports/tcgplayer`
 
 Pulls the store's open orders from TCGplayer and imports each one that isn't already in the application.
@@ -35,7 +42,7 @@ These end the stream with `status: "failed"` and `attemptFailureCode` set. Resul
 | `tcgplayerNotConfigured` | No credentials in this environment. No call is made. | "Getting orders from TCGplayer isn't set up here. Use packing-slip upload instead." |
 | `tcgplayerUnavailable` | TCGplayer is unreachable, times out, or returns 5xx or 429 | "Couldn't reach TCGplayer. Orders already imported are kept. Try again in a few minutes, or upload a packing slip." |
 | `tcgplayerAccessRefused` | Credentials rejected (401 after one refresh, or 403) | "TCGplayer refused the store's connection. A manager needs to check the TCGplayer API setup. You can upload a packing slip meanwhile." |
-| `tcgplayerResponseInvalid` | The manifest, search or details response didn't have the expected shape; the manifest lacks a configured open order status, open pickup status or order type name; or paging stalled | A specific message naming every missing name, for example "The order manifest has no pickup status named 'Awaiting Collection' (check Tcgplayer:OpenPickupStatuses)." |
+| `tcgplayerResponseInvalid` | The manifest, search or details response didn't have the expected shape; the manifest lacks a status the store can import or a configured order type name; or paging stalled | A specific message naming every missing name, for example "The order manifest has no order type named 'Wholesale' (check Tcgplayer:OrderTypes)." |
 
 None of these messages contains credentials, raw response content or customer data (FR-023, FR-017).
 

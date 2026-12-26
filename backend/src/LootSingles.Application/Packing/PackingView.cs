@@ -1,3 +1,5 @@
+using LootSingles.Domain.Orders;
+
 namespace LootSingles.Application.Packing;
 
 /// <summary>
@@ -11,6 +13,8 @@ namespace LootSingles.Application.Packing;
 public sealed record PackingView(
     int OrderId,
     string TcgplayerOrderId,
+    FulfillmentType FulfillmentType,
+    DateTimeOffset? OrderedAt,
     int CardCount,
     IReadOnlyList<LabelContributor> PickedBy,
     DateTimeOffset? PickedAt,
@@ -27,6 +31,9 @@ public enum PackOutcome
     Success,
     OrderNotFound,
     AlreadyPacked,
+
+    /// <summary>Pickups go in the pickup bin and are never packed (023).</summary>
+    IsPickup,
     HasUnresolvedIssue,
     NotAwaitingPacking,
 }

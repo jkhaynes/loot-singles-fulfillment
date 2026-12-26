@@ -10,8 +10,12 @@ public sealed record OrderDetail(
     // Required, with no default: a construction that forgot it would otherwise fail open into
     // third-party catalog enrichment for an API-imported order (TCGplayer API agreement).
     OrderImportSource ImportSource,
+    FulfillmentType FulfillmentType,
+    DateTimeOffset? OrderedAt,
     int? ClaimedByEmployeeId = null,
-    string? ClaimedByEmployeeName = null
+    string? ClaimedByEmployeeName = null,
+    /// <summary>Set when TCGplayer finished or cancelled an order someone still holds (023).</summary>
+    CloseReason? CloseReason = null
 );
 
 public sealed record OrderLineDetail(

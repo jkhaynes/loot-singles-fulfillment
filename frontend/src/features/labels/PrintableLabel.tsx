@@ -17,7 +17,7 @@ import { OrderLabel } from './OrderLabel'
  */
 export function PrintableLabel({ label }: { label: LabelContent }) {
   return createPortal(
-    <div className="order-label-print">
+    <div className="order-label-print" aria-label={label.isHeld ? 'Hold label' : 'Order label'}>
       <OrderLabel label={label} />
     </div>,
     document.body,

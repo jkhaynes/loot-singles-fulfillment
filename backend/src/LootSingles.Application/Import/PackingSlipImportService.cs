@@ -18,6 +18,7 @@ public sealed class PackingSlipImportService(
 
     public async IAsyncEnumerable<ImportProgressUpdate> ImportAsync(
         Stream packingSlipPdf,
+        FulfillmentType fulfillmentType,
         [EnumeratorCancellation] CancellationToken cancellationToken = default
     )
     {
@@ -109,14 +110,22 @@ public sealed class PackingSlipImportService(
         foreach (var block in parsed.OrderBlocks)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var candidate = OrderLineExtractor.Extract(block);
+            var candidate = OrderLineExtractor.Extract(block) with
+            {
+                FulfillmentType = fulfillmentType,
+            };
             var result = await orderImporter.ImportAsync(
                 attempt,
                 candidate,
                 OrderImportSource.PackingSlipPdf,
                 order =>
                 {
-                    if (!TryAttachPackingSlip(order, documentBytes, block))
+                    // Slips exist only for packing, and hold the customer's address. A pickup is
+                    // never packed, so none is kept (023).
+                    if (
+                        fulfillmentType == FulfillmentType.Shipping
+                        && !TryAttachPackingSlip(order, documentBytes, block)
+                    )
                     {
                         withoutPackingSlip++;
                     }

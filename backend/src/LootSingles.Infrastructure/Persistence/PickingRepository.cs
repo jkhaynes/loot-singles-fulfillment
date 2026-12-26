@@ -43,6 +43,7 @@ public sealed class PickingRepository(LootSinglesDbContext context) : IPickingRe
                 order.Id == orderId
                 && order.ClaimedByEmployeeId == actorEmployeeId
                 && order.PackedAt == null
+                && order.ClosedAt == null
             )
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(order => order.Status, order => order.Status),
@@ -148,7 +149,7 @@ public sealed class PickingRepository(LootSinglesDbContext context) : IPickingRe
         var order = await context
             .Orders.AsNoTracking()
             .Where(candidate => candidate.Id == orderId)
-            .Select(candidate => new { candidate.PackedAt })
+            .Select(candidate => new { candidate.PackedAt, candidate.ClosedAt })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (order is null)
@@ -161,6 +162,11 @@ public sealed class PickingRepository(LootSinglesDbContext context) : IPickingRe
             // Checked before the claim, because the employee may genuinely hold it and being
             // told otherwise would send them looking for a problem that is not there.
             return PickingResult.OrderAlreadyPacked;
+        }
+
+        if (order.ClosedAt is not null)
+        {
+            return PickingResult.OrderClosed;
         }
 
         var lineInOrder = await context.OrderLines.AnyAsync(

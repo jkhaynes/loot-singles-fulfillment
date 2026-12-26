@@ -4,3 +4,7 @@ coverage/
 playwright-report/
 test-results/
 package-lock.json
+
+# Copies of the approved design system (design/), kept identical.
+src/styles/tokens.css
+src/styles/components.css

@@ -31,6 +31,16 @@ public sealed class MigrationTests(SqlServerContainerFixture fixture)
                 // 021 T013. Additive only: three nullable columns and a nullable foreign key. Two
                 // unique indexes are rebuilt with a wider filter, which every existing row satisfies.
                 "20261011052509_AddOrderSoftDelete",
+                // 023. Additive only: a type that defaults to shipping, and a nullable order time.
+                "20261224013013_AddOrderFulfillmentType",
+                // 023. Additive only: a new table, with the one row of settings.
+                "20261224015110_AddImportSettings",
+                // 023. Additive only: two nullable columns. A restored earlier version ignores them
+                // and shows closed orders again; the next update after that hides them.
+                "20261224032601_AddOrderClosing",
+                // 023. Additive only: one column that defaults to false, also for a restored earlier
+                // version, which shows a short-finished order as ready again.
+                "20261224194304_AddOrderHasBeenFinished",
             ],
             migrations
         );

@@ -60,10 +60,11 @@ public sealed class OrderSoftDeleteSchemaTests
         // Every dashboard count. The live order is Ready; the picker holds a claim on a deleted
         // order, so the active claim is gone too.
         var dashboard = await JsonAsync(await world.Picker.GetAsync("/api/dashboard"));
-        Assert.Equal(1, dashboard.GetProperty("ready").GetProperty("count").GetInt32());
-        Assert.Equal(0, dashboard.GetProperty("inProgress").GetProperty("count").GetInt32());
+        var ready = dashboard.GetProperty("readyToPick").EnumerateObject().ToList();
+        Assert.Equal(1, ready.Sum(type => type.Value.GetProperty("count").GetInt32()));
+        Assert.Equal(0, dashboard.GetProperty("beingPicked").GetProperty("count").GetInt32());
         Assert.Equal(0, dashboard.GetProperty("needsAttention").GetProperty("count").GetInt32());
-        Assert.Equal(0, dashboard.GetProperty("picked").GetProperty("count").GetInt32());
+        Assert.Equal(0, dashboard.GetProperty("waitingToBePacked").GetInt32());
         Assert.Equal(JsonValueKind.Null, dashboard.GetProperty("activeClaim").ValueKind);
 
         // The awaiting-packing list, over HTTP and straight from the repository.
@@ -80,7 +81,10 @@ public sealed class OrderSoftDeleteSchemaTests
         await using var factory = new AuthWebApplicationFactory();
         var world = await SeedWorldAsync(factory, pickerHoldsClaim: false);
 
-        var response = await world.Picker.PostAsync("/api/orders/pick-next", content: null);
+        var response = await world.Picker.PostAsJsonAsync(
+            "/api/orders/pick-next",
+            new { fulfillmentType = "shipping" }
+        );
 
         var claimed = await JsonAsync(response);
         Assert.Equal(world.Live.Id, claimed.GetProperty("orderId").GetInt32());
@@ -404,6 +408,7 @@ public sealed class OrderSoftDeleteSchemaTests
         new()
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = status,
             ImportedAt = DateTimeOffset.Parse(importedAt),
         };

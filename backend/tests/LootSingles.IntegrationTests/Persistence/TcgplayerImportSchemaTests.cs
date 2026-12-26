@@ -52,6 +52,10 @@ public sealed class TcgplayerImportSchemaTests(SqlServerContainerFixture fixture
         await using var context = lease.CreateDbContext();
         var order = await context.Orders.SingleAsync(o => o.TcgplayerOrderId == "SYN-LEGACY-1");
         Assert.Equal(OrderImportSource.PackingSlipPdf, order.ImportSource);
+        // 023: the version before order types only ever imports shipping orders, and may be
+        // restored after a failed release, so the column defaults to shipping.
+        Assert.Equal(FulfillmentType.Shipping, order.FulfillmentType);
+        Assert.Null(order.OrderedAt);
     }
 
     [Fact]
@@ -132,12 +136,14 @@ public sealed class TcgplayerImportSchemaTests(SqlServerContainerFixture fixture
         Assert.Equal(13, (int)FailureType.TcgplayerAccessRefused);
         Assert.Equal(14, (int)FailureType.TcgplayerResponseInvalid);
         Assert.Equal(15, (int)FailureType.TcgplayerNotConfigured);
+        Assert.Equal(16, (int)FailureType.MissingFulfillmentType);
     }
 
     private static Order CreateOrder(string identifier, OrderImportSource source) =>
         new()
         {
             TcgplayerOrderId = identifier,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
             ImportSource = source,

@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Larger card image prototype</title>
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./components.css">
+<style>
+/* The app's own order page styles, unchanged, so the screens match what ships today. */
+.order-page {
+  max-width: var(--size-panel);
+}
+
+.order-page__code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-body-small);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.order-page__header h1 {
+  margin-bottom: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.order-page__header .status {
+  white-space: normal;
+}
+
+/* ---- The whole order ------------------------------------- */
+
+.order-lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.order-line {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto auto;
+  gap: var(--space-3) var(--space-4);
+}
+
+.order-line h3 {
+  font-size: var(--font-size-body-large);
+  font-weight: var(--font-weight-bold);
+}
+
+/* A card-shaped box (63:88), so every image is the same size whatever its source. */
+.order-line__image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  border-radius: var(--radius-small);
+  object-fit: contain;
+}
+
+.order-line__image--none {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  border: 1px dashed var(--color-border-strong);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body-small);
+}
+
+.order-line__facts > * + *::before {
+  color: var(--color-text-secondary);
+  content: ' · ';
+  font-weight: var(--font-weight-regular);
+}
+
+.order-line__facts strong {
+  color: var(--color-text-primary);
+}
+
+.order-line__quantity {
+  font-size: var(--font-size-body-large);
+  font-variant-numeric: tabular-nums;
+}
+
+.order-line__outcome {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* A reported issue and the form need the full width, so they drop under the card. */
+.order-line__outcome:has(.alert, .issue-form) {
+  grid-column: 1 / -1;
+}
+
+.order-line__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.order-line .btn[aria-pressed='true'] {
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.order-line__issueFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+
+.order-line__issueFacts dt {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.order-line__issueFacts dd {
+  margin: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
+.order-line .alert > .order-line__issueFacts {
+  color: var(--color-text-primary);
+}
+
+/* The issue type leads, in the warning color, as the one thing to read first. */
+.order-line__issueFacts > div:first-child dd {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-heavy);
+}
+
+.issue-form__quantities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.issue-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 699px) {
+  .order-line {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+  }
+
+  .order-line__outcome {
+    grid-column: 2 / -1;
+  }
+}
+
+/* On a phone the bottom bar stays at the bottom of the screen, however short the order is. */
+@media (max-width: 699px) {
+  #root > .order-page {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .order-page > .dock {
+    margin-top: auto;
+  }
+}
+
+/* ---- One card at a time, on a phone (016-mobile-picking, PRD §8, §12) ---- */
+
+/* Exactly one screen tall: the card shrinks before anything scrolls. */
+#root > .order-page--focused {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100dvh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.order-page--focused > .appbar,
+.order-page--focused > .alert {
+  margin: 0 var(--space-3);
+}
+
+.focused-pick {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  touch-action: pan-y;
+}
+
+.focused-pick > :not(.dock, .overlay) {
+  margin: 0 var(--space-3);
+}
+
+/* Where the picker is standing. */
+.focused-pick__box {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.focused-pick__boxRow,
+.focused-pick__boxFacts {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.focused-pick__boxName {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-size-h2);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focused-pick__counter {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.focused-pick__card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 0;
+  text-align: center;
+}
+
+/* The card is the center of the screen: a card-shaped box (63:88) sized by height, so any source
+   fills it at the same size. It may shrink on a short screen so the name, number and buttons
+   still fit without scrolling. */
+.focused-pick__image {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+  height: 43vh;
+  min-height: 0;
+  aspect-ratio: 63 / 88;
+  border-radius: var(--radius-small);
+  object-fit: contain;
+}
+
+/* Small on purpose: with no image there is nothing to look at, and an empty box must not
+   outrank the card's name (PRD §17). */
+.focused-pick__placeholder {
+  display: grid;
+  place-items: center;
+  width: 6rem;
+  height: 3rem;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-small);
+}
+
+.focused-pick__name {
+  font-size: var(--font-size-h1);
+  overflow-wrap: anywhere;
+}
+
+.focused-pick__chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.focused-pick__number,
+.focused-pick__variant {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-small);
+  font-weight: var(--font-weight-bold);
+}
+
+/* The one fact the artwork cannot carry: holofoil and non-holo are different cards that look
+   identical in a small static image (PRD §16). */
+.focused-pick__variant {
+  border-color: var(--color-info);
+  background: color-mix(in srgb, var(--color-info) var(--tint), transparent);
+  color: var(--color-info);
+}
+
+.focused-pick__quantity strong {
+  font-weight: inherit;
+}
+
+.focused-pick__quantity span {
+  font-size: var(--font-size-body-large);
+}
+
+.focused-pick__card--picked {
+  opacity: 0.5;
+}
+
+/* A reported product's issue, as a chip that opens the detail (018 direction C). */
+.focused-pick__issue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-target);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--color-warning);
+  border-radius: var(--radius-medium);
+  background: color-mix(in srgb, var(--color-warning) var(--tint), transparent);
+  color: var(--color-warning);
+  font-weight: var(--font-weight-heavy);
+  cursor: pointer;
+}
+
+.focused-pick__issueMark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--color-warning);
+  color: var(--color-on-warning);
+  font-size: var(--font-size-body-small);
+}
+
+.focused-pick__sheet {
+  max-height: 85dvh;
+  overflow-y: auto;
+}
+
+.focused-pick__sheetFacts {
+  margin: 0;
+}
+
+.focused-pick__sheetFacts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.focused-pick__sheetFacts dt {
+  color: var(--color-text-secondary);
+}
+
+.focused-pick__sheetFacts dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.focused-pick__sheetActions {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.focused-pick__navigation {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+.focused-pick__navigation > :first-child {
+  justify-self: start;
+}
+
+.focused-pick__navigation > :last-child {
+  justify-self: end;
+}
+
+/* ---- Counting the sleeve before finishing (PRD §22) ---------------------- */
+
+.order-finish {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.order-finish__headline {
+  padding: 0 var(--space-3);
+  text-align: center;
+}
+
+.order-finish__title {
+  font-size: var(--font-size-h2);
+}
+
+.order-finish__count {
+  font-size: var(--font-size-count);
+  font-weight: var(--font-weight-heavy);
+  line-height: 1;
+}
+
+.order-finish__boxes {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  overflow-y: auto;
+}
+
+.order-finish__line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0 var(--space-3);
+  width: 100%;
+  min-height: var(--size-target-large);
+  text-align: left;
+  cursor: pointer;
+}
+
+.order-finish__line--open {
+  border-color: var(--color-warning);
+}
+
+.order-finish__lineName {
+  font-weight: var(--font-weight-bold);
+}
+
+.order-finish__lineMeta {
+  grid-column: 1;
+  color: var(--color-text-secondary);
+}
+
+.order-finish__line--issue .order-finish__lineMeta,
+.order-finish__line--issue .order-finish__status,
+.order-finish__line--open .order-finish__status {
+  color: var(--color-warning);
+  font-weight: var(--font-weight-bold);
+}
+
+/* The columns are named because an item placed only by row takes the first free column, which
+   put the quantity before the card's name. */
+.order-finish__qty,
+.order-finish__status {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.order-finish__qty {
+  grid-column: 2;
+}
+
+.order-finish__status {
+  grid-column: 3;
+  color: var(--color-text-secondary);
+}
+
+/* On the narrowest phones the type tag would squeeze the order's code out of the bar. */
+@media (max-width: 359px) {
+  .order-page .appbar .btn {
+    padding-inline: var(--space-2);
+  }
+
+  .order-page .appbar .type .icon {
+    display: none;
+  }
+}
+
+</style>
+<style>
+  /* Layout for this prototype only */
+  .order-line > .zoomable { align-self: start; }
+  .order-line__outcome { align-content: start; }
+  @media (max-width: 699px) { .desk { display: none !important; } }
+
+
+  /* Prototype controls: deliberately not the app's look */
+  [data-proto-ui] { font: 12px/1.4 ui-monospace, Consolas, monospace; }
+  #proto { position: fixed; z-index: 50; right: 8px; top: 64px; width: 230px; padding: 8px; border: 2px dashed #ff4fd8; background: #fff; color: #222; }
+  #proto a { font: inherit; color: #222; display: block; padding: 3px 0; }
+  #proto a[aria-current] { background: #ffd6f5; font-weight: 700; }
+  #protoBtn { position: fixed; z-index: 49; right: 8px; bottom: 8px; padding: 2px 8px; border: 2px dashed #ff4fd8; background: #fff; color: #222; }
+  @media (max-width: 699px) { #protoBtn { right: auto; bottom: auto; left: 0; top: 45%; width: 14px; height: 72px; padding: 0; border-left: 0; overflow: hidden; font-size: 10px; writing-mode: vertical-rl; text-align: center; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<dialog class="viewer" id="viewer"></dialog>
+<button id="protoBtn" data-proto-ui>states (?)</button>
+<aside id="proto" data-proto-ui hidden></aside>
+<script>
+/* Throwaway prototype. Fake data and made-up cards only. */
+const $ = (s, r = document) => r.querySelector(s)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const isPhone = () => matchMedia('(max-width: 699px)').matches
+
+/* A made-up card with real small print, so zooming has something to show. */
+function art(name, num, a, b, shape) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 630 880" width="630" height="880" font-family="Segoe UI, Roboto, sans-serif">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
+  <rect width="630" height="880" rx="30" fill="#d9c27a"/><rect x="24" y="24" width="582" height="832" rx="16" fill="#f3ecd8"/>
+  <text x="48" y="78" font-size="36" font-weight="700" fill="#222">${esc(name)}</text><text x="582" y="78" font-size="28" font-weight="700" fill="#a33" text-anchor="end">120 HP</text>
+  <rect x="48" y="100" width="534" height="370" rx="8" fill="url(#g)"/>${shape}
+  <text x="48" y="530" font-size="28" font-weight="700" fill="#222">Example Strike</text><text x="582" y="530" font-size="30" font-weight="700" fill="#222" text-anchor="end">60</text>
+  <text x="48" y="566" font-size="19" fill="#333">This is a made-up card. Its small print is here so you</text><text x="48" y="592" font-size="19" fill="#333">can see how readable it is before and after zooming in.</text>
+  <text x="48" y="660" font-size="28" font-weight="700" fill="#222">Sample Wave</text><text x="582" y="660" font-size="30" font-weight="700" fill="#222" text-anchor="end">90</text>
+  <text x="48" y="696" font-size="19" fill="#333">Put two sample counters on this card.</text>
+  <text x="48" y="800" font-size="13" fill="#444">Illus. Nobody Real</text><text x="48" y="832" font-size="15" font-weight="700" fill="#222">EXI ${num}/198 ◆</text>
+  <text x="582" y="832" font-size="10" fill="#555" text-anchor="end">Example Isles 1st Edition. Not a real card. ©0000 Example</text></svg>`
+  return 'data:image/svg+xml,' + encodeURIComponent(svg)
+}
+const drake = '<path d="M150 400 L315 150 L480 400 L315 330 Z" fill="#fff8"/><circle cx="315" cy="265" r="34" fill="#fffa"/>'
+const LINES = [
+  { name: 'Example Drake', set: 'Example Isles', num: '014', variant: 'Holofoil', cond: 'Near Mint', rarity: 'Rare', qty: 1, img: art('Example Drake', '014', '#3b6fb5', '#8fd0c7', drake) },
+  { name: 'Sample Sprite', set: 'Example Isles', num: '102', variant: null, cond: 'Near Mint', rarity: 'Common', qty: 3, img: art('Sample Sprite', '102', '#b5533b', '#f0c26a', '<circle cx="315" cy="285" r="120" fill="#fff7"/><circle cx="270" cy="265" r="16" fill="#333"/><circle cx="360" cy="265" r="16" fill="#333"/>') },
+  { name: 'Test Leviathan of the Very Long Name That Wraps', set: 'Example Isles', num: '133', variant: 'Reverse Holofoil', cond: 'Lightly Played', rarity: 'Uncommon', qty: 1, img: art('Test Leviathan', '133', '#2c2f5a', '#7b5fb0', '<path d="M80 380 Q200 180 315 330 T560 230" stroke="#fff9" stroke-width="42" fill="none"/>') },
+  { name: 'Mock Golem', set: 'Example Isles', num: '187', variant: 'Foil', cond: 'Near Mint', rarity: 'Rare', qty: 1, img: null },
+]
+const STATES = {
+  normal: 'Normal', picked: 'Card already picked', slow: 'Large image loads slowly', smaller: "Large image doesn't load", 'no-image': 'No image for this card',
+}
+let screen = 'pick', state = 'normal', view = null, cur = 0, picked = new Set()
+
+/* #pick/normal, #order/normal, and #pick/normal/view/0 for the open card */
+function read() {
+  const [s, st, v, i] = location.hash.slice(1).split('/')
+  screen = s === 'order' ? 'order' : 'pick'
+  const next = STATES[st] ? st : 'normal'
+  if (next !== state || !read.once) { cur = next === 'no-image' ? 3 : 0; picked = new Set(next === 'picked' ? [0] : []) }
+  read.once = true
+  state = next
+  view = v === 'view' && LINES[i]?.img ? Number(i) : null
+}
+const mark = '<span class="zoomable__mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4M11 8v6M8 11h6"/></svg></span>'
+const thumb = (i, cls, withMark, none) => {
+  const l = LINES[i]
+  return l.img ? `<button type="button" class="zoomable ${cls}" data-open="${i}" aria-label="See ${esc(l.name)} larger"><img src="${l.img}" alt="${esc(l.name)}">${withMark ? mark : ''}</button>` : none
+}
+
+function focused() {
+  const l = LINES[cur], done = picked.has(cur)
+  return `<main class="order-page order-page--focused"><div class="appbar"><button class="btn btn--quiet btn--icon" aria-label="Back">‹</button><span class="appbar__title">Picking</span><span class="order-page__code">SYN-0012-A1</span></div>
+  <div class="focused-pick" id="fp"><div class="focused-pick__box"><div class="focused-pick__boxRow"><h1 class="focused-pick__boxName">${l.set}</h1><span class="focused-pick__counter secondary">Product ${cur + 1} of ${LINES.length}</span></div><div class="progress"><div class="progress__fill" style="width:${((cur + 1) / LINES.length) * 100}%"></div></div><p class="focused-pick__boxFacts small secondary"><span>In this set</span><span>${cur + 1} of ${LINES.length}</span></p></div>
+  <article class="card focused-pick__card${done ? ' focused-pick__card--picked' : ''}">${thumb(cur, 'focused-pick__image', true, '<div class="focused-pick__placeholder small muted"><span>No image</span></div>')}
+  <h2 class="focused-pick__name">${esc(l.name)}</h2><p class="focused-pick__chips"><span class="focused-pick__number">${l.num}</span>${l.variant ? `<span class="focused-pick__variant">${l.variant.toUpperCase()}</span>` : ''}</p><p class="small secondary">${l.rarity} · ${l.cond}</p>${l.qty > 1 ? `<p class="qty-pull focused-pick__quantity"><strong>${l.qty}</strong><span>copies to pull</span></p>` : ''}</article>
+  <div class="dock"><button class="btn btn--primary btn--large btn--block" data-pick="${cur}">${done ? 'Picked ✓' : l.qty > 1 ? `Pulled all ${l.qty}` : 'Picked'}</button><nav class="focused-pick__navigation"><button class="btn btn--quiet" data-go="-1" ${cur ? '' : 'disabled'}>Back</button><button class="btn btn--quiet">Report issue</button><button class="btn btn--quiet" data-go="1" ${cur < LINES.length - 1 ? '' : 'disabled'}>${done ? 'Next' : 'Skip'}</button></nav></div></div></main>`
+}
+function list() {
+  return `<header class="topbar desk"><strong class="topbar__brand">Loot Singles</strong><nav class="topbar__links">${['Home', 'Orders', 'Import', 'Packing'].map((n) => `<a class="topbar__link" ${n === 'Orders' ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav></header>
+  <main class="page order-page"><div class="order-page__header"><div><h1>SYN-0012-A1</h1><p class="secondary">6 cards</p></div></div><section class="order-lines"><header><h2>Example Isles</h2></header>${LINES.map((l, i) => {
+    const done = picked.has(i)
+    return `<article class="row order-line${done ? ' row--success' : ''}">${thumb(i, 'order-line__image', false, '<div class="order-line__image order-line__image--none">No image</div>')}<div><h3>${esc(l.name)}</h3><p class="order-line__facts secondary"><span>${l.num}</span>${l.variant ? `<strong>${l.variant}</strong>` : ''}<span>${l.cond}</span><span>${l.rarity}</span></p></div>${l.qty > 1 ? `<strong class="qty-pull">${l.qty}</strong>` : `<span class="order-line__quantity">${l.qty}</span>`}<div class="order-line__outcome"><div class="order-line__actions"><button class="btn" aria-pressed="${done}" data-pick="${i}">${done ? 'Picked ✓' : 'Picked'}</button><button class="btn btn--quiet">Report issue</button></div></div></article>`
+  }).join('')}</section></main>`
+}
+function draw() { $('#root').innerHTML = screen === 'pick' ? focused() : list() }
+
+/* ---------- the viewer ---------- */
+const dlg = $('#viewer')
+let drop = 0, z = { s: 1, x: 0, y: 0 }, pts = new Map(), moved = false, start = null, sharp
+const MAX = 3 // the real large images are about 700px wide, so more only blurs
+function apply() {
+  const img = $('.viewer__card', dlg)
+  if (!img) return
+  const mx = Math.max(0, (img.offsetWidth * z.s - innerWidth) / 2), my = Math.max(0, (img.offsetHeight * z.s - innerHeight) / 2)
+  z.x = Math.min(mx, Math.max(-mx, z.x)); z.y = Math.min(my, Math.max(-my, z.y))
+  img.style.transform = `translate(${z.x}px, ${z.y}px) scale(${z.s})`
+}
+function showViewer() {
+  clearTimeout(sharp)
+  if (view === null) { if (dlg.open) dlg.close(); dlg.innerHTML = ''; return }
+  const l = LINES[view]
+  z = { s: 1, x: 0, y: 0 }; pts.clear()
+  dlg.setAttribute('aria-label', l.name)
+  // The picture already on the page shows at once; the sharper one replaces it when it arrives.
+  dlg.innerHTML = `<img class="viewer__card" src="${l.img}" alt="${esc(l.name)}" draggable="false" style="${state === 'slow' ? 'filter:blur(3px)' : state === 'smaller' ? 'filter:blur(1.5px)' : ''}"><p class="viewer__hint" role="status"></p>`
+  say()
+  if (state === 'slow') setTimeout(() => { const i = $('.viewer__card', dlg); if (i && i.style.filter) say('Loading a sharper image…') }, 500)
+  if (state === 'smaller') say("Couldn't load a sharper image.")
+  if (state === 'slow') sharp = setTimeout(() => { const i = $('.viewer__card', dlg); if (i) i.style.filter = ''; say('') }, 3500)
+  if (!dlg.open) dlg.showModal()
+}
+const canHover = matchMedia('(hover: hover)').matches
+const say = (t = '') => { const h = $('.viewer__hint', dlg); if (h) h.textContent = `${t} ${canHover ? 'Click' : 'Tap'} anywhere to close`.trim() }
+let opened = false // opened from this page, so Back returns to it
+let backCheck
+function open(i) { clearTimeout(backCheck); opened = true; location.hash = `${screen}/${state}/view/${i}` }
+function close() { if (opened) { history.back(); backCheck = setTimeout(() => { if (view !== null) location.replace(`#${screen}/${state}`) }, 250) } else location.replace(`#${screen}/${state}`); opened = false }
+// The second half of a double tap must not reach the screen underneath: it could record a card as
+// picked. Nothing under the viewer answers for a moment after a tap closes it.
+let shieldUntil = 0
+for (const t of ['click', 'touchstart', 'touchend']) addEventListener(t, (e) => { if (Date.now() < shieldUntil && !dlg.contains(e.target)) { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault() } }, { capture: true, passive: false })
+dlg.addEventListener('cancel', (e) => { e.preventDefault(); close() })
+const mid = () => { const p = [...pts.values()]; return p.length < 2 ? { x: p[0].x, y: p[0].y, d: 0 } : { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) } }
+dlg.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'mouse') { moved = false; return }
+  if (!pts.size) moved = false
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pts.size > 1) moved = true
+  start = { ...mid(), z: { ...z } }
+})
+dlg.addEventListener('pointermove', (e) => {
+  if (!pts.has(e.pointerId)) return
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  const m = mid()
+  if (Math.hypot(m.x - start.x, m.y - start.y) > 10) moved = true
+  if (!moved) return
+  const s = start.d ? Math.min(MAX, Math.max(1, start.z.s * (m.d / start.d))) : start.z.s
+  // Keep the point between the fingers under the fingers.
+  const cx = start.x - innerWidth / 2, cy = start.y - innerHeight / 2, k = s / start.z.s
+  if (pts.size === 1 && start.z.s === 1) { drop = Math.max(0, m.y - start.y); $('.viewer__card', dlg).style.transform = `translateY(${drop}px)`; return }
+  z = { s, x: cx - (cx - start.z.x) * k + (m.x - start.x), y: cy - (cy - start.z.y) * k + (m.y - start.y) }
+  apply()
+})
+for (const t of ['pointerup', 'pointercancel']) dlg.addEventListener(t, (e) => { pts.delete(e.pointerId); if (pts.size) start = { ...mid(), z: { ...z } } })
+// A tap is read here, not from click: the browser can swallow the click after a drag, and a click
+// that arrives after closing would land on the card underneath and open it again.
+// Without this the browser still tracks a drag as a scroll, and a quick flick makes it ignore the next tap.
+dlg.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })
+dlg.addEventListener('touchend', (e) => {
+  const far = drop > 90; if (drop && !far) apply()
+  drop = 0
+  if (far) { shieldUntil = Date.now() + 400; close(); return }
+  if (e.cancelable) e.preventDefault(); if (!moved && !e.touches.length) { shieldUntil = Date.now() + 400; close() } }, { passive: false })
+dlg.addEventListener('click', (e) => {  if (!moved) close() })
+addEventListener('resize', apply)
+
+/* ---------- page events ---------- */
+$('#root').addEventListener('click', (e) => {
+  const o = e.target.closest('[data-open]'), p = e.target.closest('[data-pick]'), g = e.target.closest('[data-go]')
+  if (o) open(o.dataset.open)
+  if (p) { const i = +p.dataset.pick; picked.has(i) ? picked.delete(i) : picked.add(i); if (screen === 'pick' && picked.has(i) && cur < LINES.length - 1) cur++; draw() }
+  if (g) { cur += +g.dataset.go; draw() }
+})
+let sx = null
+addEventListener('touchstart', (e) => { sx = e.target.closest?.('#fp') ? e.touches[0].clientX : null })
+addEventListener('touchend', (e) => { if (sx === null) return; const t = e.changedTouches[0].clientX - sx; sx = null; if (t < -50 && cur < LINES.length - 1) { cur++; draw() } else if (t > 50 && cur) { cur--; draw() } })
+
+let last = ''
+function route() {
+  read()
+  const key = screen + '/' + state
+  if (key !== last) { last = key; draw() }
+  showViewer()
+  $('#proto').innerHTML = [['pick', 'Picking, one card (phone)'], ['order', 'Whole order (computer, or not your order)']].map(([k, t]) => `<b>${t}</b>` + Object.entries(STATES).map(([s, n]) => `<a href="#${k}/${s}" ${k === screen && s === state ? 'aria-current="true"' : ''}>${n}</a>`).join('')).join('<br>') + '<br>? hides this'
+}
+addEventListener('hashchange', route)
+addEventListener('keydown', (e) => { if (e.key === '?') $('#proto').hidden = !$('#proto').hidden })
+$('#protoBtn').onclick = () => { $('#proto').hidden = !$('#proto').hidden }
+if (!location.hash) history.replaceState(null, '', isPhone() ? '#pick/normal' : '#order/normal')
+route()
+</script>
+</body>
+</html>

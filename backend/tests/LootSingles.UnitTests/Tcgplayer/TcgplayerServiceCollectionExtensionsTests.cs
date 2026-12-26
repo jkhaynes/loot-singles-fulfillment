@@ -154,7 +154,7 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
     private static readonly DateTimeOffset Start = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
 
     private const string ManifestBody =
-        """{"results":[{"orderStatusTypes":[{"id":1,"name":"Processing"},{"id":2,"name":"Ready To Ship"}],"orderPickupStatusTypes":[{"id":1,"name":"Received"}],"orderDeliveryTypes":[{"id":4,"name":"InStorePickup"}],"orderTypes":[{"id":1,"name":"Normal"}]}]}""";
+        """{"results":[{"orderStatusTypes":[{"id":1,"name":"Processing"},{"id":2,"name":"Ready To Ship"},{"id":3,"name":"Shipped"},{"id":4,"name":"Delivered"},{"id":5,"name":"Cancelled"}],"orderPickupStatusTypes":[{"id":1,"name":"Received"},{"id":3,"name":"Ready for Pickup"},{"id":4,"name":"Picked Up"},{"id":5,"name":"Cancelled"}],"orderDeliveryTypes":[{"id":4,"name":"InStorePickup"}],"orderTypes":[{"id":1,"name":"Normal"}]}]}""";
 
     private static ServiceProvider BuildWithClock(FakeTimeProvider time, HttpMessageHandler primary)
     {
@@ -177,12 +177,13 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
         await using var provider = BuildWithClock(time, upstream);
         var client = provider.GetRequiredService<TcgplayerApiClient>();
 
-        var call = client.GetOpenOrderIdsAsync(CancellationToken.None);
+        var call = client.GetManifestIdsAsync(CancellationToken.None);
+
         // The attempt bound and the gateway's 120-second answer.
         await SettleAsync(time, expectedTimers: 2);
         time.Advance(TimeSpan.FromSeconds(120));
 
-        Assert.Equal([1, 2], (await call.WaitAsync(TimeSpan.FromSeconds(10))).OrderStatusIds);
+        Assert.Equal(2, (await call.WaitAsync(TimeSpan.FromSeconds(10))).ReadyToShip);
     }
 
     [Fact]
@@ -193,7 +194,7 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
         await using var provider = BuildWithClock(time, upstream);
         var client = provider.GetRequiredService<TcgplayerApiClient>();
 
-        var call = client.GetOpenOrderIdsAsync(CancellationToken.None);
+        var call = client.GetManifestIdsAsync(CancellationToken.None);
         await SettleAsync(time, expectedTimers: 1);
         time.Advance(TimeSpan.FromSeconds(124));
         await SettleAsync(time, expectedTimers: 1);
@@ -216,7 +217,9 @@ public sealed class TcgplayerServiceCollectionExtensionsTests
         var client = provider.GetRequiredService<TcgplayerApiClient>();
 
         using var cancel = new CancellationTokenSource();
-        var call = client.GetOpenOrderIdsAsync(cancel.Token);
+
+        var call = client.GetManifestIdsAsync(cancel.Token);
+
         await SettleAsync(time, expectedTimers: 1);
         await cancel.CancelAsync();
 

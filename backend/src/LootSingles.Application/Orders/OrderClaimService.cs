@@ -1,4 +1,5 @@
 using LootSingles.Application.Persistence;
+using LootSingles.Domain.Orders;
 using Microsoft.Extensions.Logging;
 
 namespace LootSingles.Application.Orders;
@@ -13,6 +14,7 @@ public sealed class OrderClaimService(
 {
     public async Task<OrderClaimResult> PickNextAsync(
         int actorEmployeeId,
+        FulfillmentType fulfillmentType,
         CancellationToken cancellationToken
     )
     {
@@ -34,21 +36,24 @@ public sealed class OrderClaimService(
         {
             var order = await repository.ClaimNextAvailableAsync(
                 actorEmployeeId,
+                fulfillmentType,
                 cancellationToken
             );
             if (order is null)
             {
                 logger.LogInformation(
-                    "Employee {EmployeeId} requested Pick Next Order but none were available.",
-                    actorEmployeeId
+                    "Employee {EmployeeId} requested the next {FulfillmentType} order but none were available.",
+                    actorEmployeeId,
+                    fulfillmentType
                 );
                 return OrderClaimResult.NoOrdersAvailable;
             }
 
             logger.LogInformation(
-                "Employee {EmployeeId} claimed order {OrderId} via Pick Next Order.",
+                "Employee {EmployeeId} claimed order {OrderId} as the next {FulfillmentType} order.",
                 actorEmployeeId,
-                order.Id
+                order.Id,
+                fulfillmentType
             );
             return OrderClaimResult.Success(order);
         }
@@ -144,22 +149,47 @@ public sealed class OrderClaimService(
         }
     }
 
-    public async Task<OrderClaimResult> ReleaseAsync(
+    /// <summary>Gives the claim up without finishing: the order can be picked by anyone again.</summary>
+    public Task<OrderClaimResult> ReleaseAsync(
         int orderId,
         int actorEmployeeId,
         CancellationToken cancellationToken
+    ) => EndClaimAsync(orderId, actorEmployeeId, isFinished: false, cancellationToken);
+
+    /// <summary>
+    /// Ends the picking and gives the claim up. An order with a product nobody looked at needs
+    /// attention from then on, because its sleeve is in the review area (023).
+    /// </summary>
+    public Task<OrderClaimResult> FinishAsync(
+        int orderId,
+        int actorEmployeeId,
+        CancellationToken cancellationToken
+    ) => EndClaimAsync(orderId, actorEmployeeId, isFinished: true, cancellationToken);
+
+    private async Task<OrderClaimResult> EndClaimAsync(
+        int orderId,
+        int actorEmployeeId,
+        bool isFinished,
+        CancellationToken cancellationToken
     )
     {
-        var attempt = await repository.ReleaseAsync(orderId, actorEmployeeId, cancellationToken);
+        var attempt = await repository.ReleaseAsync(
+            orderId,
+            actorEmployeeId,
+            isFinished,
+            cancellationToken
+        );
 
         if (attempt.Succeeded)
         {
             logger.LogInformation(
-                "Employee {EmployeeId} released order {OrderId}.",
+                "Employee {EmployeeId} released order {OrderId} (finished: {IsFinished}), now {OrderStatus}.",
                 actorEmployeeId,
-                orderId
+                orderId,
+                isFinished,
+                attempt.Order!.Status
             );
-            return OrderClaimResult.Success(attempt.Order!);
+            return OrderClaimResult.Success(attempt.Order);
         }
 
         if (attempt.Order is null)

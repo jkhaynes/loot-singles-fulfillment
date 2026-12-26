@@ -11,12 +11,11 @@ labels: []
 
 ## Related PRD Section
 
-## Spec Kit Status
+## Design Status
 
-- [ ] Specification (`/speckit.specify`)
-- [ ] Clarification (`/speckit.clarify`)
-- [ ] Technical plan (`/speckit.plan`)
-- [ ] Task breakdown (`/speckit.tasks`)
+- [ ] Specification (`/to-spec`)
+- [ ] Architecture and changeability review
+- [ ] Tickets (`/to-tickets`)
 
 ## Acceptance Criteria
 

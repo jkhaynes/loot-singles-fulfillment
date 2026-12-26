@@ -1,6 +1,7 @@
 using LootSingles.Application.Import;
 using LootSingles.Application.Persistence;
 using LootSingles.Domain.Orders;
+using LootSingles.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 
 namespace LootSingles.Infrastructure.Persistence;
@@ -27,10 +28,10 @@ public sealed class ImportRepository(LootSinglesDbContext context) : IImportPers
         string tcgplayerOrderId,
         CancellationToken cancellationToken
     ) =>
-        context.Orders.AnyAsync(
-            order => order.TcgplayerOrderId == tcgplayerOrderId,
-            cancellationToken
-        );
+        // A closed order was imported too, and must not come in twice.
+        context
+            .Orders.IgnoreQueryFilters([OrderConfiguration.ClosedFilter])
+            .AnyAsync(order => order.TcgplayerOrderId == tcgplayerOrderId, cancellationToken);
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {

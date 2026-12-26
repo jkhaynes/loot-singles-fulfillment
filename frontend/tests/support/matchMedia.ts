@@ -9,7 +9,7 @@ import { vi } from 'vitest'
  */
 
 /** Width at or below which the focused view is the default. Keep in step with the component. */
-export const PHONE_MAX_WIDTH = 767
+export const PHONE_MAX_WIDTH = 699
 
 export interface MatchMediaController {
   /** Change the viewport width and notify every registered listener. */

@@ -12,7 +12,7 @@ No database change and no migration. Nothing new is persisted; `ImportAttempt.At
 | `GatewayKey : string?` | **Added.** Secret. |
 | `IsConfigured` | **Changed:** `GatewayUrl` and `GatewayKey` both non-blank. |
 | `PublicKey`, `PrivateKey`, `AccessToken`, `CallsPerMinute`, `MaxCallsPerMinute`, `BaseUrl` | **Removed.** |
-| `StoreKey`, `OpenOrderStatuses`, `OpenPickupStatuses`, `OrderTypes`, `PageSize`, `CollectorNumberField`, `RarityField`, `ApiVersion` | Unchanged. |
+| `StoreKey`, `OrderTypes`, `PageSize`, `CollectorNumberField`, `RarityField`, `ApiVersion` | Unchanged. |
 
 ## GatewayRefusal (Application, enum)
 

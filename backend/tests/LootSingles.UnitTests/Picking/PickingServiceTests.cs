@@ -206,7 +206,15 @@ public sealed class PickingServiceTests
         new(repository, NullLogger<PickingService>.Instance);
 
     private static OrderDetail DetailWithStatus(OrderStatus status) =>
-        new(3, "ORDER-3", status, [], OrderImportSource.PackingSlipPdf);
+        new(
+            3,
+            "ORDER-3",
+            status,
+            [],
+            OrderImportSource.PackingSlipPdf,
+            FulfillmentType.Shipping,
+            null
+        );
 
     private sealed class FakePickingRepository : IPickingRepository
     {

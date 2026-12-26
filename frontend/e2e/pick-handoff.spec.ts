@@ -13,7 +13,7 @@ async function claim(page: Page, username: string, order: string) {
   await page.getByLabel(/username/i).fill(username)
   await page.getByLabel(/pin/i).fill('1234')
   await page.getByRole('button', { name: /log in/i }).click()
-  await expect(page.getByRole('heading', { name: /E2E/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^home$|, E2E$/i })).toBeVisible()
 
   await page.goto('/orders')
   await page
@@ -60,29 +60,24 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   await expect(page.getByText(/product/i)).toHaveCount(0)
 
   // The picker's last instruction before the sleeve leaves their hand.
-  await expect(page.getByText(/ready-to-pack/i)).toBeVisible()
+  await expect(page.getByTestId('destination')).toContainText('Take it to theBackto be packed')
 
   // ---- Layout on a phone ----
-  // Every action is reachable without scrolling. The ending sits inside a container exactly one
-  // screen tall that clips overflow, and an earlier build sized itself to 100% of that and then
-  // added padding, pushing Back to dashboard off the bottom.
-  const backToDashboard = page.getByRole('button', { name: /back to dashboard/i })
-  await expect(backToDashboard).toBeInViewport({ ratio: 1 })
-
-  // The summary is centred vertically in the space above the actions, rather than pinned to the
-  // top with a gap in the middle of the screen.
-  const summary = await page.getByTestId('pick-ending-summary').boundingBox()
-  const actions = await page.getByTestId('pick-ending-actions').boundingBox()
-  expect(summary).not.toBeNull()
-  expect(actions).not.toBeNull()
-  const summaryMiddle = summary!.y + summary!.height / 2
-  const spaceMiddle = actions!.y / 2
-  expect(Math.abs(summaryMiddle - spaceMiddle)).toBeLessThan(40)
+  // Printing and moving on are always within reach of a thumb, however long the summary is.
+  for (const name of ['Print label', 'Next shipping order'])
+    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+  // On a tall phone too: the bar stays at the bottom, 24px of page padding below it.
+  await page.setViewportSize({ width: 390, height: 1200 })
+  const dock = (await page.locator('.dock').boundingBox())!
+  expect(1200 - (dock.y + dock.height)).toBeLessThanOrEqual(24)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('link', { name: /home/i })).toBeVisible()
 
   // ---- The label carries both codes and no customer data (FR-011, FR-012, FR-015) ----
-  const label = page.getByLabel('Ready to pack label')
+  const label = page.getByLabel('Order label')
   await expect(label).toContainText('ORDER')
   await expect(label).toContainText('8 cards')
+  await expect(label).toContainText('SHIP')
   // JsBarcode prints the identifier under the bars, and that printed text IS the human-readable
   // full identifier the label must carry — so the two can never drift apart.
   await expect(label).toContainText('E2E-ORDER-00009')
@@ -108,7 +103,7 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   expect(pageCount).toBe(1)
 
   await page.emulateMedia({ media: 'print' })
-  const printed = await page.getByLabel('Ready to pack label').boundingBox()
+  const printed = await page.getByLabel('Order label').boundingBox()
   expect(printed).not.toBeNull()
   // On the page, at its top-left corner — not 10,000 pixels to the left of it.
   expect(printed!.x).toBeGreaterThanOrEqual(0)
@@ -121,7 +116,7 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   // Next order lands on the same route, so the page stays mounted with only the id changed, and
   // a guard carried over from the first finish once made the second Finish do nothing.
   //
-  // Pick Next takes the oldest Ready order, and other specs own those. The claim is steered to
+  // It takes the oldest shipping order, and other specs own those. The claim is steered to
   // an order seeded for this test by making the real claim on it in place of pick-next; the
   // response has the same shape, and the navigation and finish that follow are untouched.
   const orders = (await (await page.request.get('/api/orders')).json()) as {
@@ -136,7 +131,7 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
     await route.fulfill({ response: claimed })
   })
 
-  await page.getByRole('button', { name: /next order/i }).click()
+  await page.getByRole('button', { name: 'Next shipping order' }).click()
   await expect(page).toHaveURL(new RegExp(`/orders/${second.orderId}$`))
   await page.getByRole('button', { name: /^picked$/i }).click()
   await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
@@ -145,7 +140,7 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
 
   await expect(page.getByRole('heading', { name: 'Pick complete' })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(page.getByLabel('Ready to pack label')).toContainText('E2E-ORDER-00014')
+  await expect(page.getByLabel('Order label')).toContainText('E2E-ORDER-00014')
 })
 
 test('a pick with an unresolved product ends held, and prints a hold label', async ({ page }) => {
@@ -165,7 +160,7 @@ test('a pick with an unresolved product ends held, and prints a hold label', asy
     await reportHeld
     await route.continue()
   })
-  await page.getByRole('button', { name: /report an issue/i }).click()
+  await page.getByRole('button', { name: /report issue/i }).click()
   await page.getByLabel('Issue type').selectOption('cardNotFound')
   await page.getByRole('button', { name: /submit issue/i }).click()
 
@@ -189,10 +184,10 @@ test('a pick with an unresolved product ends held, and prints a hold label', asy
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByText('7', { exact: true })).toBeVisible()
   await expect(page.getByText(/cards pulled/i)).toBeVisible()
-  await expect(page.getByText('Hold Missing')).toBeVisible()
+  await expect(page.getByText('Hold Missing: Card Not Found')).toBeVisible()
 
   // A held sleeve goes somewhere different, and the screen says so in words.
-  await expect(page.getByText(/review area/i)).toBeVisible()
+  await expect(page.getByTestId('destination')).toContainText('Review area')
 
   // FR-046 — nothing records a set-aside card yet, so the screen says nothing about one rather
   // than printing a zero that would read as "no cards set aside".
@@ -227,7 +222,13 @@ test('finishing with a product never looked at ends held, not complete', async (
 
   await expect(page.getByRole('heading', { name: /needs a manager/i })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Pick complete' })).toHaveCount(0)
-  await expect(page.getByText('Skip Untouched')).toBeVisible()
-  await expect(page.getByText(/review area/i)).toBeVisible()
+  await expect(page.getByText('Skip Untouched: Not looked at')).toBeVisible()
+  await expect(page.getByTestId('destination')).toContainText('Review area')
   await expect(page.getByLabel('Hold label')).toContainText('2 cards')
+
+  // The sleeve is in the Review area, so the order may not look like fresh work.
+  await page.goto('/orders')
+  await expect(page.getByRole('article', { name: /E2E-ORDER-00015/ })).toContainText(
+    'Needs Attention',
+  )
 })

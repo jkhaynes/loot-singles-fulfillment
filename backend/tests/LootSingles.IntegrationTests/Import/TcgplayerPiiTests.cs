@@ -55,8 +55,8 @@ public sealed class TcgplayerPiiTests
 
         var lines = await ImportUiTestSupport.PostTcgplayerAsync(client);
 
-        // The import really ran: eight of the ten fixture orders import.
-        Assert.Contains("\"succeededCount\":8", lines[^1]);
+        // The import really ran: nine of the eleven fixture orders import.
+        Assert.Contains("\"succeededCount\":9", lines[^1]);
 
         using var scope = factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<LootSinglesDbContext>();

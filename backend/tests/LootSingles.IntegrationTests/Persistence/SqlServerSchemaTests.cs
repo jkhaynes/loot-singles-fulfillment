@@ -98,6 +98,7 @@ public sealed class SqlServerSchemaTests(SqlServerContainerFixture fixture)
         new()
         {
             TcgplayerOrderId = identifier,
+            FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
         };

@@ -10,6 +10,8 @@
 
 ## Clarifications
 
+**Amended 2026-12-26 (merge with `main`)**: stage was retired on 2026-12-23 and a merge to `main` now deploys to production, so wherever this spec says "stage" for the rollout (FR-015, SC-004, Assumptions) it means production. Feature 023 renamed "Get new orders" to "Update orders" and moved the order-status choices from configuration to import settings; the same seven TCGplayer calls carry it.
+
 ### Session 2026-11-05
 
 - Q: TCGplayer only ever sees the gateway's identification (Loot Investments LLC, the gateway and its version), never this application's name. Does that meet the API agreement's identification rule? → A: Yes. The gateway is the application calling TCGplayer, and 020 FR-022 is met by it (Product Owner decision; Amendments, Assumptions).
