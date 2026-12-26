@@ -82,7 +82,8 @@ async function touch(page: Page, at: (progress: number) => Point[]) {
   const steps = 8
   await send('touchStart', at(0))
   for (let step = 1; step <= steps; step++) {
-    await send('touchMove', at(step / steps))
+    const isNewFinger = at(step / steps).length > at((step - 1) / steps).length
+    await send(isNewFinger ? 'touchStart' : 'touchMove', at(step / steps))
     await page.waitForTimeout(20)
   }
   await send('touchEnd', [])
@@ -141,6 +142,101 @@ test('a swipe that starts on the image still moves to the next card', async ({ p
 
   await expect(page.getByRole('heading', { name: 'Second Viewer Card' })).toBeVisible()
   await expect(viewer(page)).toHaveCount(0)
+})
+
+const cardBox = async (page: Page) =>
+  (await viewer(page).getByRole('img', { name: 'First Viewer Card' }).boundingBox())!
+
+/** Two fingers moving apart around a point near the bottom of the card, where the small print is. */
+const pinchOut = (page: Page) =>
+  touch(page, (progress) => [
+    [180 - 100 * progress, 600],
+    [210 + 100 * progress, 600],
+  ])
+
+test('pinching zooms to three times at most, and a drag then moves the card', async ({ page }) => {
+  await openOrder(page)
+  await openViewer(page)
+  const before = await cardBox(page)
+
+  await pinchOut(page)
+  const zoomed = await cardBox(page)
+  expect(zoomed.width / before.width).toBeCloseTo(3, 1)
+  // What was between the fingers still is.
+  const share = (box: typeof before) => (600 - box.y) / box.height
+  expect(share(zoomed)).toBeCloseTo(share(before), 1)
+  expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1)
+
+  await touch(page, (progress) => [[200, 300 + 150 * progress]])
+  const dragged = await cardBox(page)
+  expect(dragged.y - zoomed.y).toBeCloseTo(150, 0)
+
+  // Far past its edge, it stops there.
+  for (let i = 0; i < 3; i++) await touch(page, (progress) => [[20 + 350 * progress, 400]])
+  expect((await cardBox(page)).x).toBeCloseTo(0, 0)
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  const turned = await cardBox(page)
+  expect(turned.x + turned.width).toBeGreaterThan(422)
+  expect(turned.x).toBeLessThan(422)
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  await expect(viewer(page)).toBeVisible()
+  await page.touchscreen.tap(200, 400)
+  await expect(viewer(page)).toHaveCount(0)
+
+  await page.waitForTimeout(450)
+  await openViewer(page)
+  expect((await cardBox(page)).width).toBeCloseTo(before.width, 0)
+})
+
+test('a swipe down closes it, and the next tap works', async ({ page }) => {
+  const recorded = await openOrder(page)
+  await openViewer(page)
+
+  await touch(page, (progress) => [[200, 300 + 200 * progress]])
+  await expect(viewer(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'First Viewer Card' })).toBeVisible()
+
+  await page.waitForTimeout(450)
+  await openViewer(page)
+  expect(recorded).toEqual([])
+})
+
+test('a short swipe down, or one to the side, springs back', async ({ page }) => {
+  await openOrder(page)
+  await openViewer(page)
+  const before = await cardBox(page)
+
+  await touch(page, (progress) => [[200, 300 + 60 * progress]])
+  expect(await cardBox(page)).toEqual(before)
+  await touch(page, (progress) => [[300 - 200 * progress, 300]])
+  expect(await cardBox(page)).toEqual(before)
+
+  await page.waitForTimeout(500)
+  await expect(viewer(page)).toBeVisible()
+  // Straight after a flick, when a browser still scrolling would ignore the tap.
+  await touch(page, (progress) => [[200, 300 + 60 * progress]])
+  await page.touchscreen.tap(200, 400)
+  await expect(viewer(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'First Viewer Card' })).toBeVisible()
+})
+
+test('a pull down that becomes a pinch does not close it', async ({ page }) => {
+  await openOrder(page)
+  await openViewer(page)
+
+  await touch(page, (progress) =>
+    progress <= 0.5
+      ? [[200, 300 + 240 * progress]]
+      : [
+          [200, 420],
+          [260 + 60 * progress, 420],
+        ],
+  )
+
+  await page.waitForTimeout(500)
+  await expect(viewer(page)).toBeVisible()
 })
 
 test.describe('on a computer', () => {

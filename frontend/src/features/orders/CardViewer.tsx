@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { listenForCardGestures } from './cardGestures'
 import { largestCardImage } from './cardImage'
 
 interface CardViewerProps {
@@ -25,6 +26,7 @@ const DOUBLE_TAP_MS = 400
  */
 export function CardViewer({ name, imageUrl, shownSrc, onClose }: CardViewerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const cardRef = useRef<HTMLImageElement>(null)
   const isClosing = useRef(false)
   const largest = largestCardImage(imageUrl)
   const [sharper, setSharper] = useState<'loading' | 'slow' | 'loaded' | 'failed'>(
@@ -56,6 +58,12 @@ export function CardViewer({ name, imageUrl, shownSrc, onClose }: CardViewerProp
     close()
   }
 
+  const closeByTouch = useEffectEvent(closeByTap)
+  useEffect(() => {
+    if (dialogRef.current === null || cardRef.current === null) return
+    return listenForCardGestures(dialogRef.current, cardRef.current, () => closeByTouch())
+  }, [])
+
   return (
     <dialog
       ref={dialogRef}
@@ -72,6 +80,7 @@ export function CardViewer({ name, imageUrl, shownSrc, onClose }: CardViewerProp
       }}
     >
       <img
+        ref={cardRef}
         className="viewer__card"
         src={sharper === 'loaded' ? (largest ?? shownSrc) : shownSrc}
         alt={name}
