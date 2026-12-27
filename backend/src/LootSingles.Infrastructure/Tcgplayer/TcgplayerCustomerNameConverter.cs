@@ -10,6 +10,9 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 /// <remarks>
 /// It walks the tokens itself so that the customer's email never reaches an object, and so that a
 /// customer in an unexpected form costs only the name: orders come many to a response.
+/// It skips with <c>TrySkip</c> because <c>Skip</c> throws while more of a streamed response is still
+/// to come. The serializer has the whole customer in hand before it calls this, so the skip
+/// always completes.
 /// </remarks>
 public sealed class TcgplayerCustomerNameConverter : JsonConverter<string?>
 {
@@ -21,7 +24,7 @@ public sealed class TcgplayerCustomerNameConverter : JsonConverter<string?>
     {
         if (reader.TokenType != JsonTokenType.StartObject)
         {
-            reader.Skip();
+            reader.TrySkip();
             return null;
         }
 
@@ -37,7 +40,7 @@ public sealed class TcgplayerCustomerNameConverter : JsonConverter<string?>
             else if (isLastName)
                 lastName = ReadPart(ref reader);
             else
-                reader.Skip();
+                reader.TrySkip();
         }
 
         var name = $"{firstName} {lastName}".Trim();
@@ -48,7 +51,7 @@ public sealed class TcgplayerCustomerNameConverter : JsonConverter<string?>
     {
         if (reader.TokenType != JsonTokenType.String)
         {
-            reader.Skip();
+            reader.TrySkip();
             return null;
         }
 

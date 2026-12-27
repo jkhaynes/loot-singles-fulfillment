@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using LootSingles.Infrastructure.Tcgplayer;
 
@@ -51,9 +52,16 @@ public sealed class TcgplayerCustomerNameTests
                 .CustomerName
         );
 
-    private static TcgplayerOrderDetails Read(string customer) =>
-        JsonSerializer.Deserialize<TcgplayerOrderDetails>(
-            $$"""{"orderNumber":"SYN-0001-A1","customer":{{customer}},"productCount":3}""",
-            JsonSerializerOptions.Web
-        )!;
+    // Read from a stream with more to come after the customer, as a real response of many orders is:
+    // the serializer then hands the converter a reader over part of the JSON.
+    private static TcgplayerOrderDetails Read(string customer)
+    {
+        var rest = new string('x', 100_000);
+        using var body = new MemoryStream(
+            Encoding.UTF8.GetBytes(
+                $$"""{"orderNumber":"SYN-0001-A1","customer":{{customer}},"productCount":3,"rest":"{{rest}}"}"""
+            )
+        );
+        return JsonSerializer.Deserialize<TcgplayerOrderDetails>(body, JsonSerializerOptions.Web)!;
+    }
 }
