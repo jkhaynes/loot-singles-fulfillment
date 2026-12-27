@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { countOf } from '../../components/countOf'
 import { useIsPhone } from '../../components/useIsPhone'
 import { BottomAction } from '../navigation/BottomAction'
+import { orderName } from '../orders/orderName'
 import type { HeldOrder } from './dashboardApi'
 import { NextHead } from './NextHead'
 
@@ -17,7 +18,10 @@ export function HeldOrderCard({ order }: { order: HeldOrder }) {
     <section className="next">
       <NextHead heading="You're picking this order" type={order.fulfillmentType} />
       <div className="next__order">
-        <h2 className="next__id">{order.tcgplayerOrderId}</h2>
+        <div>
+          <h2 className="next__id">{orderName(order)}</h2>
+          {order.customerName && <p className="small secondary">{order.tcgplayerOrderId}</p>}
+        </div>
         <span className="next__cards">
           {order.pulledCount} of {countOf(order.cardCount, 'card')} pulled
         </span>

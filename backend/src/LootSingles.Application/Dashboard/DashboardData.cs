@@ -26,6 +26,7 @@ public sealed record ReadyOrders(int Count, NextOrder? Next);
 public sealed record NextOrder(
     int OrderId,
     string TcgplayerOrderId,
+    string? CustomerName,
     FulfillmentType FulfillmentType,
     DateTimeOffset? OrderedAt,
     int CardCount,
@@ -38,6 +39,7 @@ public sealed record OrdersNeedingAttention(int Count, FlaggedOrder? First);
 /// <param name="IssueType">Null when nobody looked at the product.</param>
 public sealed record FlaggedOrder(
     string TcgplayerOrderId,
+    string? CustomerName,
     string? ProductName,
     PickingIssueType? IssueType
 );
@@ -45,11 +47,17 @@ public sealed record FlaggedOrder(
 /// <param name="First">The first few, for a glance. <see cref="Count"/> counts them all.</param>
 public sealed record OrdersBeingPicked(int Count, IReadOnlyList<OrderBeingPicked> First);
 
-public sealed record OrderBeingPicked(string EmployeeName, string TcgplayerOrderId);
+public sealed record OrderBeingPicked(
+    int EmployeeId,
+    string EmployeeName,
+    string TcgplayerOrderId,
+    string? CustomerName
+);
 
 public sealed record HeldOrder(
     int OrderId,
     string TcgplayerOrderId,
+    string? CustomerName,
     FulfillmentType FulfillmentType,
     int CardCount,
     int PulledCount

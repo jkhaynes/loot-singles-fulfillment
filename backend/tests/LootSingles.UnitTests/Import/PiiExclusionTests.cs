@@ -22,6 +22,10 @@ public class PiiExclusionTests
     // member that carries it is listed, so a new one is a decision and not an accident.
     private static readonly string[] CustomerNameMembers =
     [
+        "LootSingles.Application.Dashboard.FlaggedOrder.CustomerName",
+        "LootSingles.Application.Dashboard.HeldOrder.CustomerName",
+        "LootSingles.Application.Dashboard.NextOrder.CustomerName",
+        "LootSingles.Application.Dashboard.OrderBeingPicked.CustomerName",
         "LootSingles.Application.Import.OrderCandidate.CustomerName",
         "LootSingles.Application.Import.TcgplayerOrderState.CustomerName",
         "LootSingles.Application.Orders.OrderListItem.CustomerName",

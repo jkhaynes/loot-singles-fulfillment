@@ -46,6 +46,7 @@ public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboa
             {
                 order.Id,
                 order.TcgplayerOrderId,
+                order.CustomerName,
                 order.OrderedAt,
                 CardCount = order.OrderLines.Sum(line => line.Quantity),
                 Sets = order.OrderLines.Select(line => line.Set).ToList(),
@@ -59,6 +60,7 @@ public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboa
                 : new NextOrder(
                     next.Id,
                     next.TcgplayerOrderId,
+                    next.CustomerName,
                     type,
                     next.OrderedAt,
                     next.CardCount,
@@ -79,6 +81,7 @@ public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboa
                 .Select(order => new
                 {
                     order.TcgplayerOrderId,
+                    order.CustomerName,
                     Line = order
                         .OrderLines.Where(line => line.PickOutcome != PickOutcome.Picked)
                         // A reported issue says more than a product nobody looked at.
@@ -95,6 +98,7 @@ public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboa
                 })
                 .Select(order => new FlaggedOrder(
                     order.TcgplayerOrderId,
+                    order.CustomerName,
                     order.Line!.ProductName,
                     order.Line!.IssueType
                 ))
@@ -111,8 +115,10 @@ public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboa
                 .OldestFirst()
                 .Take(NamedPickers)
                 .Select(order => new OrderBeingPicked(
+                    order.ClaimedByEmployeeId!.Value,
                     order.ClaimedByEmployee!.DisplayName,
-                    order.TcgplayerOrderId
+                    order.TcgplayerOrderId,
+                    order.CustomerName
                 ))
                 .ToListAsync(cancellationToken)
         );
@@ -136,6 +142,7 @@ public sealed class DashboardRepository(LootSinglesDbContext context) : IDashboa
             .Select(order => new HeldOrder(
                 order.Id,
                 order.TcgplayerOrderId,
+                order.CustomerName,
                 order.FulfillmentType,
                 order.OrderLines.Sum(line => line.Quantity),
                 order

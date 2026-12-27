@@ -30,6 +30,7 @@ const PHONE = 390
 const nextPickup: NextOrder = {
   orderId: 11,
   tcgplayerOrderId: 'PICKUP-NEXT',
+  customerName: null,
   fulfillmentType: 'inStorePickup',
   orderedAt: '2026-08-20T16:12:00Z',
   cardCount: 4,
@@ -38,6 +39,7 @@ const nextPickup: NextOrder = {
 const nextShipping: NextOrder = {
   orderId: 12,
   tcgplayerOrderId: 'SHIP-NEXT',
+  customerName: null,
   fulfillmentType: 'shipping',
   orderedAt: null,
   cardCount: 1,
@@ -319,6 +321,7 @@ describe('Home: starting an order', () => {
 const held = {
   orderId: 42,
   tcgplayerOrderId: 'HELD',
+  customerName: null,
   fulfillmentType: 'shipping' as const,
   cardCount: 8,
   pulledCount: 3,
@@ -342,6 +345,44 @@ describe.each([
     expect(startButtons()).toHaveLength(0)
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
   })
+
+  it("leads with the customer's name, with the order number under it", async () => {
+    await renderHome(
+      dashboard({ activeClaim: { ...held, customerName: 'Priya Ramanathan' } }),
+      width,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Priya Ramanathan' })).toBeInTheDocument()
+    expect(screen.getByText('HELD')).toBeInTheDocument()
+  })
+})
+
+describe.each([
+  ['computer', COMPUTER],
+  ['phone', PHONE],
+])('Home: whose order is next, on a %s', (_, width) => {
+  it('leads with the name, or with the number, once, without one', async () => {
+    await renderHome(
+      dashboard({
+        readyToPick: {
+          inStorePickup: { count: 4, next: { ...nextPickup, customerName: 'Priya Ramanathan' } },
+          shipping: { count: 1, next: nextShipping },
+        },
+      }),
+      width,
+    )
+    if (width === PHONE) await userEvent.click(tab(/^All/))
+
+    const pickup = lane('In-store pickup')
+    expect(within(pickup).getByRole('heading', { name: 'Priya Ramanathan' })).toBeInTheDocument()
+    expect(within(pickup).getByText('PICKUP-NEXT')).toBeInTheDocument()
+    expect(
+      within(pickup).getByRole('button', {
+        name: 'Start picking Priya Ramanathan (PICKUP-NEXT), In-store pickup',
+      }),
+    ).toBeInTheDocument()
+    expect(within(lane('Shipping')).getAllByText('SHIP-NEXT')).toHaveLength(1)
+  })
 })
 
 describe('Home: what else is going on', () => {
@@ -352,6 +393,7 @@ describe('Home: what else is going on', () => {
           count: 2,
           first: {
             tcgplayerOrderId: 'FLAGGED',
+            customerName: 'Marcus Oyelaran',
             productName: 'Lightning Bolt (Foil)',
             issueType: 'cardNotFound',
           },
@@ -359,8 +401,19 @@ describe('Home: what else is going on', () => {
         beingPicked: {
           count: 3,
           first: [
-            { employeeName: 'Sam', tcgplayerOrderId: 'SAMS' },
-            { employeeName: 'Alex', tcgplayerOrderId: 'ALEXS' },
+            {
+              employeeId: 7,
+              // Another Jamie Lee: who "you" is goes by employee, not by name (026).
+              employeeName: 'Jamie Lee',
+              tcgplayerOrderId: 'THEIRS',
+              customerName: 'Priya Ramanathan',
+            },
+            {
+              employeeId: 1,
+              employeeName: 'Jamie Lee',
+              tcgplayerOrderId: 'MINE',
+              customerName: null,
+            },
           ],
         },
         waitingToBePacked: 6,
@@ -369,12 +422,14 @@ describe('Home: what else is going on', () => {
 
     const attention = screen.getByRole('link', { name: /^Needs attention/ })
     expect(attention).toHaveAttribute('href', '/orders?status=needsAttention')
-    expect(attention).toHaveTextContent('FLAGGED · Lightning Bolt (Foil): Card Not Found')
+    expect(attention).toHaveTextContent('Marcus Oyelaran · Lightning Bolt (Foil): Card Not Found')
     expect(attention).toHaveTextContent(/2$/)
 
     const picking = screen.getByRole('link', { name: /^Being picked/ })
     expect(picking).toHaveAttribute('href', '/orders?status=inProgress')
-    expect(picking).toHaveTextContent('Sam · SAMS, Alex · ALEXS')
+    // One line for each.
+    expect(within(picking).getByText('Jamie Lee is picking Priya Ramanathan')).toBeInTheDocument()
+    expect(within(picking).getByText('You are picking MINE')).toBeInTheDocument()
     expect(picking).toHaveTextContent(/3$/)
 
     const packing = screen.getByRole('link', { name: /^Waiting to be packed/ })
@@ -382,12 +437,24 @@ describe('Home: what else is going on', () => {
     expect(packing).toHaveTextContent(/6$/)
   })
 
+  it('leaves no empty line when nobody is picking', async () => {
+    await renderHome(dashboard())
+
+    const picking = screen.getByRole('link', { name: /^Being picked/ })
+    expect(picking.querySelector('br')).toBeNull()
+  })
+
   it('says which product nobody looked at in an order that was finished anyway', async () => {
     await renderHome(
       dashboard({
         needsAttention: {
           count: 1,
-          first: { tcgplayerOrderId: 'SHORT', productName: 'Mewtwo', issueType: null },
+          first: {
+            tcgplayerOrderId: 'SHORT',
+            customerName: null,
+            productName: 'Mewtwo',
+            issueType: null,
+          },
         },
       }),
     )

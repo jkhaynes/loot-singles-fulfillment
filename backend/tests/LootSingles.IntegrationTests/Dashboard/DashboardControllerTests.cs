@@ -86,6 +86,43 @@ public class DashboardControllerTests
         );
     }
 
+    // 026: Home says whose orders these are, and who is picking them.
+    [Fact]
+    public async Task GetDashboard_NamesTheCustomerOfEveryOrderItShows()
+    {
+        await using var factory = new AuthWebApplicationFactory();
+        using var client = await LoginAsAsync(factory, EmployeeRole.Picker);
+        var held = await SeedClaimableOrderAsync(factory, "HELD", 1, "Priya Ramanathan");
+        await client.PostAsync($"/api/orders/{held.Id}/claim", null);
+        await SeedClaimableOrderAsync(factory, "NEXT", 1, "Marcus Oyelaran");
+        var flagged = NewOrder("FLAGGED", FulfillmentType.Shipping, null);
+        flagged.Status = OrderStatus.NeedsAttention;
+        flagged.CustomerName = "Yuki Tanabe";
+        await SeedAsync(factory, flagged);
+
+        var root = await GetAsync(client);
+
+        var shipping = root.GetProperty("readyToPick").GetProperty("shipping");
+        Assert.Equal("Marcus Oyelaran", CustomerName(shipping.GetProperty("next")));
+        Assert.Equal(
+            "Yuki Tanabe",
+            CustomerName(root.GetProperty("needsAttention").GetProperty("first"))
+        );
+        Assert.Equal("Priya Ramanathan", CustomerName(root.GetProperty("activeClaim")));
+        var picking = Assert.Single(
+            root.GetProperty("beingPicked").GetProperty("first").EnumerateArray()
+        );
+        Assert.Equal("Priya Ramanathan", CustomerName(picking));
+        var me = await client.GetFromJsonAsync<JsonElement>("/api/auth/me");
+        Assert.Equal(
+            me.GetProperty("employeeId").GetInt32(),
+            picking.GetProperty("employeeId").GetInt32()
+        );
+    }
+
+    private static string? CustomerName(JsonElement order) =>
+        order.GetProperty("customerName").GetString();
+
     // 015-pick-completion T038: driven through the real picking endpoints, not seeded directly.
     [Fact]
     public async Task GetDashboard_NamesWhatNeedsAttentionAndWhoIsPicking()
@@ -231,12 +268,14 @@ public class DashboardControllerTests
     private static async Task<Order> SeedClaimableOrderAsync(
         AuthWebApplicationFactory factory,
         string tcgplayerOrderId,
-        int lineCount
+        int lineCount,
+        string? customerName = null
     )
     {
         var order = new Order
         {
             TcgplayerOrderId = tcgplayerOrderId,
+            CustomerName = customerName,
             FulfillmentType = FulfillmentType.Shipping,
             Status = OrderStatus.Ready,
             ImportedAt = DateTimeOffset.UtcNow,
