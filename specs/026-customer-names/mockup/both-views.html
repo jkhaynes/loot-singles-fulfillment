@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer names: phone and browser</title>
+<style>
+  /* A frame around prototype.html, not part of the design. */
+  body { margin: 0; min-height: 100vh; padding: 16px 20px; box-sizing: border-box; background: #111a2e; color: #eef1f8; font: 14px/1.45 system-ui, 'Segoe UI', sans-serif; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 16px; }
+  .group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .group > span { color: #aab5cf; }
+  button { min-height: 34px; padding: 4px 12px; border: 1px solid #34426a; border-radius: 999px; background: #19243f; color: inherit; font: inherit; cursor: pointer; }
+  button:hover { background: #22304f; }
+  button[aria-pressed='true'] { border-color: #e6a9bc; background: #e6a9bc; color: #111a2e; font-weight: 600; }
+  button:focus-visible { outline: 2px solid #e6a9bc; outline-offset: 2px; }
+  .views { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 6px; color: #aab5cf; }
+  figcaption a { color: #e6a9bc; }
+  .frame { overflow: hidden; border: 1px solid #34426a; background: #0f1115; }
+  .frame--phone { width: 390px; max-width: 100%; border-radius: 28px; border-width: 6px; }
+  .frame--desk { border-radius: 10px; }
+  .desk { flex: 1 1 560px; min-width: 0; }
+  iframe { display: block; border: 0; }
+  #phone { width: 100%; height: 760px; }
+  #desk { width: 1180px; height: 860px; transform-origin: 0 0; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="group" id="screens"><span>Screen</span></div>
+</div>
+<div class="views">
+  <figure><figcaption>Phone, 390 px · <a href="./prototype.html" target="_blank">open on its own</a></figcaption><div class="frame frame--phone"><iframe id="phone" name="both-phone" title="Phone view" src="./prototype.html#home"></iframe></div></figure>
+  <figure class="desk"><figcaption>Browser, 1180 px</figcaption><div class="frame frame--desk" id="deskFrame"><iframe id="desk" name="both-desk" title="Browser view" src="./prototype.html#home"></iframe></div></figure>
+</div>
+<script>
+const SCREENS = [['Home', '#home'], ['Home, mid-pick', '#home/holding'], ['Orders', '#orders'], ['Picking', '#pick/claimed'], ['Pick complete', '#finish/shipping'], ['Orders with no names', '#orders/no-names'], ['Very long name', '#orders/long']]
+const frames = ['phone', 'desk'].map((id) => document.getElementById(id))
+const send = (data) => frames.forEach((f) => f.contentWindow.postMessage({ proto: true, ...data }, '*'))
+function choices(id, list, pick) {
+  const box = document.getElementById(id)
+  const all = list.map(([label, value], i) => {
+    const b = document.createElement('button')
+    b.textContent = label
+    b.setAttribute('aria-pressed', i === 0)
+    b.onclick = () => { all.forEach((x) => x.setAttribute('aria-pressed', x === b)); pick(value) }
+    box.append(b)
+    return b
+  })
+}
+choices('screens', SCREENS, (go) => send({ go }))
+const frame = document.getElementById('deskFrame'), desk = document.getElementById('desk')
+new ResizeObserver(() => { const k = Math.min(1, frame.clientWidth / 1180); desk.style.transform = `scale(${k})`; frame.style.height = `${860 * k}px` }).observe(frame.parentElement)
+// Both views start the same way each time this page opens
+addEventListener('load', () => { send({ go: '#home' }) })
+</script>
+</body>
+</html>
