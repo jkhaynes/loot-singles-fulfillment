@@ -53,9 +53,9 @@ Every order imported from TCGplayer's API carries the customer's full name. Pick
 
 ### Where the name comes from
 
-- The name is the customer's first and last name from TCGplayer's order details. The import already reads that response, both for new orders and for orders already here, so there are **no extra API calls**.
-- It is the buyer's name, not the shipping address's name. Pickups may have no shipping address, and nothing from the address is read.
-- The two parts are trimmed and joined with one space. If one is missing, the other is used. If both are missing or blank, there is no name. Letter case and spelling are left as TCGplayer gives them.
+- The name is a first and last name from TCGplayer's order details. The import already reads that response, both for new orders and for orders already here, so there are **no extra API calls**.
+- It is the name the order ships to (`customer.shippingAddress`), as printed under "Ship To" on the packing slip, because that is what pickers match against (owner, 2026-12-27; PRD §27, amendment A21). When there is no shipping name, as may happen on a pickup, it is the buyer's name (`customer`). Nothing else from the address is read. Until 2026-12-27 it was the buyer's name only, which TCGplayer leaves blank on some orders and which can differ from the slip.
+- The two parts are trimmed and joined with one space. If one is missing, the other is used. The parts of the two names are never mixed. If both parts of both names are missing or blank, there is no name. Letter case and spelling are left as TCGplayer gives them.
 - A name that is missing, empty or in an unexpected form never rejects the order or fails the import. The customer order time already works this way.
 - Names are not read from packing slip PDFs, and an update doesn't add one to an order that came from a PDF (PRD §27).
 
@@ -85,7 +85,7 @@ Every order imported from TCGplayer's API carries the customer's full name. Pick
 
 ### Privacy
 
-- Reading the order details keeps the customer's first and last name and drops the rest of the customer at once, so the email and shipping address never reach an object. That reading must accept any form: order details come in batches, and a strict one would fail the whole update over one odd name.
+- Reading the order details keeps the one name and drops the rest of the customer at once, so the email and the address itself never reach an object. That reading must accept any form: order details come in batches, and a strict one would fail the whole update over one odd name.
 - The name is never logged, including inside an object that is logged whole.
 - All data that carries it already requires signing in.
 
@@ -99,7 +99,7 @@ Every order imported from TCGplayer's API carries the customer's full name. Pick
 
 Good tests import made-up orders and check what an employee sees, and what is left in the database and the logs. No new test seam is needed.
 
-- **Import tests through the API, against the stand-in for TCGplayer:** a new order gets its name; one part missing; no name; an unexpected form; an order already here gains a name; an update without a name keeps it; a PDF order gains none.
+- **Import tests through the API, against the stand-in for TCGplayer:** a new order gets its shipping name, also when the buyer's is blank or different; the buyer's name when there is no shipping name; one part missing; no name; an unexpected form; an order already here gains a name; an update without a name keeps it; a PDF order gains none.
 - **Deletion tests against the real database, including hidden rows:** deleted, closed while free, closed while held then released, closed while held then force-released, and opened again.
 - **The existing test that searches every column and every log for customer values** stays. It now allows the name in the orders table's name column only. Email and address values are still allowed nowhere, and no name is allowed in a log.
 - **The existing check for customer fields on the app's models** gains a short list of the exact name fields allowed. Anything else still fails it.

@@ -32,7 +32,8 @@ public class Order
     public required FulfillmentType FulfillmentType { get; set; }
 
     /// <summary>
-    /// The customer's name, for staff to match an order to its sleeve (026). Only orders imported
+    /// The customer's name, for staff to match an order to its sleeve (026): who it ships to, as on
+    /// its packing slip, or the buyer when TCGplayer gives no shipping name. Only orders imported
     /// through the TCGplayer API have one, and not every one of those: null means not known. Whatever
     /// hides an order (deleting it, or closing it once nobody holds it) clears the name in the same
     /// write. Never put it in a log or on a label.

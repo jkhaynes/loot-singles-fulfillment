@@ -8,6 +8,11 @@
 **Primary Business:** Loot Card Shop\
 **Product Owner:** Loot Card Shop Owner
 
+**Added to 0.8:** amendment A21, approved 2026-12-27, amending A20. The
+customer's name is the one the order ships to, because that is the name
+at the top of the packing slip pickers match against. The buyer's name is
+used only when there is no shipping name (§27).
+
 **Added to 0.8:** amendment A20, approved 2026-12-26, arising from
 feature 026 (customer names). An order imported through the API stores
 the customer's name and shows it while picking. It is the one exception
@@ -1363,7 +1368,13 @@ a name is easier to match than an order number. An order imported
 through the API therefore stores the customer's full name as TCGplayer
 gives it.
 
--   **Name only.** No address, email, phone number or other customer
+**It is the name the order ships to** (Product Owner decision,
+2026-12-27, amendment A21), as printed under "Ship To" on its packing
+slip, because that is what pickers match against. When TCGplayer sends no
+shipping name, as may happen on a pickup, it is the buyer's name.
+
+-   **Name only.** Nothing but the name is read from the shipping
+    address. No address, email, phone number or other customer
     field is stored on an order or shown while picking.
 -   **Signed-in employees only.** The name appears on Home, Orders, the
     order page, the picking screens, and messages about an order.

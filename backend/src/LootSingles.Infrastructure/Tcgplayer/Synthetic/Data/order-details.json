@@ -12,17 +12,19 @@
       "orderedOn": "2026-10-05T14:30:00",
       "productCount": 1,
       "customer": {
-        "firstName": "Priya",
-        "lastName": "Ramanathan",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Gift Recipient",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "firstName": "Generous",
+        "lastName": "Purchaser",
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Priya",
+          "lastName": "Ramanathan",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -41,15 +43,17 @@
       "customer": {
         "firstName": "Marcus",
         "lastName": "Oyelaran",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Marcus Oyelaran",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Marcus",
+          "lastName": "Oyelaran",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -68,15 +72,17 @@
       "customer": {
         "firstName": "Bartholomew",
         "lastName": "Featherstonehaugh-Cholmondeley",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Bartholomew Featherstonehaugh-Cholmondeley",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Bartholomew",
+          "lastName": "Featherstonehaugh-Cholmondeley",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -96,15 +102,17 @@
       "customer": {
         "firstName": "Yuki",
         "lastName": "Tanabe",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Yuki Tanabe",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Yuki",
+          "lastName": "Tanabe",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -122,17 +130,19 @@
       "orderedOn": "2026-10-06T14:30:00",
       "productCount": 3,
       "customer": {
-        "firstName": "Dana",
-        "lastName": "Whitlock",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Dana Whitlock",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "firstName": "",
+        "lastName": "",
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Dana",
+          "lastName": "Whitlock",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -152,15 +162,17 @@
       "customer": {
         "firstName": "Omar",
         "lastName": "Haddad",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Omar Haddad",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Omar",
+          "lastName": "Haddad",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -180,15 +192,17 @@
       "customer": {
         "firstName": "Ingrid",
         "lastName": "Solberg",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Ingrid Solberg",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Ingrid",
+          "lastName": "Solberg",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -208,15 +222,17 @@
       "customer": {
         "firstName": "",
         "lastName": "",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Unnamed Recipient",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "",
+          "lastName": "",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -236,15 +252,17 @@
       "customer": {
         "firstName": "Lucía",
         "lastName": "Fernández Ortega",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Lucía Fernández Ortega",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Lucía",
+          "lastName": "Fernández Ortega",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -264,15 +282,17 @@
       "customer": {
         "firstName": "Theo",
         "lastName": "Vance",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Theo Vance",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Theo",
+          "lastName": "Vance",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -292,15 +312,17 @@
       "customer": {
         "firstName": "Nadia",
         "lastName": "Kowalczyk",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Nadia Kowalczyk",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Nadia",
+          "lastName": "Kowalczyk",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -320,15 +342,17 @@
       "customer": {
         "firstName": "Walt",
         "lastName": "Pemberton",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Walt Pemberton",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Walt",
+          "lastName": "Pemberton",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -348,15 +372,17 @@
       "customer": {
         "firstName": "Grace",
         "lastName": "Okafor",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Grace Okafor",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Grace",
+          "lastName": "Okafor",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -376,15 +402,8 @@
       "customer": {
         "firstName": "Elliot",
         "lastName": "Castellano",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Elliot Castellano",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": null
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -404,15 +423,17 @@
       "customer": {
         "firstName": "Rosa",
         "lastName": "Lindqvist",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Rosa Lindqvist",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Rosa",
+          "lastName": "Lindqvist",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
@@ -432,15 +453,17 @@
       "customer": {
         "firstName": "Jun",
         "lastName": "Park",
-        "email": "test.customer@example.test"
-      },
-      "shippingAddress": {
-        "name": "Jun Park",
-        "addressLine1": "1 Example St",
-        "city": "Exampleville",
-        "state": "ZZ",
-        "postalCode": "00000",
-        "country": "US"
+        "email": "test.customer@example.test",
+        "shippingAddress": {
+          "firstName": "Jun",
+          "lastName": "Park",
+          "address1": "1 Example St",
+          "address2": null,
+          "city": "Exampleville",
+          "state": "ZZ",
+          "postalCode": "00000",
+          "country": "US"
+        }
       },
       "orderValue": {
         "productAmount": 1.23,
