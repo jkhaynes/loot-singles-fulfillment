@@ -160,7 +160,7 @@ A packer scans the label of an API-imported order at the packing desk. The desk 
 
 **Customer data and packing**
 
-- **FR-017**: The system MUST NOT store, log or display any customer or shipping field that TCGplayer returns. API-imported orders carry no customer data, consistent with PRD §27. ⚠️ Superseded in part on 2026-12-26 by feature 026 and PRD §27 (amendment A20): the customer's name is now stored and shown. Every other customer and shipping field is still discarded, and no customer field is logged.
+- **FR-017**: The system MUST NOT store, log or display any customer or shipping field that TCGplayer returns. API-imported orders carry no customer data, consistent with PRD §27. ⚠️ Superseded in part on 2026-12-26 by feature 026 and PRD §27 (amendments A20 and A21): the customer's name, which is the one the order ships to or else the buyer's, is now stored and shown. Every other customer and shipping field is still discarded, and no customer field is logged.
 - **FR-018**: The system MUST NOT store a packing slip for an API-imported order. At the packing desk, an API-imported order MUST show the existing "no packing slip stored" guidance with its TCGplayer order number, and MUST still be recordable as packed.
 
 **Card images**
@@ -189,7 +189,7 @@ A packer scans the label of an API-imported order at the packing desk. The desk 
 - **SC-001**: An employee can bring all of the store's open orders into the application with one press and no file handling, and see per-order results within 30 seconds for a typical day's batch of up to 50 orders.
 - **SC-002**: A backlog of 200 open orders imports in a single operation, with progress visible throughout, and with 0 minutes in which more than 300 TCGplayer API calls are made.
 - **SC-003**: Across all automated import, retry, interruption and concurrent-import scenarios, every TCGplayer order number exists at most once, and no order exists with missing lines.
-- **SC-004**: 0 customer or shipping fields from TCGplayer are present in stored data, logs or any screen, verified against synthetic responses that contain such fields. ⚠️ Superseded in part on 2026-12-26 by feature 026 and PRD §27 (amendment A20): the customer's name is now the one value allowed in stored data and on screens.
+- **SC-004**: 0 customer or shipping fields from TCGplayer are present in stored data, logs or any screen, verified against synthetic responses that contain such fields. ⚠️ Superseded in part on 2026-12-26 by feature 026 and PRD §27 (amendments A20 and A21): the customer's name is now the one value allowed in stored data and on screens.
 - **SC-005**: 0 requests concerning API-imported lines reach Scryfall, TCGdex, Lorcast or any other non-TCGplayer service.
 - **SC-006**: When the API is unavailable, an employee can still import that day's orders by PDF upload, with no change to that process.
 - **SC-007**: 100% of failed fetches tell the employee whether the problem is a temporary outage or a refused connection, and that PDF upload is available.

@@ -9,7 +9,7 @@
 **Spec:** user stories 1, 4, 7, 8, 14 to 18, 21, 22 in [`spec.md`](../spec.md)
 **Prototype:** `#orders`, every state ([`mockup.md`](../mockup.md))
 
-- [x] A new API order stores the customer's first and last name, trimmed and joined with one space, spelled as TCGplayer gives it; one part alone is used by itself
+- [x] A new API order stores the first and last name it ships to, or the buyer's when there is none (changed 2026-12-27), trimmed and joined with one space, spelled as TCGplayer gives it; one part alone is used by itself
 - [x] A missing, blank or oddly formed name leaves the order without one: the order still imports, and the rest of its batch and the update are unaffected
 - [x] An update sets the name on API orders already here when TCGplayer gives a different one, counts it as a correction, and keeps the known name when none is given
 - [x] Orders from a packing slip PDF get no name, at import or from a later update

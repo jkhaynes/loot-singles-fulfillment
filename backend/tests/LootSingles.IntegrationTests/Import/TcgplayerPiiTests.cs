@@ -39,8 +39,8 @@ public sealed class TcgplayerPiiTests
         Assert.Contains("test.customer@example.test", piiValues);
         Assert.Contains("1 Example St", piiValues);
         Assert.Contains("Ramanathan", piiValues);
-        // Who a parcel goes to is not who ordered it, and is not read.
-        Assert.Contains("Gift Recipient", piiValues);
+        // Who bought an order is not who it ships to, and isn't kept when the two differ.
+        Assert.Contains("Purchaser", piiValues);
         var customerNames = InventedCustomerNames();
 
         var logs = new ImportTestSupport.CapturingLoggerProvider();
@@ -126,11 +126,18 @@ public sealed class TcgplayerPiiTests
             .. JsonNode.Parse(SyntheticTcgplayerHandler.ReadData("order-details.json"))!["results"]!
                 .AsArray()
                 .Select(order => order!["customer"]!)
-                .Select(customer => $"{customer["firstName"]} {customer["lastName"]}".Trim())
+                .Select(customer =>
+                    NameIn(customer["shippingAddress"]) is { Length: > 0 } shipTo
+                        ? shipTo
+                        : NameIn(customer)
+                )
                 .Where(name => name.Length > 0),
         ];
 
-    // Every leaf under customer and shippingAddress, for every order in the fixture.
+    private static string NameIn(JsonNode? node) =>
+        $"{node?["firstName"]} {node?["lastName"]}".Trim();
+
+    // Every leaf under customer, its shipping address included, for every order in the fixture.
     private static List<string> InventedCustomerAndShippingValues()
     {
         var values = new HashSet<string>(StringComparer.Ordinal);
@@ -140,8 +147,7 @@ public sealed class TcgplayerPiiTests
             ]!.AsArray()
         )
         {
-            foreach (var section in new[] { "customer", "shippingAddress" })
-                Collect(order![section], values);
+            Collect(order!["customer"], values);
         }
 
         return [.. values];

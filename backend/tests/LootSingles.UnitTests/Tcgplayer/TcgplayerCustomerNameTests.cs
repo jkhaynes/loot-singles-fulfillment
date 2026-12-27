@@ -4,7 +4,10 @@ using LootSingles.Infrastructure.Tcgplayer;
 
 namespace LootSingles.UnitTests.Tcgplayer;
 
-/// <summary>026: the customer's name is the one customer value read from an order.</summary>
+/// <summary>
+/// 026: the customer's name is the one customer value read from an order. It is the name the order
+/// ships to, as its packing slip has it, or the buyer's when there is none.
+/// </summary>
 public sealed class TcgplayerCustomerNameTests
 {
     [Theory]
@@ -25,6 +28,44 @@ public sealed class TcgplayerCustomerNameTests
         string customer,
         string expected
     ) => Assert.Equal(expected, Read(customer).CustomerName);
+
+    [Theory]
+    // The buyer's name blank, as TCGplayer sends it on some orders.
+    [InlineData(
+        """{"firstName":"","lastName":"","shippingAddress":{"firstName":" Priya ","lastName":"Ramanathan"}}""",
+        "Priya Ramanathan"
+    )]
+    // A gift: the slip has the recipient at the top.
+    [InlineData(
+        """{"firstName":"Generous","lastName":"Purchaser","shippingAddress":{"address1":"1 Example St","address2":null,"firstName":"Priya","lastName":"Ramanathan"}}""",
+        "Priya Ramanathan"
+    )]
+    [InlineData(
+        """{"shippingAddress":{"firstName":"Priya","lastName":"Ramanathan"},"firstName":"Generous","lastName":"Purchaser"}""",
+        "Priya Ramanathan"
+    )]
+    // One part is used by itself, never filled in from the other name.
+    [InlineData(
+        """{"firstName":"Generous","lastName":"Purchaser","shippingAddress":{"lastName":"Ramanathan"}}""",
+        "Ramanathan"
+    )]
+    public void The_shipping_name_comes_before_the_buyers(string customer, string expected) =>
+        Assert.Equal(expected, Read(customer).CustomerName);
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"firstName":" ","lastName":null}""")]
+    [InlineData("\"1 Example St\"")]
+    [InlineData("""[{"firstName":"Priya"}]""")]
+    [InlineData("""{"shippingAddress":{"firstName":"Priya"}}""")]
+    public void Without_a_shipping_name_it_is_the_buyers(string shippingAddress) =>
+        Assert.Equal(
+            "Generous Purchaser",
+            Read(
+                $$"""{"firstName":"Generous","shippingAddress":{{shippingAddress}},"lastName":"Purchaser"}"""
+            ).CustomerName
+        );
 
     [Theory]
     [InlineData("null")]

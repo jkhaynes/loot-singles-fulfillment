@@ -8,14 +8,16 @@ namespace LootSingles.IntegrationTests.ImportUi;
 public sealed partial class UpdateOrdersTests
 {
     [Fact]
-    public async Task New_orders_arrive_with_their_customers_name_when_TCGplayer_gives_one()
+    public async Task New_orders_arrive_with_the_name_they_ship_to_when_TCGplayer_gives_one()
     {
         await using var store = await Store.OpenAsync();
 
         await store.UpdateAsync();
 
         var names = await NamesAsync(store);
-        Assert.Equal("Priya Ramanathan", names[Number(1)]);
+        Assert.Equal("Priya Ramanathan", names[Number(1)]); // Bought by somebody else.
+        Assert.Equal("Dana Whitlock", names[Number(5)]); // The buyer's name is blank.
+        Assert.Equal("Elliot Castellano", names[Number(14)]); // A pickup without an address.
         Assert.Equal("Bartholomew Featherstonehaugh-Cholmondeley", names[Number(3)]);
         Assert.Equal("Lucía Fernández Ortega", names[Number(9)]);
         Assert.Null(names[Number(8)]);

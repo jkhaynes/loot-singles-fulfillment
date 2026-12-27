@@ -5,7 +5,7 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 
 // TCGplayer response DTOs (data-model.md, "TCGplayer adapter types"). Each declares ONLY the fields
 // the import reads. The customer's name is the only customer value read (026); there is deliberately
-// no email, shippingAddress or orderValue property anywhere, so those values are never bound into
+// no email, address or orderValue property anywhere, so those values are never bound into
 // objects (020 FR-017). Every field is nullable: a missing value must surface as missing, never as a
 // default that looks real.
 
@@ -33,7 +33,9 @@ public sealed record TcgplayerOrderDetails
     [JsonPropertyName("orderedOn")]
     public JsonElement? OrderedOn { get; init; }
 
-    /// <summary>The customer's name, or null when TCGplayer gives none (026).</summary>
+    /// <summary>
+    /// The name the order ships to, or the buyer's; null when TCGplayer gives neither (026).
+    /// </summary>
     [JsonPropertyName("customer")]
     [JsonConverter(typeof(TcgplayerCustomerNameConverter))]
     public string? CustomerName { get; init; }
