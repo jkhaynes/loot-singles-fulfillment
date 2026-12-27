@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picking screen prototype</title>
+<meta name="claude:search" content="A clickable phone prototype for picking trading cards for one order. It shows the set, a large card number, the picture, foil and condition, how many copies to pull, a Picked button with undo, issue reporting and a final count. Dark charcoal with green buttons and made-up cards.">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./components.css">
+<style>
+/* Throwaway prototype. Layout only, from tokens; raw colors appear only in the made-up art and the prototype panel. */
+html, body { height: 100%; overflow: hidden; }
+button { cursor: pointer; }
+.phone { position: relative; transform: translateZ(0); container-type: size; width: 100%; max-width: 480px; height: calc(100dvh - 53px); margin: 0 auto; overflow: hidden; background: var(--color-background); touch-action: pan-y; }
+body.clean .phone { height: 100dvh; }
+@media (min-width: 700px) { .phone { width: 390px; height: min(720px, calc(100dvh - 53px)); outline: 1px solid var(--color-border-strong); } }
+.screen { display: flex; flex-direction: column; height: 100%; }
+.pick__top { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); }
+.pick__top .btn { border-color: transparent; background: transparent; color: var(--color-text-secondary); font-size: var(--font-size-h1); }
+.pick__who { flex: 1; min-width: 0; font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); overflow-wrap: anywhere; }
+.pick__segs { display: flex; gap: 3px; margin: 0 var(--space-4); }
+.pick__segs i { flex: 1; height: 5px; border-radius: var(--radius-pill); background: var(--color-border-strong); }
+.pick__segs .picked { background: var(--color-success); } .pick__segs .issue { background: var(--color-warning); }
+.pick__segs .now { height: 9px; margin-top: -2px; box-shadow: 0 0 0 2px var(--color-text-primary); }
+.pick__segs + .pick__set, .progress + .pick__set { margin-top: var(--space-2); }
+.pick__top + .progress { margin: 0 var(--space-4); }
+.pick__set { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0 var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-small); }
+.pick__set h1 { min-width: 0; font-size: var(--font-size-h1); font-weight: var(--font-weight-bold); letter-spacing: normal; overflow-wrap: anywhere; }
+.pick__set span { flex: none; font-size: var(--font-size-body-small); }
+.pick__set--new { background: color-mix(in srgb, var(--color-brand-primary) var(--tint), transparent); }
+.pick__set--new span { color: var(--color-brand-primary); font-weight: var(--font-weight-bold); }
+.pick__body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-4); }
+.pick__main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--space-3); }
+.pick__card { display: flex; align-items: center; gap: var(--space-4); flex: 0 1 62cqw; min-height: 164px; }
+.pick__image { flex: none; display: flex; align-items: center; width: 44.4cqw; height: 100%; }
+.pick__image .zoomable { height: 100%; aspect-ratio: 63 / 88; }
+.pick__image .zoomable__mark { right: var(--space-1); bottom: var(--space-1); }
+.pick__none { display: grid; place-items: center; width: 100%; height: 100%; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-medium); color: var(--color-text-muted); }
+.pick__facts { flex: 1; min-width: 0; display: grid; justify-items: start; gap: var(--space-2); font-size: var(--font-size-body-large); line-height: 1.25; }
+.pick__num { font-size: min(var(--font-size-count), 15cqw); font-weight: var(--font-weight-heavy); letter-spacing: var(--letter-spacing-title); line-height: 1; font-variant-numeric: tabular-nums; }
+.pick__num--long { font-size: min(36px, 9.5cqw); }
+.pick__num small { display: block; margin-top: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-h1); }
+.pick__variant { padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: var(--color-info); color: var(--color-on-brand); font-weight: var(--font-weight-heavy); text-transform: uppercase; overflow-wrap: anywhere; }
+.pick__name { font-size: var(--font-size-h1); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+.pick__name--long { font-size: var(--font-size-body-large); }
+.pick__pull { justify-content: center; width: 100%; text-transform: uppercase; }
+.pick__issue { width: 100%; border: 2px solid var(--color-warning); background: color-mix(in srgb, var(--color-warning) var(--tint), transparent); color: var(--color-warning); font-weight: var(--font-weight-heavy); }
+.pick__strip { display: flex; align-items: center; gap: var(--space-2); height: 46px; padding: 0 var(--space-4); border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: var(--font-size-body-small); }
+.pick__strip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick__strip .btn { margin-left: auto; flex: none; border-color: transparent; background: transparent; text-decoration: underline; }
+.pick__strip--done { background: var(--color-surface-elevated); color: var(--color-text-primary); }
+.pick__strip--done b { color: var(--color-success); }
+.pick__strip--error { background: color-mix(in srgb, var(--color-danger) var(--tint), transparent); color: var(--color-danger-text); font-weight: var(--font-weight-semibold); }
+.pick__strip--error span { white-space: normal; line-height: var(--line-height-tight); }
+.pick .dock { border-top: 0; background: transparent; padding-top: var(--space-2); }
+.pick__go { min-height: 60px; border-radius: var(--radius-large); }
+.pick__nav { display: flex; justify-content: space-between; }
+.pick__nav .btn { min-width: 72px; min-height: 48px; }
+.pick--in .pick__body { animation: arrive var(--duration-fast) ease-out; }
+@keyframes arrive { from { transform: translateX(24px); opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .pick--in .pick__body { animation: none; } }
+@container (max-height: 590px) {
+  .pick__card { min-height: 128px; }
+  .pick__num { font-size: min(44px, 13cqw); } .pick__num--long { font-size: min(32px, 9cqw); }
+  .pick__facts { font-size: var(--font-size-body); gap: var(--space-1); }
+  .pick__variant { padding: var(--space-1) var(--space-2); }
+  .pick__set h1, .pick__name { font-size: 20px; } .pick__name--long { font-size: 16px; }
+  .pick__main { gap: var(--space-2); }
+  .pick__go { min-height: 56px; } .pick__nav .btn { min-height: 44px; }
+}
+/* Final review, as today */
+.rev { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+/* Rows keep their full height and the list scrolls. */
+.rev > * { flex: none; }
+.rev__head { text-align: center; } .rev__head h1 { font-size: var(--font-size-h2); }
+.rev__count { font-size: var(--font-size-count); font-weight: var(--font-weight-heavy); line-height: 1; }
+.rev .row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; width: 100%; min-height: var(--size-target-large); text-align: left; }
+.rev .row small { display: block; color: var(--color-text-secondary); font-size: var(--font-size-body-small); }
+.rev .open, .rev .issue { color: var(--color-warning); font-weight: var(--font-weight-bold); }
+/* Sheets */
+.dialog { max-height: 88cqh; overflow-y: auto; }
+.sheet { display: grid; gap: var(--space-3); }
+.sheet .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.sheet dl { margin: 0; } .sheet dl div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.sheet dt { color: var(--color-text-secondary); } .sheet dd { margin: 0; font-weight: var(--font-weight-bold); text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.view { position: absolute; inset: 0; z-index: 12; display: grid; place-content: center; justify-items: center; gap: var(--space-3); width: 100%; border: 0; background: color-mix(in srgb, var(--color-background) 94%, transparent); color: var(--color-text-secondary); cursor: zoom-out; }
+.view img { width: min(94cqw, calc((100cqh - 70px) * 63 / 88)); border-radius: var(--radius-large); }
+.pad { padding: var(--space-3) var(--space-4); }
+/* Prototype panel: not part of the design */
+[data-proto-ui] { position: fixed; z-index: 90; inset: auto 0 0; display: flex; gap: 6px; align-items: center; height: 53px; padding: 0 10px; overflow-x: auto; white-space: nowrap; background: #3a2f12; color: #ffe9b0; font-size: 13px; }
+[data-proto-ui] button { flex: none; min-height: 38px; padding: 0 11px; border: 1px solid #8a7434; border-radius: 6px; background: transparent; }
+[data-proto-ui] button[aria-pressed=true] { background: #ffe9b0; color: #2a210a; }
+body.clean [data-proto-ui] { display: none; }
+</style>
+</head>
+<body>
+<main class="phone"></main>
+<nav data-proto-ui aria-label="Prototype states"></nav>
+<script>
+{
+const line = (set, name, no, v, cond, q, h, lang) => ({ set, name, no, v, cond, q, h, lang, st: null, issue: null })
+const FIVE = () => [
+  line('Foundations', 'Hollow Wurm (0714)', '#714', 'Foil', 'Near Mint', 1, 160),
+  line('Foundations', 'Tidecaller Adept', '#088', null, 'Lightly Played', 4, 205),
+  line('Surging Sparks', 'Glimmerfox ex', '#219/191', 'Holofoil', 'Near Mint', 1, 28),
+  line('The Lantern Coast: Tales of the Seventh Harbor', "Bartholomew's Everburning Lantern of the Drowned Harbor (Borderless)", '#482', 'Etched Foil', 'Moderately Played', 2, null, 'Japanese'),
+  line('Winter Court', 'Dusk Courier', null, 'Reverse Holofoil', 'Near Mint', 1, 285),
+]
+const MANY = () => Array.from({ length: 48 }, (_, n) => line(['Ashen Reach', 'Foundations', 'Surging Sparks', 'Winter Court'][Math.floor(n / 12)], ['Ember Scout', 'Moss Golem', 'Tide Oracle', 'Copper Drake', 'Night Baker', 'Gale Piper'][n % 6] + ' ' + (n + 1), '#' + String(n * 7 + 11).padStart(3, '0'), n % 3 ? null : 'Foil', 'Near Mint', n % 9 === 4 ? 3 : 1, n * 37 % 360))
+const TYPES = ['Card Not Found', 'Insufficient Quantity', 'Wrong Card In Location', 'Wrong Variant', 'Wrong Condition', 'Damaged', 'Inventory Discrepancy', 'Information Incorrect', 'Other']
+const REPORT = { type: 'Insufficient Quantity', need: '4', found: '3', note: 'Checked the box twice.' }
+const STATES = [
+  ['pick/normal', 'One card'], ['pick/copies', '4 copies'], ['pick/just-picked', 'Just picked'], ['pick/new-set', 'New set'], ['pick/no-image', 'No image, long text'], ['pick/no-number', 'No number'],
+  ['pick/picked', 'Already picked'], ['pick/issue', 'Issue'], ['pick/long-customer', 'Long customer'], ['pick/no-name', 'No customer name'], ['pick/many', '48 products'],
+  ['pick/saving', 'Saving'], ['pick/slow', 'Slow connection'], ['pick/save-error', 'Save fails'], ['pick/elsewhere-error', 'Save fails after moving on'], ['pick/report-error', 'Report fails'], ['pick/resolve-error', 'Resolve fails'], ['pick/release-error', 'Release fails'], ['pick/undo-error', 'Undo fails'], ['pick/save-late', 'Next save fails slowly'], ['pick/loading', 'Loading'], ['pick/loading-slow', 'Loading, slow'], ['pick/load-error', "Can't load"],
+  ['review/ready', 'Review: all picked'], ['review/open', 'Review: some left'], ['review/finish-error', 'Finish fails'], ['done/finished', 'Finished'],
+]
+const root = document.querySelector('.phone'), bar = document.querySelector('[data-proto-ui]')
+let cur, saving, unsaved, sheetBusy, sheetErr, draft, P, i, who, screen, over, err, note, timer, busy, fresh, moved, fail, delay, run = 0, last = 0, swiped = 0, x0 = null, focusBack
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
+const wait = ms => new Promise(r => setTimeout(r, ms))
+const ORDER = 'F0000001-ABC001-00001'
+
+function load(hash) {
+  const key = STATES.some(([k]) => k === hash) ? hash : 'pick/normal', s = key.split('/')[1]
+  cur = key
+  run++; clearTimeout(timer)
+  P = s === 'many' ? MANY() : FIVE(); i = 0; who = 'Priya Ramanathan'; screen = key.split('/')[0]; over = err = note = null; saving = new Set(); unsaved = new Set(); sheetBusy = false; sheetErr = draft = null; busy = fresh = moved = false; fail = null; delay = 350
+  const upTo = n => { i = n; P.slice(0, n).forEach(p => { p.st = 'picked' }) }
+  if (s === 'copies') upTo(1)
+  if (s === 'just-picked') { upTo(1); note = { n: 0, was: null } }
+  if (s === 'new-set') { upTo(2); fresh = true }
+  if (s === 'no-image') { upTo(3); fresh = true }
+  if (s === 'no-number') upTo(4)
+  if (s === 'picked') P[0].st = 'picked'
+  if (s === 'issue') { upTo(1); P[1].st = 'issue'; P[1].issue = REPORT }
+  if (s === 'long-customer') who = 'Maximiliana Featherstonehaugh-Cholmondeley de la Fuente'
+  if (s === 'no-name') who = null
+  if (s === 'many') { upTo(19); P[7].st = 'issue'; P[7].issue = { type: 'Card Not Found' } }
+  if (s === 'saving') saving.add(0)
+  if (s === 'slow') delay = 4000
+  if (s === 'save-error') unsaved.add(0)
+  if (s === 'undo-error') { upTo(1); note = { n: 0, was: null, failed: true } }
+  if (s === 'elsewhere-error') { i = 1; unsaved.add(0) }
+  if (s === 'report-error') { over = 'report'; draft = { type: 'Damaged', need: '', found: '', note: 'Corner is bent.' }; sheetErr = "Couldn't save this issue. Try again." }
+  if (s === 'resolve-error') { upTo(1); P[1].st = 'issue'; P[1].issue = REPORT; over = 'details'; sheetErr = "Couldn't save this pick. Try again." }
+  if (s === 'release-error') { over = 'menu'; sheetErr = "Couldn't release this order. Try again." }
+  if (s.startsWith('load')) screen = s
+  if (s === 'ready') upTo(5)
+  if (s === 'open') { upTo(5); P[1].st = 'issue'; P[1].issue = REPORT; P[4].st = null }
+  if (s === 'finish-error') { upTo(5); err = "Couldn't finish this order. Try again."; fail = 'finish' }
+  if (s === 'finished') upTo(5)
+  // A failure still to come: `fail` fails the next save once.
+  if (s === 'save-late') { fail = 'pick'; delay = 2500 }
+  if (s === 'undo-late') { upTo(1); note = { n: 0, was: null }; fail = 'undo' }
+  if (screen === 'loading') { const r = run; setTimeout(() => { if (r === run) { screen = 'loading-slow'; draw() } }, 2000) }
+  draw()
+}
+
+const art = p => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 630 880"><rect width="630" height="880" rx="28" fill="#0b0b0d"/><rect x="26" y="26" width="578" height="800" rx="14" fill="hsl(${p.h},22%,30%)"/><rect x="40" y="42" width="550" height="56" rx="12" fill="hsl(${p.h},18%,82%)"/><text x="58" y="82" font-size="34" font-weight="700" font-family="Georgia,serif" fill="#15151a">${esc(short(p))}</text><rect x="46" y="106" width="538" height="390" fill="hsl(${p.h},45%,22%)"/><circle cx="430" cy="210" r="70" fill="hsl(${p.h + 30},70%,72%)"/><path d="M46 430 190 230 300 400 400 290 584 470V496H46Z" fill="hsl(${p.h},40%,38%)"/><path d="M46 496Q240 350 584 450V496Z" fill="hsl(${p.h},50%,14%)"/><rect x="40" y="504" width="550" height="48" rx="10" fill="hsl(${p.h},18%,82%)"/><text x="58" y="538" font-size="27" font-weight="700" font-family="Georgia,serif" fill="#15151a">Made-up card for this prototype</text><rect x="46" y="560" width="538" height="256" fill="hsl(${p.h},14%,88%)"/><g fill="#55555e"><rect x="66" y="592" width="480" height="13"/><rect x="66" y="622" width="440" height="13"/><rect x="66" y="652" width="300" height="13"/><rect x="66" y="704" width="470" height="13"/></g></svg>`)
+// A "(0714)" that only repeats the collector number is left off; the number is shown large.
+const short = p => p.name.replace(/ \(0*(\d+)\)$/, (m, n) => p.no && +n === parseInt(p.no.slice(1)) ? '' : m)
+const inSet = p => { const g = P.filter(x => x.set === p.set); return `${g.indexOf(p) + 1} of ${g.length}` }
+const pulled = () => P.filter(p => p.st === 'picked').reduce((n, p) => n + p.q, 0)
+const total = () => P.reduce((n, p) => n + p.q, 0)
+const top_ = count => `<header class="pick__top"><button class="btn btn--icon" data-do="home" aria-label="Home">‹</button><span class="pick__who">${esc(who || ORDER)}</span>${count ? `<span class="small secondary">${count}</span>` : ''}<button class="btn btn--icon" data-do="menu" aria-label="Order details and release">⋯</button></header>`
+// Up to 12 products get a segment each. A bigger order gets one bar: slivers can't be read.
+const progress = () => P.length <= 12
+  ? `<div class="pick__segs" role="img" aria-label="${pulled()} of ${total()} cards pulled">${P.map((p, n) => `<i class="${p.st || ''}${n === i ? ' now' : ''}"></i>`).join('')}</div>`
+  : `<div class="progress" role="img" aria-label="${pulled()} of ${total()} cards pulled"><div class="progress__fill" style="width:${pulled() / total() * 100}%"></div></div>`
+
+const errStrip = (t, b = '') => `<div class="pick__strip pick__strip--error" role="alert"><span>${esc(t)}</span>${b}</div>`
+function strip() {
+  if (err) return errStrip(err)
+  if (note?.failed && !busy) return errStrip(`Couldn't undo. ${short(P[note.n])} is still picked.`, '<button class="btn" data-do="undo">Try again</button>')
+  if (note) { const p = P[note.n]; return `<div class="pick__strip pick__strip--done" role="status"><b>✓</b><span>Picked ${p.q > 1 ? `all ${p.q} · ` : ''}${esc(short(p))}</span><button class="btn" data-do="undo" ${busy ? 'disabled' : ''}>${busy === 'undo' ? 'Undoing…' : 'Undo'}</button></div>` }
+  if (screen === 'pick' && unsaved.has(i)) return errStrip("Couldn't save this pick. Try again.")
+  if (unsaved.size) { const n = [...unsaved][0]; return errStrip(`Couldn't save ${short(P[n])}.`, `<button class="btn" data-at="${n}">Go to it</button>`) }
+  if (screen === 'review') return ''
+  const p = P[i], n = P[i + 1]
+  return `<div class="pick__strip"><b>Next</b><span>${n ? `${n.set === p.set ? 'Same set' : `New set: ${esc(n.set)}`} · ${esc(short(n))}` : 'Review the order'}</span></div>`
+}
+function pick() {
+  const p = P[i], [a, b] = (p.no || 'No number').split('/')
+  const go = p.st === 'issue' ? '<button class="btn btn--primary btn--large btn--block pick__go" data-do="onward">Next card</button>'
+    : `<button class="btn btn--primary btn--large btn--block pick__go" data-do="pick" ${saving.has(i) ? 'disabled' : ''}>${saving.has(i) ? 'Saving…' : p.st ? 'Picked ✓' : p.q > 1 ? `Pulled all ${p.q}` : 'Picked'}</button>`
+  return `<section class="screen pick${moved ? ' pick--in' : ''}">${top_(`${i + 1} of ${P.length}`)}${progress()}
+    <div class="pick__set${fresh ? ' pick__set--new' : ''}"><h1>${esc(p.set)}</h1><span>${fresh ? `New set · ${plural(P.filter(x => x.set === p.set).reduce((n, x) => n + x.q, 0), 'card')}` : inSet(p)}</span></div>
+    <div class="pick__body"><div class="pick__main"><div class="pick__card"><div class="pick__image">${p.h === null ? '<div class="pick__none">No image</div>' : `<button class="zoomable" data-do="view" aria-label="See ${esc(short(p))} larger"><img src="${art(p)}" alt=""><span class="zoomable__mark"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></span></button>`}</div>
+      <div class="pick__facts"><span class="pick__num${a.length > 4 ? ' pick__num--long' : ''}">${esc(a)}${b ? `<small>of ${esc(b)}</small>` : ''}</span>${p.v ? `<span class="pick__variant">${esc(p.v)}</span>` : ''}<span>${esc([p.cond, p.lang].filter(Boolean).join(' · '))}</span></div></div>
+      <h2 class="pick__name${short(p).length > 40 ? ' pick__name--long' : ''}">${esc(short(p))}</h2></div>
+      ${p.st === 'issue' ? `<button class="btn pick__issue" data-do="details">! ${esc(p.issue.type)} ›</button>` : ''}${p.q > 1 ? `<p class="qty-pull pick__pull">Pull ${p.q} copies</p>` : ''}</div>
+    ${strip()}<div class="dock">${go}<nav class="pick__nav" aria-label="Move between cards"><button class="btn btn--quiet" data-do="prev" ${i ? '' : 'disabled'}>Back</button>${p.st === 'issue' ? '' : `<button class="btn btn--quiet" data-do="report" ${saving.has(i) ? 'disabled' : ''}>Report issue</button>`}<button class="btn btn--quiet" data-do="next">${i === P.length - 1 ? 'Review' : p.st ? 'Next' : 'Skip'}</button></nav></div></section>`
+}
+function review() {
+  const c = s => P.filter(p => p.st === s).length, sets = [...new Set(P.map(p => p.set))]
+  return `<section class="screen">${top_()}<div class="rev"><div class="rev__head"><h1>Count the sleeve</h1><p class="rev__count">${pulled()}</p><p>${pulled() === 1 ? 'card' : 'cards'} should be in your hand</p><p class="small secondary">${plural(c('picked'), 'product')} pulled${c('issue') ? `<span class="qty-high"> · ${c('issue')} reported</span>` : ''}${c(null) ? `<span class="qty-high"> · ${c(null)} not looked at</span>` : ''}</p></div>
+    ${sets.map(s => `<h2>${esc(s)}</h2>${P.map((p, n) => p.set !== s ? '' : `<button class="row${p.st === 'picked' ? ' row--success' : p.st ? ' row--danger' : ''}" data-at="${n}"><span><b>${esc(short(p))}</b><small>${esc(p.st === 'issue' ? p.issue.type : [p.no || 'No number', p.v].filter(Boolean).join(' · '))}</small></span>${p.q > 1 ? `<b class="qty-pull">${p.q}</b>` : `<span>${p.q}</span>`}<span class="small ${p.st === 'picked' ? 'secondary' : p.st || 'open'}">${p.st === 'picked' ? 'Picked' : p.st ? 'Reported' : 'Not looked at'}</span></button>`).join('')}`).join('')}</div>
+    ${strip()}<div class="dock"><button class="btn btn--primary btn--large btn--block" data-do="finish" ${busy ? 'disabled' : ''}>${busy === 'finish' ? 'Finishing…' : `Finish picking · ${plural(pulled(), 'card')}`}</button><button class="btn btn--quiet" data-do="cards">Back to the cards</button></div></section>`
+}
+const loading = slow => `<section class="screen">${top_().replace(/<span class="pick__who">.*?<\/span>/, '<span class="pick__who"></span>').replace(/<button class="btn btn--icon" data-do="menu".*?<\/button>/, '')}<div class="pad sheet" aria-busy="true"><p class="secondary">${slow ? 'Still loading this order. The connection is slow.' : 'Loading this order…'}</p><div class="skeleton"></div><div class="skeleton" style="width:44cqw;height:62cqw"></div><div class="skeleton"></div></div></section>`
+const simple = (h, t, b) => `<section class="screen"><div class="empty" style="margin:auto"><p class="empty__title">${h}</p><p>${t}</p>${b}</div></section>`
+const SCREENS = { pick, review, loading: () => loading(false), 'loading-slow': () => loading(true),
+  'load-error': () => `<section class="screen"><header class="pick__top"><button class="btn btn--icon" data-do="home" aria-label="Home">‹</button></header><div class="pad"><div class="alert alert--danger" role="alert"><p>Couldn't load this order.</p><p>Check the connection, then try again.</p><div><button class="btn" data-do="reload">Try again</button></div></div></div></section>`,
+  done: () => simple('Picking finished', 'The ending and label screens stay as they are today.', '<button class="btn" data-go="pick/normal">Start the prototype again</button>'),
+  home: () => simple('Home', 'You left the order. Your picks are saved and the order is still yours.', '<button class="btn" data-do="resume">Continue picking</button>'),
+  released: () => simple('Order released', "You're back on the order list. Someone else can pick it now.", '<button class="btn" data-go="pick/normal">Start the prototype again</button>') }
+
+const off = () => sheetBusy ? 'disabled' : ''
+const alertIn = () => sheetErr ? `<div class="alert alert--danger" role="alert"><p>${esc(sheetErr)}</p></div>` : ''
+const sheet = (label, body) => `<div class="overlay overlay--sheet" data-shade><section class="dialog sheet" role="dialog" aria-modal="true" aria-label="${label}"><h2 tabindex="-1">${label}</h2>${alertIn()}${body}</section></div>`
+function layer() {
+  const p = P[i]
+  if (over === 'view') return `<button class="view" data-do="close" aria-label="Close ${esc(short(p))}"><img src="${art(p)}" alt="${esc(short(p))}">Tap anywhere to close</button>`
+  if (over === 'menu') return sheet(esc(who || 'Order details'), `<dl><div><dt>Order</dt><dd>${ORDER}</dd></div><div><dt>Type</dt><dd>Shipping</dd></div><div><dt>Pulled</dt><dd>${pulled()} of ${plural(total(), 'card')}</dd></div></dl><button class="btn btn--large" data-do="review" ${off()}>See the whole order</button><button class="btn btn--large" data-do="release" ${off()}>${sheetBusy ? 'Releasing…' : 'Release order'}</button><button class="btn btn--quiet" data-do="close" ${off()}>Close</button>`)
+  if (over === 'details') { const x = p.issue; return sheet('Reported issue', `<dl><div><dt>Problem</dt><dd>${esc(x.type)}</dd></div>${x.need && x.found ? `<div><dt>Counts</dt><dd>Required ${esc(x.need)} · Found ${esc(x.found)}</dd></div>` : ''}${x.note ? `<div><dt>Note</dt><dd>${esc(x.note)}</dd></div>` : ''}<div><dt>Reported</dt><dd>Sam · just now</dd></div></dl><button class="btn btn--large" data-do="resolve" ${off()}>${sheetBusy ? 'Saving…' : 'Resolved'}</button><button class="btn btn--large" data-do="report" ${off()}>Edit report</button><button class="btn btn--quiet" data-do="close" ${off()}>Close</button>`) }
+  if (over === 'report') { const x = draft || p.issue || {}; return sheet('Report issue', `<form><fieldset class="sheet" style="border:0;margin:0;padding:0;min-width:0" ${off()}><p class="secondary">${esc(short(p))}</p><div class="field"><label class="field__label" for="t">Issue type</label><select class="select" id="t">${TYPES.map(t => `<option${t === x.type ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div class="two"><div class="field"><label class="field__label" for="q">Quantity required</label><input class="input" id="q" type="number" min="0" inputmode="numeric" value="${esc(x.need)}"></div><div class="field"><label class="field__label" for="f">Quantity found</label><input class="input" id="f" type="number" min="0" inputmode="numeric" value="${esc(x.found)}"></div></div><div class="field"><label class="field__label" for="n">Note (optional)</label><textarea class="input" id="n" rows="2" maxlength="500">${esc(x.note)}</textarea></div><button class="btn btn--primary btn--large" type="submit">${sheetBusy ? 'Saving…' : 'Submit issue'}</button><button class="btn btn--quiet" type="button" data-do="close">Cancel</button></fieldset></form>`) }
+  return ''
+}
+function draw() {
+  const key = document.activeElement?.dataset?.do
+  root.innerHTML = SCREENS[screen]() + layer(); moved = false
+  root.querySelector('.screen').inert = !!over
+  if (over) (root.querySelector('.view') || root.querySelector('.dialog h2')).focus()
+  else if (focusBack || key) root.querySelector(`[data-do="${focusBack || key}"]:not(:disabled)`)?.focus({ preventScroll: true })
+  if (!over) focusBack = null
+  bar.innerHTML = STATES.map(([k, n]) => `<button data-go="${k}" aria-pressed="${cur === k}">${n}</button>`).join('')
+  const on = bar.querySelector('[aria-pressed=true]'); if (on) bar.scrollLeft = on.offsetLeft - 60
+}
+const clearNote = () => { note = null; clearTimeout(timer) }
+function move(to, r) {
+  const was = P[i]?.set, from = i
+  err = sheetErr = draft = null; over = null
+  if (note?.failed) clearNote()
+  if (screen === 'pick') unsaved.delete(from) // they saw the message on the card itself
+  if (to >= P.length || r) { screen = 'review'; return }
+  screen = 'pick'; i = Math.max(0, to); fresh = P[i].set !== was; moved = i !== from
+}
+const buzz = x => { try { navigator.vibrate?.(x) } catch {} }
+const tooSoon = () => Date.now() - last < 500
+const nextOpen = n => { const k = P.findIndex((x, y) => y > n && !x.st); return k < 0 ? P.length : k }
+// The big button is what a double tap lands on, so every move it makes starts the guard.
+function onward(to) { if (tooSoon()) return; last = Date.now(); move(to); draw() }
+async function record(fromSheet) {
+  if (tooSoon() || saving.has(i)) return
+  const n = i, p = P[n], was = p.st && { st: p.st, issue: p.issue, }, wasFresh = fresh, r = run
+  if (p.st === 'picked') return onward(nextOpen(n))
+  saving.add(n); unsaved.delete(n); clearNote(); if (fromSheet) { sheetBusy = true; sheetErr = null } draw()
+  await wait(delay); if (r !== run) return
+  saving.delete(n); if (fromSheet) sheetBusy = false
+  if (fail === 'pick') { // fails once, so trying again shows it working
+    fail = null; clearNote()
+    if (fromSheet) sheetErr = "Couldn't save this pick. Try again."; else unsaved.add(n)
+    if (!over || fromSheet) draw(); return
+  }
+  p.st = 'picked'; p.issue = null; clearNote(); note = { n, was, fresh: wasFresh }
+  timer = setTimeout(() => { note = null; if (!over) draw() }, 5000)
+  // Moved away while it saved: they stay where they went.
+  if (i === n && screen === 'pick') { last = Date.now(); const keep = note; move(nextOpen(n)); note = keep; buzz(fresh ? [30, 60, 30] : 30) }
+  if (!over) draw()
+}
+async function undo() {
+  if (busy || !note) return
+  const { n, was, fresh: wasFresh } = note, r = run; clearTimeout(timer); busy = 'undo'; draw()
+  await wait(delay); if (r !== run) return
+  busy = false
+  if (fail === 'undo') { fail = null; note = { n, was, failed: true }; if (!over) draw(); return }
+  P[n].st = was?.st || null; P[n].issue = was?.issue || null; clearNote(); last = Date.now(); move(n); fresh = !!wasFresh; draw()
+}
+async function release() {
+  if (sheetBusy) return
+  const r = run; sheetBusy = true; sheetErr = null; draw(); await wait(delay); if (r !== run) return
+  sheetBusy = false; over = null; screen = 'released'; draw()
+}
+async function finish() {
+  if (busy || tooSoon()) return
+  const r = run; clearNote(); busy = 'finish'; err = null; draw(); await wait(700)
+  while (saving.size && r === run) await wait(100)
+  if (r !== run) return
+  busy = false
+  if (fail === 'finish') { fail = null; err = "Couldn't finish this order. Try again." } else screen = 'done'
+  draw()
+}
+const ACT = {
+  pick: () => record(), resolve: () => record(true), onward: () => onward(i + 1), undo, finish, release,
+  next: () => { move(i + 1); draw() }, prev: () => { move(i - 1); draw() }, cards: () => { move(i); draw() },
+  review: () => { move(0, true); draw() }, home: () => { screen = 'home'; draw() }, resume: () => { screen = 'pick'; draw() },
+  close: () => { if (sheetBusy) return; over = sheetErr = draft = null; draw() },
+  reload: () => { go('pick/loading'); const r = run; setTimeout(() => { if (run === r) go('pick/normal') }, 900) },
+  view: () => open('view'), menu: () => open('menu'), details: () => open('details'), report: () => { open('report') },
+}
+function go(k) { try { history.replaceState(null, '', '#' + k) } catch {} load(k) }
+function open(x) { sheetErr = draft = null; focusBack = over ? focusBack : x; over = x; draw() }
+document.addEventListener('click', e => {
+  // A tap beside the report form would throw away what was typed.
+  if (e.target.matches('[data-shade]')) return over === 'report' ? undefined : ACT.close()
+  const b = e.target.closest('button'); if (!b || Date.now() - swiped < 350) return
+  if (b.dataset.go) { go(b.dataset.go) }
+  else if (b.dataset.at) { move(+b.dataset.at); fresh = false; draw() }
+  else ACT[b.dataset.do]?.()
+})
+document.addEventListener('submit', async e => {
+  e.preventDefault()
+  const v = id => document.getElementById(id).value.trim(), p = P[i], r = run
+  if (sheetBusy) return
+  draft = { type: v('t'), need: v('q'), found: v('f'), note: v('n') }; sheetBusy = true; sheetErr = null; draw()
+  await wait(delay); if (r !== run) return
+  sheetBusy = false
+  if (fail === 'report') { fail = null; sheetErr = "Couldn't save this issue. Try again."; draw(); return }
+  p.st = 'issue'; p.issue = draft; draft = null; unsaved.delete(i); if (note && P[note.n] === p) clearNote(); over = null; focusBack = 'details'; draw()
+})
+document.addEventListener('touchstart', e => { x0 = e.target.closest('.pick') && !over ? e.touches[0].clientX : null }, { passive: true })
+document.addEventListener('touchend', e => { if (x0 === null) return; const d = e.changedTouches[0].clientX - x0; if (Math.abs(d) < 60) return; swiped = Date.now(); if (d < 0) ACT.next(); else if (i) ACT.prev() })
+document.addEventListener('keydown', e => {
+  if (e.key === '?' && !e.target.matches('input, textarea')) document.body.classList.toggle('clean')
+  if (e.key === 'Escape' && over) ACT.close()
+})
+addEventListener('hashchange', () => load(location.hash.slice(1)))
+load(location.hash.slice(1))
+}
+</script>
+</body>
+</html>
