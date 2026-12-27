@@ -493,6 +493,24 @@ public sealed class TcgplayerApiClientTests
         Assert.Equal(5, details.Single(d => d.OrderNumber == "SYN-0006-A1").ProductCount);
     }
 
+    // The 026 production failure: a response too big for one read buffer reaches the customer name
+    // converter in parts, which small fixtures never do.
+    [Fact]
+    public async Task A_large_order_details_response_is_read_with_every_customers_name()
+    {
+        var wanted = Enumerable.Range(1, 200).Select(OrderNumber).ToList();
+        var rows = wanted.Select(number =>
+            $$"""{"orderNumber":"{{number}}","customer":{"firstName":"Priya","lastName":"Ramanathan","email":"synthetic@example.test"},"productCount":3}"""
+        );
+        var harness = new Harness(storeKey: ConfiguredStoreKey, pageSize: wanted.Count);
+        harness.Override(Route.Details, Json($$"""{"results":[{{string.Join(',', rows)}}]}"""));
+
+        var details = await harness.Client.GetOrderDetailsAsync(wanted, CancellationToken.None);
+
+        Assert.Equal(wanted, details.Select(d => d.OrderNumber));
+        Assert.All(details, d => Assert.Equal("Priya Ramanathan", d.CustomerName));
+    }
+
     // ---- Order items (#6) ----
 
     [Fact]
