@@ -24,6 +24,8 @@ import { useAuth } from '../auth/AuthContext'
 import { computeProgress, groupOrderLines, pulledCardCount } from './orderGrouping'
 import { countOf } from '../../components/countOf'
 import { useIsPhone } from '../../components/useIsPhone'
+import { getDashboard } from '../dashboard/dashboardApi'
+import { ClaimProblemAlert } from './ClaimProblemAlert'
 import { ClosedOrderAlert } from './ClosedOrderAlert'
 import { FinishButton } from './FinishButton'
 import { orderName, orderNameAndNumber } from './orderName'
@@ -89,6 +91,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const [order, setOrder] = useState<OrderDetail | null>(null)
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [attempt, setAttempt] = useState(0)
+  /** A message, or a whole alert. */
   const [actionError, setActionError] = useState<ReactNode | null>(null)
   const [isClaiming, setIsClaiming] = useState(false)
   /** Non-null once the pick has ended; the ending screen replaces the picking view. */
@@ -246,16 +249,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         )
       } else if (error instanceof EmployeeHasActiveClaimError) {
         // A dead end otherwise: the picker is told no, with nowhere to go (FR-027).
-        setActionError(
-          error.claimedOrderId !== null ? (
-            <>
-              You already have <Link to={`/orders/${error.claimedOrderId}`}>an order claimed</Link>.
-              Finish or release it before claiming another.
-            </>
-          ) : (
-            'You already have an order claimed. Finish or release it before claiming another.'
-          ),
+        // Without the name the message still leads to the order.
+        const heldOrder = await getDashboard().then(
+          (dashboard) => dashboard.activeClaim,
+          () => null,
         )
+        setActionError(<ClaimProblemAlert problem={{ order, error }} heldOrder={heldOrder} />)
       } else {
         setActionError(`Couldn't claim ${orderNameAndNumber(order)}. Try refreshing the page.`)
       }
@@ -491,10 +490,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         </header>
       )}
 
-      {actionError && (
+      {typeof actionError === 'string' ? (
         <div role="alert" className="alert alert--danger">
           <p>{actionError}</p>
         </div>
+      ) : (
+        actionError
       )}
 
       {deletion.problem}

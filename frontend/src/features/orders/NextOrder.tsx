@@ -44,6 +44,8 @@ export function NextOrder({ type, isPrimary, onStarted }: NextOrderProps) {
         await reload()
         setEmptyTypes((types) => [...types, next])
       } else {
+        // The held order was claimed after this loaded, so its name has to be looked up.
+        if (error instanceof EmployeeHasActiveClaimError) await reload()
         setProblem(error)
       }
       setIsStarting(false)
@@ -65,7 +67,7 @@ export function NextOrder({ type, isPrimary, onStarted }: NextOrderProps) {
     <>
       {problem instanceof EmployeeHasActiveClaimError ? (
         <div role="alert" className="alert alert--warning">
-          <AlreadyPicking claimedOrderId={problem.claimedOrderId} />
+          <AlreadyPicking claimedOrderId={problem.claimedOrderId} heldOrder={data?.activeClaim} />
         </div>
       ) : (
         problem !== null && (

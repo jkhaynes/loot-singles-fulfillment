@@ -8,7 +8,7 @@ import * as dashboardApi from '../../src/features/dashboard/dashboardApi'
 import { OrderDetailPage } from '../../src/features/orders/OrderDetailPage'
 import * as deletionApi from '../../src/features/orders/deletionApi'
 import * as ordersApi from '../../src/features/orders/ordersApi'
-import { readyCounts } from '../support/dashboard'
+import { buildDashboard, buildHeldOrder, readyCounts } from '../support/dashboard'
 import { buildDeletionCheck } from '../support/deletion'
 import { buildLabel } from '../support/labels'
 import { installMatchMedia } from '../support/matchMedia'
@@ -173,6 +173,25 @@ describe('OrderDetailPage: whose order it is', () => {
     await userEvent.click(screen.getByRole('button', { name: /^claim/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  })
+
+  it('names the order you already hold when another is claimed', async () => {
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(new ordersApi.EmployeeHasActiveClaimError(7))
+    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
+      buildDashboard({
+        activeClaim: buildHeldOrder({
+          orderId: 7,
+          tcgplayerOrderId: 'HELD',
+          customerName: 'Yuki Tanabe',
+        }),
+      }),
+    )
+    await renderPage(buildUnclaimedOrder(named), COMPUTER)
+    await userEvent.click(screen.getByRole('button', { name: /^claim/i }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("You're already picking Yuki Tanabe (HELD).")
+    expect(within(alert).getByRole('link')).toHaveAttribute('href', '/orders/7')
   })
 
   it('names the order that could not be released', async () => {

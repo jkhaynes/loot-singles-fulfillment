@@ -912,6 +912,8 @@ describe('OrderDetailPage — claiming', () => {
 
   it('explains rather than failing when the viewer already holds another order', async () => {
     const user = userEvent.setup()
+    // Which order it is can't be looked up; the way to it is still offered (026).
+    vi.mocked(dashboardApi.getDashboard).mockRejectedValue(new Error('down'))
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(unclaimedOrder())
     vi.mocked(ordersApi.claimOrder).mockRejectedValue(new ordersApi.EmployeeHasActiveClaimError(7))
 
@@ -919,7 +921,7 @@ describe('OrderDetailPage — claiming', () => {
     await user.click(await screen.findByRole('button', { name: /^claim/i }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent(/already/i)
+    expect(alert).toHaveTextContent("You're already picking another order.")
     // And offers a way to the order they do hold, rather than a dead end (FR-027).
     expect(within(alert).getByRole('link')).toHaveAttribute('href', '/orders/7')
   })
