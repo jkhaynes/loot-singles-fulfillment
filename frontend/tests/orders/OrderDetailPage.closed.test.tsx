@@ -118,7 +118,7 @@ describe('OrderDetailPage: an order closed on TCGplayer while it is picked', () 
 
     await userEvent.click(await screen.findByRole('button', { name: 'Release order' }))
 
-    expect(await screen.findByText(/couldn't release this order/i)).toBeInTheDocument()
+    expect(await screen.findByText(/couldn't release SYN-1/i)).toBeInTheDocument()
     expect(screen.getByText(CANCELLED)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Release order' })).toBeEnabled()
   })

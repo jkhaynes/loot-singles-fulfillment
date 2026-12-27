@@ -42,10 +42,12 @@ public sealed class OrderDeletionRepositoryTests(
         Assert.Empty(result.Kept);
         foreach (var order in world.All)
         {
-            // Only the deletion record changed: claims, packing and status stay as they were.
+            // Only the deletion record and the customer's name changed: claims, packing and status
+            // stay as they were.
             Assert.Equal(
                 before[order.Id] with
                 {
+                    CustomerName = null,
                     DeletedAt = Now,
                     DeletedByEmployeeId = world.Manager.Id,
                 },
@@ -123,8 +125,11 @@ public sealed class OrderDeletionRepositoryTests(
         var kept = Assert.Single(result.Kept);
         Assert.Equal(world.Claimed.Id, kept.OrderId);
         Assert.Equal("DELETION-CLAIMED", kept.TcgplayerOrderId);
+        Assert.Equal("Test Name", kept.CustomerName);
         Assert.Equal(world.Picker.DisplayName, kept.ClaimedByEmployeeName);
         Assert.Null((await RowAsync(lease, world.Claimed.Id)).DeletedAt);
+        Assert.Equal("Test Name", (await RowAsync(lease, world.Claimed.Id)).CustomerName);
+        Assert.Null((await RowAsync(lease, world.Packed.Id)).CustomerName);
         Assert.True(await SlipExistsAsync(lease, world.Claimed.Id));
         Assert.Equal(Now, (await RowAsync(lease, world.ClaimedWithoutStamp.Id)).DeletedAt);
         Assert.Equal(Now, (await RowAsync(lease, world.Packed.Id)).DeletedAt);
@@ -460,6 +465,7 @@ public sealed class OrderDeletionRepositoryTests(
     }
 
     private sealed record OrderRow(
+        string? CustomerName,
         OrderStatus Status,
         int? ClaimedByEmployeeId,
         DateTimeOffset? ClaimedAt,
@@ -478,6 +484,7 @@ public sealed class OrderDeletionRepositoryTests(
             .AsNoTracking()
             .Where(order => order.Id == orderId)
             .Select(order => new OrderRow(
+                order.CustomerName,
                 order.Status,
                 order.ClaimedByEmployeeId,
                 order.ClaimedAt,
@@ -527,6 +534,7 @@ public sealed class OrderDeletionRepositoryTests(
             TcgplayerOrderId = tcgplayerOrderId,
             FulfillmentType = FulfillmentType.Shipping,
             Status = status,
+            CustomerName = "Test Name",
             ImportedAt = importedAt,
         };
 

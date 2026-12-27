@@ -11,9 +11,10 @@ using Microsoft.Extensions.Logging;
 namespace LootSingles.IntegrationTests.Import;
 
 /// <summary>
-/// T034 (FR-017, SC-004): after a full stub-backed API import, no invented customer or shipping
-/// value from <c>order-details.json</c> is in any column of any table or in any log message, and
-/// no token, key or raw response body was logged.
+/// T034 (FR-017, SC-004), as amended by 026: after a full stub-backed API import, the customers'
+/// names are in the orders table's name column and nowhere else, no other invented customer or
+/// shipping value from <c>order-details.json</c> is in any column, none of them at all is in a log
+/// message, and no token, key or raw response body was logged.
 /// </summary>
 public sealed class TcgplayerPiiTests
 {
@@ -31,12 +32,16 @@ public sealed class TcgplayerPiiTests
     ];
 
     [Fact]
-    public async Task A_full_API_import_stores_and_logs_no_customer_or_shipping_value_token_key_or_body()
+    public async Task A_full_API_import_stores_only_the_name_and_logs_no_customer_value_token_key_or_body()
     {
         var piiValues = InventedCustomerAndShippingValues();
         // Guard the guard: the fixture really carries the values this test searches for.
         Assert.Contains("test.customer@example.test", piiValues);
         Assert.Contains("1 Example St", piiValues);
+        Assert.Contains("Ramanathan", piiValues);
+        // Who a parcel goes to is not who ordered it, and is not read.
+        Assert.Contains("Gift Recipient", piiValues);
+        var customerNames = InventedCustomerNames();
 
         var logs = new ImportTestSupport.CapturingLoggerProvider();
         await using var root = new AuthWebApplicationFactory();
@@ -73,11 +78,26 @@ public sealed class TcgplayerPiiTests
         {
             foreach (var value in piiValues)
             {
+                if (
+                    column is { Table: "Orders", Column: "CustomerName" }
+                    && customerNames.Any(name => Holds(name, value))
+                )
+                {
+                    continue;
+                }
+
                 if (await ColumnHoldsAsync(connectionString, column, value))
                     leaks.Add($"{column.Table}.{column.Column}");
             }
         }
         Assert.Empty(leaks.Distinct());
+        Assert.True(
+            await ColumnHoldsAsync(
+                connectionString,
+                columns.Single(column => column is { Table: "Orders", Column: "CustomerName" }),
+                "Priya Ramanathan"
+            )
+        );
 
         Assert.NotEmpty(logs.Entries);
         foreach (var entry in logs.Entries)
@@ -100,6 +120,15 @@ public sealed class TcgplayerPiiTests
         value.Length >= MinimumSubstringLength
             ? text.Contains(value, StringComparison.OrdinalIgnoreCase)
             : string.Equals(text, value, StringComparison.OrdinalIgnoreCase);
+
+    private static List<string> InventedCustomerNames() =>
+        [
+            .. JsonNode.Parse(SyntheticTcgplayerHandler.ReadData("order-details.json"))!["results"]!
+                .AsArray()
+                .Select(order => order!["customer"]!)
+                .Select(customer => $"{customer["firstName"]} {customer["lastName"]}".Trim())
+                .Where(name => name.Length > 0),
+        ];
 
     // Every leaf under customer and shippingAddress, for every order in the fixture.
     private static List<string> InventedCustomerAndShippingValues()
@@ -131,7 +160,8 @@ public sealed class TcgplayerPiiTests
                     Collect(child, values);
                 break;
             case JsonValue leaf:
-                values.Add(leaf.ToString());
+                if (leaf.ToString().Length > 0)
+                    values.Add(leaf.ToString());
                 break;
         }
     }

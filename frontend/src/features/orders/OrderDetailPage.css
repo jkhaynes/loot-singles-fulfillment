@@ -2,16 +2,25 @@
   max-width: var(--size-panel);
 }
 
-.order-page__code {
-  flex: 1;
+.order-page > .appbar > :first-child {
+  margin-right: auto;
+}
+
+/* Whose order the card belongs to: the name wraps, the number stays whole. */
+.order-page__which {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.order-page__which strong {
   min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-body-small);
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.order-page__which span {
+  flex: none;
 }
 
 .order-page__header {
@@ -180,6 +189,7 @@
 }
 
 .order-page--focused > .appbar,
+.order-page--focused > .order-page__which,
 .order-page--focused > .alert {
   margin: 0 var(--space-3);
 }
@@ -459,7 +469,7 @@
   color: var(--color-text-secondary);
 }
 
-/* On the narrowest phones the type tag would squeeze the order's code out of the bar. */
+/* On the narrowest phones the type tag would push the buttons out of the bar. */
 @media (max-width: 359px) {
   .order-page .appbar .btn {
     padding-inline: var(--space-2);

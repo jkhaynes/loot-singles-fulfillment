@@ -45,7 +45,8 @@ public static class TcgplayerOrderTranslator
             order.OrderNumber,
             lines,
             FulfillmentTypeOf(order, inStorePickupDeliveryTypeId),
-            TcgplayerOrderTime.Read(order.OrderedOn)
+            TcgplayerOrderTime.Read(order.OrderedOn),
+            order.CustomerName
         );
 
         // Without an order number there is nothing to name in a message; the validator reports it.

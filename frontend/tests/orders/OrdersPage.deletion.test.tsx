@@ -30,6 +30,7 @@ function order(orderId: number, overrides: Partial<OrderListItem> = {}): OrderLi
   return {
     orderId,
     tcgplayerOrderId: `SYN-${orderId}`,
+    customerName: null,
     status: 'ready',
     fulfillmentType: 'shipping',
     cardCount: 4,
@@ -273,13 +274,35 @@ describe('OrdersPage: selecting and deleting', () => {
     expect(await box(1)).toBeChecked()
   })
 
+  // 026
+  it('names the customer of the one order being deleted', async () => {
+    vi.mocked(ordersApi.getOrders).mockResolvedValue([
+      order(1),
+      order(2, { customerName: 'Priya Ramanathan' }),
+    ])
+    await renderPage()
+    await userEvent.click(await screen.findByRole('checkbox', { name: /SYN-2/ }))
+    await userEvent.click(button('Delete'))
+
+    expect(within(await dialog()).getByRole('heading')).toHaveTextContent(
+      'Delete order Priya Ramanathan (SYN-2)?',
+    )
+  })
+
   it('names an order someone started meanwhile, and who', async () => {
     vi.mocked(deletionApi.checkDeletion).mockResolvedValue(
       buildDeletionCheck({ orderCounts: { inStorePickup: 0, shipping: 2 } }),
     )
     vi.mocked(deletionApi.deleteOrders).mockResolvedValue({
       deletedCount: 1,
-      kept: [{ orderId: 1, tcgplayerOrderId: 'SYN-1', claimedByEmployeeName: 'Sam' }],
+      kept: [
+        {
+          orderId: 1,
+          tcgplayerOrderId: 'SYN-1',
+          customerName: 'Priya Ramanathan',
+          claimedByEmployeeName: 'Sam',
+        },
+      ],
     })
     await renderPage()
     await userEvent.click(await box(1))
@@ -288,7 +311,7 @@ describe('OrdersPage: selecting and deleting', () => {
     await dialog()
     await userEvent.click(button('Delete orders'))
 
-    expect(await screen.findByText('SYN-1 was kept.')).toBeInTheDocument()
+    expect(await screen.findByText('Priya Ramanathan (SYN-1) was kept.')).toBeInTheDocument()
     expect(screen.getByText('Sam started picking it after you pressed Delete.')).toBeInTheDocument()
     expect(screen.getByText('1 order deleted')).toBeInTheDocument()
   })
@@ -297,13 +320,14 @@ describe('OrdersPage: selecting and deleting', () => {
     const kept = [1, 2].map((orderId) => ({
       orderId,
       tcgplayerOrderId: `SYN-${orderId}`,
+      customerName: orderId === 1 ? 'Priya Ramanathan' : null,
       claimedByEmployeeName: orderId === 1 ? 'Sam' : 'Alex',
     }))
     await renderPage({ deletion: { deletedCount: 0, kept } })
 
     expect(screen.getByText('2 orders were kept.')).toBeInTheDocument()
     expect(
-      screen.getByText('Sam started picking SYN-1 after you pressed Delete.'),
+      screen.getByText('Sam started picking Priya Ramanathan (SYN-1) after you pressed Delete.'),
     ).toBeInTheDocument()
     expect(
       screen.getByText('Alex started picking SYN-2 after you pressed Delete.'),

@@ -673,11 +673,22 @@ public sealed partial class UpdateOrdersTests
             OrderStatus status = OrderStatus.Ready,
             OrderImportSource source = OrderImportSource.TcgplayerApi,
             DateTimeOffset? orderedAt = null,
-            bool withSlip = false
+            bool withSlip = false,
+            string? customerName = null
         )
         {
             foreach (var index in indexes)
-                await SeedAsync(Number(index), type, status, source, orderedAt, withSlip);
+            {
+                await SeedAsync(
+                    Number(index),
+                    type,
+                    status,
+                    source,
+                    orderedAt,
+                    withSlip,
+                    customerName
+                );
+            }
         }
 
         public Task SeedAsync(
@@ -686,7 +697,8 @@ public sealed partial class UpdateOrdersTests
             OrderStatus status = OrderStatus.Ready,
             OrderImportSource source = OrderImportSource.TcgplayerApi,
             DateTimeOffset? orderedAt = null,
-            bool withSlip = false
+            bool withSlip = false,
+            string? customerName = null
         ) =>
             WithContextAsync(async context =>
             {
@@ -697,6 +709,7 @@ public sealed partial class UpdateOrdersTests
                         TcgplayerOrderId = number,
                         FulfillmentType = type,
                         Status = status,
+                        CustomerName = customerName,
                         OrderedAt = orderedAt,
                         ImportedAt = DateTimeOffset.UtcNow,
                         ImportSource = source,

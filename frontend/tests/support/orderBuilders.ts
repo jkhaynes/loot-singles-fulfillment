@@ -81,6 +81,7 @@ export function buildIssueLine(options: LineOptions = {}): OrderLineDetail {
 export interface OrderOptions {
   orderId?: number
   tcgplayerOrderId?: string
+  customerName?: string | null
   status?: string
   lines?: OrderLineDetail[]
   claimedByEmployeeId?: number | null
@@ -91,6 +92,7 @@ export function buildOrder(options: OrderOptions = {}): OrderDetail {
   return {
     orderId: options.orderId ?? 1,
     tcgplayerOrderId: options.tcgplayerOrderId ?? 'F8433182-7B9B3B-BC75E',
+    customerName: options.customerName ?? null,
     status: options.status ?? 'inProgress',
     fulfillmentType: 'shipping',
     orderedAt: null,

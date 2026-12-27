@@ -1,3 +1,5 @@
+import type { NamedOrder } from './orderName'
+
 /** How an order reaches its customer. Every order is one or the other. */
 export type FulfillmentType = 'inStorePickup' | 'shipping'
 
@@ -6,9 +8,8 @@ export const fulfillmentTypeNames: Record<FulfillmentType, string> = {
   shipping: 'Shipping',
 }
 
-export interface OrderListItem {
+export interface OrderListItem extends NamedOrder {
   orderId: number
-  tcgplayerOrderId: string
   status: OrderStatus
   fulfillmentType: FulfillmentType
   /** Every copy of every card. */
@@ -124,9 +125,8 @@ export interface OrderLineDetail {
 /** Why TCGplayer closed an order. */
 export type CloseReason = 'finished' | 'cancelled'
 
-export interface OrderDetail {
+export interface OrderDetail extends NamedOrder {
   orderId: number
-  tcgplayerOrderId: string
   status: string
   fulfillmentType: FulfillmentType
   /** When the customer ordered; null when it isn't known. */

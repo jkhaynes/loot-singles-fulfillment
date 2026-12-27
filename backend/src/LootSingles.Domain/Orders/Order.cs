@@ -3,8 +3,8 @@ using LootSingles.Domain.Employees;
 namespace LootSingles.Domain.Orders;
 
 /// <summary>
-/// Represents one TCGplayer order recovered from a packing slip import.
-/// An Order contains one or more OrderLines and does not contain any customer shipping information.
+/// Represents one TCGplayer order. It contains one or more OrderLines. The customer's name is the only
+/// customer information it holds; there is no address, email or other contact detail.
 /// </summary>
 public class Order
 {
@@ -30,6 +30,14 @@ public class Order
     /// created; only an update from TCGplayer corrects it.
     /// </summary>
     public required FulfillmentType FulfillmentType { get; set; }
+
+    /// <summary>
+    /// The customer's name, for staff to match an order to its sleeve (026). Only orders imported
+    /// through the TCGplayer API have one, and not every one of those: null means not known. Whatever
+    /// hides an order (deleting it, or closing it once nobody holds it) clears the name in the same
+    /// write. Never put it in a log or on a label.
+    /// </summary>
+    public string? CustomerName { get; set; }
 
     /// <summary>
     /// When the customer placed this order, if TCGplayer said (023). Null means not known; the

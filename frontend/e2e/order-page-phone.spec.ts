@@ -29,24 +29,33 @@ async function openOrder(page: Page, order: Record<string, unknown>, isMine: boo
 for (const width of [320, 390])
   for (const fulfillmentType of ['shipping', 'inStorePickup'])
     for (const hasLabel of [false, true])
-      test(`the picking bar shows the whole order code at ${width}px: ${fulfillmentType}${hasLabel ? ', with a label to print' : ''}`, async ({
+      test(`the picking page shows the whole name and number at ${width}px: ${fulfillmentType}${hasLabel ? ', with a label to print' : ''}`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height: 844 })
         await openOrder(
           page,
-          hasLabel
-            ? { fulfillmentType, lines: [line('First Phone Card', 'picked')] }
-            : { fulfillmentType },
+          {
+            fulfillmentType,
+            customerName: 'Bartholomew Featherstonehaugh-Cholmondeley',
+            ...(hasLabel && { lines: [line('First Phone Card', 'picked')] }),
+          },
           true,
         )
 
-        const code = page.getByText('A1B2C', { exact: true })
-        await expect(code).toBeVisible()
+        // 026: under the bar, in place of the short code that was in it.
+        const name = page.getByText('Bartholomew Featherstonehaugh-Cholmondeley')
+        const number = page.getByText('E2E-PHONE-A1B2C', { exact: true })
+        await expect(name).toBeVisible()
+        await expect(number).toBeVisible()
         await expect(page.getByRole('button', { name: 'Print label' })).toHaveCount(
           hasLabel ? 1 : 0,
         )
-        expect(await code.evaluate((span) => span.scrollWidth - span.clientWidth)).toBe(0)
+        for (const text of [name, number]) {
+          const box = (await text.boundingBox())!
+          expect(box.x).toBeGreaterThanOrEqual(0)
+          expect(box.x + box.width).toBeLessThanOrEqual(width)
+        }
 
         // One line of text in every button, and nothing past the edge of the screen.
         const bar = page.locator('.appbar')

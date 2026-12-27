@@ -8,6 +8,11 @@
 **Primary Business:** Loot Card Shop\
 **Product Owner:** Loot Card Shop Owner
 
+**Added to 0.8:** amendment A20, approved 2026-12-26, arising from
+feature 026 (customer names). An order imported through the API stores
+the customer's name and shows it while picking. It is the one exception
+to §27's rule against customer information in picking.
+
 **Changes in 0.8:** amendment A19, approved 2026-12-23, arising from
 feature 023 (order types). Every order is an in-store pickup or a
 shipping order, and managers choose which types and statuses are
@@ -1348,9 +1353,26 @@ The exact validation rules remain to be specified technically.
 TCGplayer packing slips contain customer information that the picker
 does not require, including shipping information.
 
-V1 follows data minimization principles. The picker workflow must not
-expose customer information, and no order or order line carries customer
-fields.
+V1 follows data minimization principles. Apart from the customer's name,
+described next, the picker workflow must not expose customer
+information, and no order or order line carries customer fields.
+
+**The customer's name is the one exception for picking** (Product Owner
+decision, 2026-12-26). Pickers match orders to ones already pulled, and
+a name is easier to match than an order number. An order imported
+through the API therefore stores the customer's full name as TCGplayer
+gives it.
+
+-   **Name only.** No address, email, phone number or other customer
+    field is stored on an order or shown while picking.
+-   **Signed-in employees only.** The name appears on Home, Orders, the
+    order page, the picking screens, and messages about an order.
+-   **Never on the label, and never in logs.**
+-   **It goes when the order goes.** Deleting an order, or taking it off
+    the list because TCGplayer says it is finished or cancelled, deletes
+    the name with it.
+-   **No name, no guess.** An order without a name shows its order
+    number. Names are not read from packing slip PDFs.
 
 **The packing workflow is the exception, because packing is not
 picking.** The packer needs the customer's address to produce a
@@ -1384,9 +1406,9 @@ model.
 
 **Orders imported through the API carry no slip.** TCGplayer's API
 provides no packing-slip document, so the application stores no packing
-slip and no customer address for an API-imported order, and no customer
-field enters the data model. Packers print that order's slip from the
-TCGplayer seller portal. The four rules above govern the slips V1 does
+slip and no customer address for an API-imported order. The customer's
+name is the only customer field that enters the data model. Packers
+print that order's slip from the TCGplayer seller portal. The four rules above govern the slips V1 does
 store, which are those of orders imported from a PDF.
 
 ------------------------------------------------------------------------

@@ -174,6 +174,7 @@ public sealed class OrdersControllerTests
         await using var factory = new AuthWebApplicationFactory();
         using var client = await LoginAsync(factory);
         var order = NewOrder("DETAIL-ORDER", DateTimeOffset.Parse("2026-08-24T15:00:00Z"));
+        order.CustomerName = "Priya Ramanathan";
         order.OrderLines.Add(
             NewOrderLine(
                 "Genesect ex",
@@ -202,6 +203,10 @@ public sealed class OrdersControllerTests
         Assert.Equal(
             "DETAIL-ORDER",
             document.RootElement.GetProperty("tcgplayerOrderId").GetString()
+        );
+        Assert.Equal(
+            "Priya Ramanathan",
+            document.RootElement.GetProperty("customerName").GetString()
         );
         Assert.Equal("ready", document.RootElement.GetProperty("status").GetString());
         var lines = document.RootElement.GetProperty("lines").EnumerateArray().ToArray();
@@ -426,6 +431,7 @@ public sealed class OrdersControllerTests
                         "cardCount",
                         "claimedByEmployeeId",
                         "claimedByEmployeeName",
+                        "customerName",
                         "fulfillmentType",
                         "orderedAt",
                         "orderId",
@@ -441,7 +447,6 @@ public sealed class OrdersControllerTests
                 );
             }
         );
-        Assert.DoesNotContain("customer", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("address", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("importAttempt", json, StringComparison.OrdinalIgnoreCase);
     }

@@ -5,6 +5,9 @@ import { expect, test } from '@playwright/test'
 const orders = Array.from({ length: 140 }, (_, i) => ({
   orderId: 1000 + i,
   tcgplayerOrderId: i === 3 ? 'SYN-0003-A1-WITH-A-VERY-LONG-ORDER-NUMBER' : `SYN-${1000 + i}-A1`,
+  // 026: the first has a name far too long for one line, and the rest have none.
+  customerName:
+    i === 0 ? 'Bartholomew Featherstonehaugh-Cholmondeley de la Fuente y Velasco' : null,
   status: i === 1 ? 'needsAttention' : 'ready',
   fulfillmentType: i % 3 ? 'shipping' : 'inStorePickup',
   cardCount: i + 1,
@@ -29,6 +32,17 @@ for (const width of [320, 390, 1280]) {
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
       ),
     ).toBe(true)
+
+    const named = page.getByRole('article').first()
+    const name = named.getByRole('link', { name: orders[0].customerName!, exact: true })
+    const number = named.getByText('SYN-1000-A1', { exact: true })
+    const nameBox = (await name.boundingBox())!
+    const numberBox = (await number.boundingBox())!
+    expect(numberBox.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height - 1)
+    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(width)
+    await expect(
+      page.getByRole('article').nth(2).getByText('SYN-1002-A1', { exact: true }),
+    ).toHaveCount(1)
 
     await page.getByRole('article').last().scrollIntoViewIfNeeded()
     await expect(page.getByRole('article').first()).not.toBeInViewport()

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { OrderFacts, PhoneTypeIcon } from './OrderFacts'
+import { orderName, orderNameAndNumber } from './orderName'
+import { OrderNumberLine } from './OrderNumberLine'
 import { orderStatusNames } from './ordersApi'
 import type { OrderListItem } from './ordersApi'
 
@@ -32,15 +34,18 @@ export function OrderRow({
   const statusName = !(isClaimed && order.status === 'inProgress') && orderStatusNames[order.status]
 
   return (
-    <article className="order" aria-label={`Order ${order.tcgplayerOrderId}`}>
+    <article className="order" aria-label={`Order ${orderNameAndNumber(order)}`}>
       {children}
       <div className="order__main">
-        <p className="order__id">
-          <Link className="link" to={`/orders/${order.orderId}`}>
-            {order.tcgplayerOrderId}
-          </Link>
-          <PhoneTypeIcon type={order.fulfillmentType} />
-        </p>
+        <div>
+          <p className="order__id">
+            <Link className="link" to={`/orders/${order.orderId}`}>
+              {orderName(order)}
+            </Link>
+            <PhoneTypeIcon type={order.fulfillmentType} />
+          </p>
+          <OrderNumberLine order={order} />
+        </div>
         <div className="order__facts">
           <span className="order__status" data-status={order.status}>
             {[statusName, holder].filter(Boolean).join(' · ')}
@@ -58,7 +63,7 @@ export function OrderRow({
           <button
             type="button"
             className="btn"
-            aria-label={`Claim ${order.tcgplayerOrderId}`}
+            aria-label={`Claim ${orderNameAndNumber(order)}`}
             disabled={isClaimDisabled}
             onClick={onClaim}
           >

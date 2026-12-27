@@ -412,7 +412,7 @@ public sealed class TcgplayerApiImportServiceTests
         ) => Task.FromResult<IReadOnlyList<string>>([]);
 
         public Task<int> ReopenAsync(
-            IReadOnlyList<string> orderNumbers,
+            IReadOnlyList<TcgplayerOrderState> states,
             CancellationToken cancellationToken
         ) => Task.FromResult(0);
     }

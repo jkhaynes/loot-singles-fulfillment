@@ -1,17 +1,19 @@
+import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangleIcon, CheckCircleIcon, ClockIcon } from '../../components/icons'
+import { orderName } from '../orders/orderName'
 import { pickingIssueTypeLabel } from '../orders/ordersApi'
 import type { DashboardData } from './dashboardApi'
 
 function describeFlagged(first: NonNullable<DashboardData['needsAttention']['first']>): string {
-  if (first.productName === null) return first.tcgplayerOrderId
+  if (first.productName === null) return orderName(first)
   const problem = first.issueType ? pickingIssueTypeLabel(first.issueType) : 'Not looked at'
-  return `${first.tcgplayerOrderId} · ${first.productName}: ${problem}`
+  return `${orderName(first)} · ${first.productName}: ${problem}`
 }
 
 /** What else is going on in the store, each with its count and the page to open. */
-export function WorkLinks({ data }: { data: DashboardData }) {
+export function WorkLinks({ data, employeeId }: { data: DashboardData; employeeId: number }) {
   const { needsAttention, beingPicked, waitingToBePacked } = data
   return (
     <div className="link-rows">
@@ -26,9 +28,18 @@ export function WorkLinks({ data }: { data: DashboardData }) {
         to="/orders?status=inProgress"
         icon={<ClockIcon data-status="inProgress" />}
         title="Being picked"
-        detail={beingPicked.first
-          .map(({ employeeName, tcgplayerOrderId }) => `${employeeName} · ${tcgplayerOrderId}`)
-          .join(', ')}
+        detail={
+          beingPicked.first.length > 0 &&
+          beingPicked.first.map((order, index) => (
+            <Fragment key={order.tcgplayerOrderId}>
+              {index > 0 && <br />}
+              <span>
+                {order.employeeId === employeeId ? 'You are' : `${order.employeeName} is`} picking{' '}
+                {orderName(order)}
+              </span>
+            </Fragment>
+          ))
+        }
         count={beingPicked.count}
       />
       <WorkLink
@@ -45,7 +56,7 @@ interface WorkLinkProps {
   to: string
   icon: ReactNode
   title: string
-  detail?: string | null
+  detail?: ReactNode
   count: number
 }
 

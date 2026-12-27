@@ -13,7 +13,7 @@ public sealed class OrderDeletionServiceTests
     {
         var repository = new FakeRepository
         {
-            Deletion = new OrderDeletion(2, [new KeptOrder(5, "SYN-0005-A1", "Sam")]),
+            Deletion = new OrderDeletion(2, [new KeptOrder(5, "SYN-0005-A1", null, "Sam")]),
         };
         var (service, logger) = NewService(repository);
 

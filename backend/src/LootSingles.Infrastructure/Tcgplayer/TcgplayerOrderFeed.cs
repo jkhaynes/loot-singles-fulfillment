@@ -78,6 +78,7 @@ public sealed class TcgplayerOrderFeed(
                     ids.InStorePickupDeliveryTypeId
                 ),
                 TcgplayerOrderTime.Read(order.Value.OrderedOn),
+                order.Value.CustomerName,
                 ClosedBecause(order.Value, ids)
             )),
         ];

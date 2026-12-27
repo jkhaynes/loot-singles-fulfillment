@@ -24,7 +24,12 @@ public sealed record OrderDeletionCheck(
 );
 
 /// <summary>An order that was not deleted because somebody claimed it after the check.</summary>
-public sealed record KeptOrder(int OrderId, string TcgplayerOrderId, string? ClaimedByEmployeeName);
+public sealed record KeptOrder(
+    int OrderId,
+    string TcgplayerOrderId,
+    string? CustomerName,
+    string? ClaimedByEmployeeName
+);
 
 /// <summary>
 /// <see cref="DeletedCount"/> is what this request deleted. An order in neither number was already

@@ -25,6 +25,7 @@ public sealed class OrdersServiceTests
             new(
                 2,
                 "ORDER-2",
+                null,
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
                 4,
@@ -33,6 +34,7 @@ public sealed class OrdersServiceTests
             new(
                 1,
                 "ORDER-1",
+                null,
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
                 4,
@@ -54,6 +56,7 @@ public sealed class OrdersServiceTests
             new(
                 1,
                 "ORDER-1",
+                null,
                 OrderStatus.InProgress,
                 FulfillmentType.Shipping,
                 4,
@@ -64,6 +67,7 @@ public sealed class OrdersServiceTests
             new(
                 2,
                 "ORDER-2",
+                null,
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
                 4,
@@ -86,6 +90,7 @@ public sealed class OrdersServiceTests
         var claimedOrder = new OrderDetail(
             1,
             "ORDER-1",
+            CustomerName: null,
             OrderStatus.InProgress,
             [],
             OrderImportSource.PackingSlipPdf,
@@ -112,6 +117,7 @@ public sealed class OrdersServiceTests
         var unclaimedOrder = new OrderDetail(
             1,
             "ORDER-1",
+            CustomerName: null,
             OrderStatus.Ready,
             [],
             OrderImportSource.PackingSlipPdf,
@@ -145,6 +151,7 @@ public sealed class OrdersServiceTests
         var order = new OrderDetail(
             1,
             "ORDER-1",
+            CustomerName: null,
             OrderStatus.Ready,
             lines,
             OrderImportSource.PackingSlipPdf,

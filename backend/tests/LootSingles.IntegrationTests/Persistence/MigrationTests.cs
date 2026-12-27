@@ -41,6 +41,8 @@ public sealed class MigrationTests(SqlServerContainerFixture fixture)
                 // 023. Additive only: one column that defaults to false, also for a restored earlier
                 // version, which shows a short-finished order as ready again.
                 "20261224194304_AddOrderHasBeenFinished",
+                // 026. Additive only: one nullable column that an earlier version ignores.
+                "20261227035554_AddOrderCustomerName",
             ],
             migrations
         );

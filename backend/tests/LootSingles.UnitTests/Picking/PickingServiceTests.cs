@@ -209,6 +209,7 @@ public sealed class PickingServiceTests
         new(
             3,
             "ORDER-3",
+            CustomerName: null,
             status,
             [],
             OrderImportSource.PackingSlipPdf,

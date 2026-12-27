@@ -7,11 +7,11 @@ import {
   OrderAlreadyPackedError,
   OrderNotFoundError,
 } from './ordersApi'
+import type { NamedOrder } from './orderName'
 import type { FulfillmentType } from './ordersApi'
 
-export interface ClaimableOrder {
+export interface ClaimableOrder extends NamedOrder {
   orderId: number
-  tcgplayerOrderId: string
   fulfillmentType: FulfillmentType
 }
 

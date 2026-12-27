@@ -6,7 +6,7 @@ import * as dashboardApi from '../../src/features/dashboard/dashboardApi'
 import { PickEnding } from '../../src/features/orders/PickEnding'
 import * as ordersApi from '../../src/features/orders/ordersApi'
 import type { LabelContent } from '../../src/features/orders/ordersApi'
-import { readyCounts } from '../support/dashboard'
+import { buildDashboard, buildHeldOrder, readyCounts } from '../support/dashboard'
 import { buildLabel } from '../support/labels'
 
 vi.mock('../../src/features/dashboard/dashboardApi', () => ({ getDashboard: vi.fn() }))
@@ -29,7 +29,7 @@ async function renderEnding(label: Partial<LabelContent>, ready = readyCounts(3,
   const onStarted = vi.fn()
   render(
     <MemoryRouter>
-      <PickEnding label={buildLabel(label)} onStarted={onStarted} />
+      <PickEnding label={buildLabel(label)} customerName={null} onStarted={onStarted} />
     </MemoryRouter>,
   )
   await screen.findByRole('heading', { level: 1 })
@@ -232,6 +232,37 @@ describe('PickEnding: the next order', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent("You're already picking another order.")
     expect(alert).toHaveTextContent('Finish or release it first.')
+    expect(within(alert).getByRole('link')).toHaveAttribute('href', '/orders/7')
+  })
+
+  // 026: the order was claimed after this screen loaded, so it has to be looked up again.
+  it('names the order this person already holds', async () => {
+    await renderEnding({})
+    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
+      buildDashboard({
+        activeClaim: buildHeldOrder({ orderId: 7, customerName: 'Yuki Tanabe' }),
+      }),
+    )
+    vi.mocked(ordersApi.pickNextOrder).mockRejectedValue(
+      new ordersApi.EmployeeHasActiveClaimError(7),
+    )
+    await userEvent.click(button('Next shipping order'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "You're already picking Yuki Tanabe (HELD).",
+    )
+  })
+
+  it('still leads to the held order when it cannot be looked up', async () => {
+    await renderEnding({})
+    vi.mocked(dashboardApi.getDashboard).mockRejectedValue(new Error('down'))
+    vi.mocked(ordersApi.pickNextOrder).mockRejectedValue(
+      new ordersApi.EmployeeHasActiveClaimError(7),
+    )
+    await userEvent.click(button('Next shipping order'))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("You're already picking another order.")
     expect(within(alert).getByRole('link')).toHaveAttribute('href', '/orders/7')
   })
 })

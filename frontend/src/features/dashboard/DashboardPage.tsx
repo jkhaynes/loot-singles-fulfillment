@@ -6,6 +6,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { useIsPhone } from '../../components/useIsPhone'
 import { useLoad } from '../../components/useLoad'
 import { ClaimProblemAlert } from '../orders/ClaimProblemAlert'
+import { orderNameAndNumber } from '../orders/orderName'
 import { fulfillmentTypeNames, fulfillmentTypes } from '../orders/ordersApi'
 import { useClaim } from '../orders/useClaim'
 import { getDashboard } from './dashboardApi'
@@ -56,7 +57,7 @@ export function DashboardPage({ employee }: DashboardPageProps) {
     <button
       type="button"
       className="btn btn--primary btn--large btn--block"
-      aria-label={`Start picking ${order.tcgplayerOrderId}, ${fulfillmentTypeNames[order.fulfillmentType]}`}
+      aria-label={`Start picking ${orderNameAndNumber(order)}, ${fulfillmentTypeNames[order.fulfillmentType]}`}
       disabled={claimingOrderId !== null}
       onClick={() => void claim(order)}
     >
@@ -72,7 +73,7 @@ export function DashboardPage({ employee }: DashboardPageProps) {
       {problem && (
         <ClaimProblemAlert
           problem={problem}
-          heldOrderNumber={data.activeClaim?.tcgplayerOrderId}
+          heldOrder={data.activeClaim}
           advice={
             data.readyToPick[problem.order.fulfillmentType].next
               ? 'The next one is ready below.'
@@ -122,7 +123,7 @@ export function DashboardPage({ employee }: DashboardPageProps) {
               })}
             </div>
           )}
-          <WorkLinks data={data} />
+          <WorkLinks data={data} employeeId={employee.employeeId} />
         </>
       )}
     </main>

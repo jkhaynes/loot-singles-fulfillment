@@ -10,6 +10,7 @@ import type { OrderStatus } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
 import { ClaimProblemAlert } from './ClaimProblemAlert'
 import { useClaim } from './useClaim'
+import { orderNameAndNumber } from './orderName'
 import { OrderRow } from './OrderRow'
 import { SelectBox } from './SelectBox'
 import { Toast } from '../../components/Toast'
@@ -143,9 +144,7 @@ export function OrdersPage() {
 
   const messages = (
     <>
-      {problem && (
-        <ClaimProblemAlert problem={problem} heldOrderNumber={heldOrder?.tcgplayerOrderId} />
-      )}
+      {problem && <ClaimProblemAlert problem={problem} heldOrder={heldOrder} />}
       {deletionProblem}
       {deletion && deletion.kept.length > 0 && <KeptOrdersAlert kept={deletion.kept} />}
     </>
@@ -249,7 +248,7 @@ export function OrdersPage() {
                   >
                     {canSelect && (
                       <SelectBox
-                        label={`Select ${order.tcgplayerOrderId}`}
+                        label={`Select ${orderNameAndNumber(order)}`}
                         checked={tickedIds.has(order.orderId)}
                         onChange={(checked) =>
                           select(

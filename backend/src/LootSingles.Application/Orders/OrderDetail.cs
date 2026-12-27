@@ -5,6 +5,7 @@ namespace LootSingles.Application.Orders;
 public sealed record OrderDetail(
     int OrderId,
     string TcgplayerOrderId,
+    string? CustomerName,
     OrderStatus Status,
     IReadOnlyList<OrderLineDetail> Lines,
     // Required, with no default: a construction that forgot it would otherwise fail open into

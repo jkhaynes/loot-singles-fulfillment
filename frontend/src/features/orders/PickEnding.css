@@ -5,6 +5,10 @@
   text-align: center;
 }
 
+.pick-ending__name {
+  overflow-wrap: anywhere;
+}
+
 /* The number is the point of the screen: it is what gets counted against the sleeve. */
 .pick-ending__count {
   font-size: var(--font-size-count);

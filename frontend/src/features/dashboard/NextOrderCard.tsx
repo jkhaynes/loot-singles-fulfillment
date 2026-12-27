@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import { countOf } from '../../components/countOf'
+import { orderName } from '../orders/orderName'
+import { OrderNumberLine } from '../orders/OrderNumberLine'
 import { formatOrderTime } from '../orders/orderTime'
 import { fulfillmentTypeNames } from '../orders/ordersApi'
 import type { NextOrder } from './dashboardApi'
@@ -20,7 +22,8 @@ export function NextOrderCard({ order, heading, showSets = false, children }: Ne
       <NextHead heading={heading} type={order.fulfillmentType} />
       <div className="next__order">
         <div>
-          <h2 className="next__id">{order.tcgplayerOrderId}</h2>
+          <h2 className="next__id">{orderName(order)}</h2>
+          <OrderNumberLine order={order} />
           {order.orderedAt && (
             <p className="small muted">Ordered {formatOrderTime(order.orderedAt)}</p>
           )}

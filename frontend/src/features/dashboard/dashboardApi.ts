@@ -1,8 +1,8 @@
+import type { NamedOrder } from '../orders/orderName'
 import type { FulfillmentType, PickingIssueType } from '../orders/ordersApi'
 
-export interface NextOrder {
+export interface NextOrder extends NamedOrder {
   orderId: number
-  tcgplayerOrderId: string
   fulfillmentType: FulfillmentType
   /** When the customer ordered; null when it isn't known. */
   orderedAt: string | null
@@ -15,9 +15,8 @@ export interface ReadyOrders {
   next: NextOrder | null
 }
 
-export interface HeldOrder {
+export interface HeldOrder extends NamedOrder {
   orderId: number
-  tcgplayerOrderId: string
   fulfillmentType: FulfillmentType
   cardCount: number
   pulledCount: number
@@ -29,15 +28,19 @@ export interface DashboardData {
   readyToPick: Record<FulfillmentType, ReadyOrders>
   needsAttention: {
     count: number
-    first: {
-      tcgplayerOrderId: string
-      productName: string | null
-      /** Null when nobody looked at the product. */
-      issueType: PickingIssueType | null
-    } | null
+    first:
+      | (NamedOrder & {
+          productName: string | null
+          /** Null when nobody looked at the product. */
+          issueType: PickingIssueType | null
+        })
+      | null
   }
   /** `count` is everyone; `first` names only the first few. */
-  beingPicked: { count: number; first: { employeeName: string; tcgplayerOrderId: string }[] }
+  beingPicked: {
+    count: number
+    first: (NamedOrder & { employeeId: number; employeeName: string })[]
+  }
   waitingToBePacked: number
   /**
    * The order the signed-in employee already holds, or null (016-mobile-picking FR-026). Never

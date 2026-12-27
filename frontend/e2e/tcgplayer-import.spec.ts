@@ -28,6 +28,10 @@ const fallbackSlipOrder = 'F8433182-69FC9F-7D725'
 // here would only fail confusingly, so this file never retries.
 test.describe.configure({ retries: 0 })
 
+/** An order in the list, whatever its customer is called. */
+const row = (page: Page, order: string) =>
+  page.getByRole('article', { name: new RegExp(`^Order .*${order}`) })
+
 async function login(page: Page, username: string) {
   await page.goto('/')
   await page.getByLabel(/username/i).fill(username)
@@ -63,11 +67,11 @@ test('A manager chooses what is imported, and Update orders brings in exactly th
   const pickerPage = await (await browser.newContext()).newPage()
   await login(pickerPage, 'e2epickernineteen')
   await pickerPage.goto('/orders')
-  await pickerPage.getByRole('link', { name: heldOrder, exact: true }).click()
+  await row(pickerPage, heldOrder).getByRole('link').first().click()
   await expect(pickerPage.getByRole('button', { name: /^Finish picking/ })).toBeVisible()
   await page.goto('/orders')
   for (const order of finishedOrders) {
-    await expect(page.getByRole('link', { name: order, exact: true })).toBeVisible()
+    await expect(row(page, order)).toBeVisible()
   }
   await page.getByRole('link', { name: 'Import', exact: true }).click()
 
@@ -96,13 +100,16 @@ test('A manager chooses what is imported, and Update orders brings in exactly th
   )
   await pickerPage.getByRole('button', { name: 'Release order' }).click()
   await expect(pickerPage.getByText(`${heldOrder} released and taken off the list`)).toBeVisible()
-  await expect(pickerPage.getByRole('link', { name: heldOrder, exact: true })).toHaveCount(0)
+  await expect(row(pickerPage, heldOrder)).toHaveCount(0)
 
   // The Orders list has the new orders.
   await page.getByRole('link', { name: /^orders/i }).click()
   for (const order of syntheticOrders) {
-    await expect(page.getByRole('link', { name: order, exact: true })).toBeVisible()
+    await expect(row(page, order)).toBeVisible()
   }
+  // 026: each row leads with its customer, and an order without a name with its number.
+  await expect(row(page, 'SYN-0001-A1').getByRole('link').first()).toHaveText('Priya Ramanathan')
+  await expect(row(page, 'SYN-0008-A1').getByRole('link').first()).toHaveText('SYN-0008-A1')
   for (const order of notOpenOrders) {
     await expect(page.getByText(order)).toHaveCount(0)
   }
@@ -112,8 +119,9 @@ test('A manager chooses what is imported, and Update orders brings in exactly th
   // SYN-0002 has a line of two copies (the fixtures hold no line of three).
   async function openOrder(order: string) {
     await page.goto('/orders')
-    await page.getByRole('link', { name: order, exact: true }).click()
-    await expect(page.getByRole('heading', { name: new RegExp(order) })).toBeVisible()
+    await row(page, order).getByRole('link').first().click()
+    await expect(page).toHaveURL(/\/orders\/\d+$/)
+    await expect(page.getByText(order, { exact: true })).toBeVisible()
   }
 
   // The fixture host doesn't exist, and a card image that fails to load is replaced by "No image".

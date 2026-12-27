@@ -100,7 +100,8 @@ public sealed class OrderDeletionRepository(LootSinglesDbContext context) : IOrd
                 setters =>
                     setters
                         .SetProperty(order => order.DeletedAt, now)
-                        .SetProperty(order => order.DeletedByEmployeeId, actorEmployeeId),
+                        .SetProperty(order => order.DeletedByEmployeeId, actorEmployeeId)
+                        .SetProperty(order => order.CustomerName, (string?)null),
                 cancellationToken
             );
 
@@ -111,6 +112,7 @@ public sealed class OrderDeletionRepository(LootSinglesDbContext context) : IOrd
             .Select(order => new KeptOrder(
                 order.Id,
                 order.TcgplayerOrderId,
+                order.CustomerName,
                 order.ClaimedByEmployee!.DisplayName
             ))
             .ToListAsync(cancellationToken);
