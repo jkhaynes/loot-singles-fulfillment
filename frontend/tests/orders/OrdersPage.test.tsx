@@ -360,6 +360,36 @@ describe('OrdersPage', () => {
       expect(within(alert).getByRole('link', { name: 'HELD' })).toHaveAttribute('href', '/orders/9')
     })
 
+    // 026
+    it('names the customers of the order that was taken and the one you hold', async () => {
+      vi.mocked(ordersApi.claimOrder).mockRejectedValueOnce(new OrderAlreadyClaimedError('Sam'))
+      vi.mocked(ordersApi.claimOrder).mockRejectedValueOnce(new EmployeeHasActiveClaimError(9))
+      await renderPage([
+        order('FREE', { customerName: 'Marcus Oyelaran' }),
+        order('HELD', {
+          orderId: 9,
+          customerName: 'Priya Ramanathan',
+          status: 'inProgress',
+          claimedByEmployeeId: ME,
+          claimedByEmployeeName: 'Test Picker',
+        }),
+      ])
+      const claimFree = () => userEvent.click(screen.getByRole('button', { name: /^Claim .*FREE/ }))
+      await claimFree()
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'Sam just started Marcus Oyelaran (FREE).',
+        ),
+      )
+
+      await claimFree()
+      await waitFor(() =>
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          "You're already picking Priya Ramanathan (HELD).",
+        ),
+      )
+    })
+
     it('drops the message when the tab or status changes', async () => {
       vi.mocked(ordersApi.claimOrder).mockRejectedValue(new Error('down'))
       await renderPage([order('FREE')])

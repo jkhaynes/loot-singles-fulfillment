@@ -1,3 +1,4 @@
+import type { NamedOrder } from './orderName'
 import type { FulfillmentType } from './ordersApi'
 
 /** What deleting some orders would interrupt, as the server sees it now. */
@@ -16,9 +17,8 @@ export interface DeletionCheck {
   finishedCount: number
 }
 
-export interface KeptOrder {
+export interface KeptOrder extends NamedOrder {
   orderId: number
-  tcgplayerOrderId: string
   /** Null when they gave the order up again meanwhile. */
   claimedByEmployeeName: string | null
 }

@@ -308,6 +308,32 @@ describe('Home: starting an order', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("You're already picking HELD.")
   })
 
+  // 026
+  it('names the customers in its messages', async () => {
+    const named = { ...nextShipping, customerName: 'Marcus Oyelaran' }
+    await renderHome(
+      dashboard({
+        readyToPick: { inStorePickup: nothing, shipping: { count: 1, next: named } },
+      }),
+    )
+    vi.mocked(ordersApi.claimOrder).mockRejectedValueOnce(new Error('down'))
+    await userEvent.click(within(lane('Shipping')).getByRole('button'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't claim Marcus Oyelaran (SHIP-NEXT). Try again.",
+    )
+
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(new EmployeeHasActiveClaimError(42))
+    vi.mocked(dashboardApi.getDashboard).mockResolvedValue(
+      dashboard({ activeClaim: { ...held, customerName: 'Priya Ramanathan' } }),
+    )
+    await userEvent.click(within(lane('Shipping')).getByRole('button'))
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "You're already picking Priya Ramanathan (HELD).",
+      ),
+    )
+  })
+
   it('says so when starting fails', async () => {
     vi.mocked(ordersApi.claimOrder).mockRejectedValue(new Error('down'))
     await renderHome(dashboard())

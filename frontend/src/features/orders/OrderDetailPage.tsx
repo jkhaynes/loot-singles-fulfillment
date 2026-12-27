@@ -26,6 +26,7 @@ import { countOf } from '../../components/countOf'
 import { useIsPhone } from '../../components/useIsPhone'
 import { ClosedOrderAlert } from './ClosedOrderAlert'
 import { FinishButton } from './FinishButton'
+import { orderName, orderNameAndNumber } from './orderName'
 import { FocusedPickView } from './FocusedPickView'
 import { formatOrderTime } from './orderTime'
 import { useOrderDeletion } from './useOrderDeletion'
@@ -148,9 +149,9 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   }
 
   /** The list, which says so when the release took the order off it. */
-  function openList(released: OrderClaimUpdate) {
+  function openList(left: OrderDetail, released: OrderClaimUpdate) {
     navigate('/orders', {
-      state: released.closeReason ? { takenOff: released.tcgplayerOrderId } : null,
+      state: released.closeReason ? { takenOff: orderNameAndNumber(left) } : null,
     })
   }
 
@@ -162,7 +163,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     setActionError(null)
     try {
       // Back to the list so the picker can claim the next order (PO decision 2026-09-19).
-      openList(await releaseOrder(order.orderId))
+      openList(order, await releaseOrder(order.orderId))
     } catch (error) {
       if (showIfGoneOrClosed(error)) return
       setActionError("Couldn't release this order. Try refreshing the page.")
@@ -200,7 +201,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       const released = await finishOrder(order.orderId)
       if (released.closeReason) {
         // Closed in between: the cards go back, so there is no sleeve to label.
-        openList(released)
+        openList(order, released)
         return
       }
       setEnding(label)
@@ -273,7 +274,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     try {
       const updated = await forceReleaseOrder(order.orderId)
       if (updated.closeReason) {
-        openList(updated)
+        openList(order, updated)
         return
       }
       setOrder({
@@ -419,12 +420,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
             <span aria-hidden="true">‹</span> Home
           </span>
         </Link>
-        {/* On a phone the card is the page, so the bar says which order it belongs to. */}
-        <span className="order-page__code">
-          {isFocused && order ? order.tcgplayerOrderId.split('-').at(-1) : ''}
-        </span>
-        {/* With Release and Print label both in the bar there is no room for the type's name: it
-            would squeeze out the order's code. */}
+        {/* With Release and Print label both in the bar there is no room for the type's name. */}
         {order &&
           (isFocused && canReprint ? (
             <PhoneTypeIcon type={order.fulfillmentType} />
@@ -463,10 +459,19 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         )}
       </div>
 
+      {/* On a phone the card is the page, so this line says which order it belongs to. */}
+      {isFocused && order && (
+        <p className="order-page__which">
+          <strong>{orderName(order)}</strong>
+          {order.customerName && <span className="small muted">{order.tcgplayerOrderId}</span>}
+        </p>
+      )}
+
       {ending === null && !isFocused && (
         <header className="order-page__header">
           <div>
-            <h1>{order ? order.tcgplayerOrderId : 'Order'}</h1>
+            <h1>{order ? orderName(order) : 'Order'}</h1>
+            {order?.customerName && <p className="secondary">{order.tcgplayerOrderId}</p>}
             {order?.orderedAt && (
               <p className="small muted">
                 Ordered <time dateTime={order.orderedAt}>{formatOrderTime(order.orderedAt)}</time>
@@ -505,7 +510,11 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       {ending !== null ? (
         // The pick has ended. The picking view is gone deliberately: there is nothing left to
         // record here, and the claim has already been released (PRD §22).
-        <PickEnding label={ending} onStarted={onStarted} />
+        <PickEnding
+          label={ending}
+          customerName={order?.customerName ?? null}
+          onStarted={onStarted}
+        />
       ) : loadState === 'loading' ? (
         <Loading what="this order" />
       ) : loadState === 'not-found' ? (

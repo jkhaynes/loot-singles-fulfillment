@@ -1,4 +1,6 @@
 import { AlreadyPicking } from './AlreadyPicking'
+import { orderNameAndNumber } from './orderName'
+import type { NamedOrder } from './orderName'
 import {
   EmployeeHasActiveClaimError,
   OrderAlreadyClaimedError,
@@ -9,8 +11,8 @@ import type { ClaimProblem } from './useClaim'
 
 interface ClaimProblemAlertProps {
   problem: ClaimProblem
-  /** The number of the order this person already holds, when the page knows it. */
-  heldOrderNumber?: string
+  /** The order this person already holds, when the page knows it. */
+  heldOrder?: NamedOrder | null
   /** What to do when the order can't be had. */
   advice?: string
 }
@@ -18,7 +20,7 @@ interface ClaimProblemAlertProps {
 /** Why an order couldn't be claimed, and what to do instead. */
 export function ClaimProblemAlert({
   problem: { order, error },
-  heldOrderNumber,
+  heldOrder,
   advice = 'Choose another order.',
 }: ClaimProblemAlertProps) {
   return (
@@ -26,19 +28,20 @@ export function ClaimProblemAlert({
       {error instanceof OrderAlreadyClaimedError ? (
         <>
           <p>
-            {error.claimedByEmployeeName ?? 'Someone else'} just started {order.tcgplayerOrderId}.
+            {error.claimedByEmployeeName ?? 'Someone else'} just started {orderNameAndNumber(order)}
+            .
           </p>
           <p>{advice}</p>
         </>
       ) : error instanceof OrderAlreadyPackedError || error instanceof OrderNotFoundError ? (
         <>
-          <p>{order.tcgplayerOrderId} can no longer be picked.</p>
+          <p>{orderNameAndNumber(order)} can no longer be picked.</p>
           <p>{advice}</p>
         </>
       ) : error instanceof EmployeeHasActiveClaimError ? (
-        <AlreadyPicking claimedOrderId={error.claimedOrderId} heldOrderNumber={heldOrderNumber} />
+        <AlreadyPicking claimedOrderId={error.claimedOrderId} heldOrder={heldOrder} />
       ) : (
-        <p>Couldn't claim {order.tcgplayerOrderId}. Try again.</p>
+        <p>Couldn't claim {orderNameAndNumber(order)}. Try again.</p>
       )}
     </div>
   )

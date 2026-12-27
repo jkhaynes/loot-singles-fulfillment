@@ -193,6 +193,7 @@ public sealed class OrderLabelTests
         await using var factory = new AuthWebApplicationFactory();
         var (client, employee) = await LoginAsync(factory, "labelprivacy");
         var order = NewOrder("LABEL-PRIVACY");
+        order.CustomerName = "Priya Ramanathan";
         order.OrderLines.Add(Line(1, PickOutcome.Picked, employee.Id, At("09:00")));
         await SeedAsync(factory, order);
 
@@ -208,6 +209,8 @@ public sealed class OrderLabelTests
                 "shipTo",
                 "recipient",
                 "phone",
+                "Priya",
+                "Ramanathan",
             }
         )
         {

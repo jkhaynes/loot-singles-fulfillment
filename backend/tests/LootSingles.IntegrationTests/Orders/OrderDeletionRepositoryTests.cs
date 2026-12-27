@@ -125,6 +125,7 @@ public sealed class OrderDeletionRepositoryTests(
         var kept = Assert.Single(result.Kept);
         Assert.Equal(world.Claimed.Id, kept.OrderId);
         Assert.Equal("DELETION-CLAIMED", kept.TcgplayerOrderId);
+        Assert.Equal("Test Name", kept.CustomerName);
         Assert.Equal(world.Picker.DisplayName, kept.ClaimedByEmployeeName);
         Assert.Null((await RowAsync(lease, world.Claimed.Id)).DeletedAt);
         Assert.Equal("Test Name", (await RowAsync(lease, world.Claimed.Id)).CustomerName);

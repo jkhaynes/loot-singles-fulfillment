@@ -128,6 +128,7 @@ export type CloseReason = 'finished' | 'cancelled'
 export interface OrderDetail {
   orderId: number
   tcgplayerOrderId: string
+  customerName: string | null
   status: string
   fulfillmentType: FulfillmentType
   /** When the customer ordered; null when it isn't known. */

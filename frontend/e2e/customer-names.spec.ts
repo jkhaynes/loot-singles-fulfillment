@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { signInAsHolder } from './support/servedOrder'
+import { servedLine, signInAsHolder } from './support/servedOrder'
+import { tapsWorkAgain } from './support/taps'
 
-// 026: whose order it is, on Home. What Home shows is served here, so no other spec's orders
-// change it. The names are made up.
+// 026: whose order it is, on Home, while picking and on Pick complete. The orders are served here,
+// so no other spec's orders change or are changed. The names are made up.
 
 const LONG_NAME = 'Bartholomew Featherstonehaugh-Cholmondeley'
 const NUMBER = 'F8433182-7B9B3B-BC75E'
@@ -120,6 +121,74 @@ for (const { name: size, width, height, isPhone } of sizes) {
 
       await expectNameAboveNumber(page)
       await expect(page.getByRole('link', { name: /resume/i })).toBeVisible()
+    })
+
+    test('picking and Pick complete name the customer, and the label does not', async ({
+      page,
+    }) => {
+      const held = await signInAsHolder(page)
+      await page.route('**/api/orders/999026**', (route) => {
+        const url = new URL(route.request().url()).pathname
+        return route.fulfill({
+          json: url.endsWith('/label')
+            ? {
+                orderId: 999026,
+                tcgplayerOrderId: NUMBER,
+                fulfillmentType: 'shipping',
+                cardCount: 3,
+                pickedBy: [{ employeeId: 1, displayName: 'Sam' }],
+                pickedAt: '2026-10-01T15:00:00Z',
+                isHeld: false,
+                unresolvedProducts: [],
+                setAsideCount: null,
+                shipsShort: false,
+              }
+            : {
+                ...held,
+                orderId: 999026,
+                tcgplayerOrderId: NUMBER,
+                customerName: LONG_NAME,
+                lines: [
+                  servedLine({
+                    id: 1,
+                    productName: 'Triple Card',
+                    quantity: 3,
+                    variant: 'Holofoil',
+                  }),
+                ],
+              },
+        })
+      })
+      await page.route('**/api/orders/999026/finish', (route) =>
+        route.fulfill({
+          json: { ...held, orderId: 999026, tcgplayerOrderId: NUMBER, status: 'picked' },
+        }),
+      )
+      await page.goto('/orders/999026')
+
+      if (isPhone) {
+        await expect(page.getByText(LONG_NAME)).toBeVisible()
+        await expect(page.getByText(NUMBER, { exact: true })).toBeVisible()
+        // The card, how many to pull and the button are still all on the screen.
+        await expect(page.getByText('copies to pull')).toBeInViewport({ ratio: 1 })
+        await expect(page.getByRole('button', { name: 'Pulled all 3' })).toBeInViewport({
+          ratio: 1,
+        })
+        await page.getByRole('button', { name: 'Next card', exact: true }).click()
+        await expect(page.getByText(/count the sleeve/i)).toBeVisible()
+        await expect(page.getByText(LONG_NAME)).toBeVisible()
+        await tapsWorkAgain(page)
+      } else {
+        await expectNameAboveNumber(page)
+      }
+
+      await page.getByRole('button', { name: /^finish picking/i }).click()
+      await expect(page.getByRole('heading', { name: 'Pick complete' })).toBeVisible()
+      // Once: not in the label's preview, and not on what is printed.
+      await expect(page.getByText(LONG_NAME)).toHaveCount(1)
+      await expect(page.getByText(LONG_NAME)).toBeVisible()
+      await page.emulateMedia({ media: 'print' })
+      await expect(page.getByText(LONG_NAME)).toBeHidden()
     })
   })
 }

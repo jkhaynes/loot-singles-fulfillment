@@ -120,7 +120,8 @@ test('A manager chooses what is imported, and Update orders brings in exactly th
   async function openOrder(order: string) {
     await page.goto('/orders')
     await row(page, order).getByRole('link').first().click()
-    await expect(page.getByRole('heading', { name: new RegExp(order) })).toBeVisible()
+    await expect(page).toHaveURL(/\/orders\/\d+$/)
+    await expect(page.getByText(order, { exact: true })).toBeVisible()
   }
 
   // The fixture host doesn't exist, and a card image that fails to load is replaced by "No image".

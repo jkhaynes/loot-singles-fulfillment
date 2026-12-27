@@ -29,7 +29,7 @@ async function renderEnding(label: Partial<LabelContent>, ready = readyCounts(3,
   const onStarted = vi.fn()
   render(
     <MemoryRouter>
-      <PickEnding label={buildLabel(label)} onStarted={onStarted} />
+      <PickEnding label={buildLabel(label)} customerName={null} onStarted={onStarted} />
     </MemoryRouter>,
   )
   await screen.findByRole('heading', { level: 1 })

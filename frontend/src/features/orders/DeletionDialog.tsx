@@ -2,11 +2,13 @@ import { ConfirmationDialog } from '../../components/ConfirmationDialog'
 import { countOf } from '../../components/countOf'
 import { useAuth } from '../auth/AuthContext'
 import type { DeletionCheck } from './deletionApi'
+import { orderNameAndNumber } from './orderName'
+import type { NamedOrder } from './orderName'
 import { fulfillmentTypeNouns, fulfillmentTypes } from './ordersApi'
 
 interface DeletionDialogProps {
   /** Set when one order is being deleted, which is then named. */
-  orderNumber: string | null
+  onlyOrder: NamedOrder | null
   check: DeletionCheck
   isDeleting: boolean
   onKeep: () => void
@@ -42,14 +44,14 @@ function severalOrdersWarnings(check: DeletionCheck, myId?: number): (string | f
 
 /** What deleting these orders interrupts, before it happens. */
 export function DeletionDialog({
-  orderNumber,
+  onlyOrder,
   check,
   isDeleting,
   onKeep,
   onConfirm,
 }: DeletionDialogProps) {
   const { employee } = useAuth()
-  const isOne = orderNumber !== null
+  const isOne = onlyOrder !== null
   const describe = isOne ? oneOrderWarnings : severalOrdersWarnings
   const warnings = describe(check, employee?.employeeId).filter((warning) => warning !== false)
   const isStarted = warnings.length > 0
@@ -60,7 +62,7 @@ export function DeletionDialog({
     <ConfirmationDialog
       title={
         isOne
-          ? `Delete order ${orderNumber}?`
+          ? `Delete order ${orderNameAndNumber(onlyOrder)}?`
           : `Delete ${check.isEveryOrder ? 'all ' : ''}${countOf(orderCount, 'order')}?`
       }
       keepLabel={isOne ? 'Keep order' : 'Keep orders'}

@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { DeletionDialog } from './DeletionDialog'
 import { checkDeletion, deleteOrders } from './deletionApi'
 import type { DeletionCheck, OrderDeletion } from './deletionApi'
+import type { NamedOrder } from './orderName'
 
-interface DeletableOrder {
+interface DeletableOrder extends NamedOrder {
   orderId: number
-  tcgplayerOrderId: string
 }
 
 type Step =
@@ -69,7 +69,7 @@ export function useOrderDeletion(onDeleted: (result: OrderDeletion) => void) {
     ),
     dialog: (step?.name === 'confirming' || step?.name === 'deleting') && (
       <DeletionDialog
-        orderNumber={step.orders.length === 1 ? step.orders[0].tcgplayerOrderId : null}
+        onlyOrder={step.orders.length === 1 ? step.orders[0] : null}
         check={step.check}
         isDeleting={step.name === 'deleting'}
         onKeep={() => setStep(null)}

@@ -144,9 +144,7 @@ export function OrdersPage() {
 
   const messages = (
     <>
-      {problem && (
-        <ClaimProblemAlert problem={problem} heldOrderNumber={heldOrder?.tcgplayerOrderId} />
-      )}
+      {problem && <ClaimProblemAlert problem={problem} heldOrder={heldOrder} />}
       {deletionProblem}
       {deletion && deletion.kept.length > 0 && <KeptOrdersAlert kept={deletion.kept} />}
     </>

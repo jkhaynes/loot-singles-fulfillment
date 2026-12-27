@@ -112,6 +112,7 @@ public sealed class OrderDeletionRepository(LootSinglesDbContext context) : IOrd
             .Select(order => new KeptOrder(
                 order.Id,
                 order.TcgplayerOrderId,
+                order.CustomerName,
                 order.ClaimedByEmployee!.DisplayName
             ))
             .ToListAsync(cancellationToken);

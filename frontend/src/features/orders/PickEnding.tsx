@@ -30,6 +30,8 @@ const destinations: Record<
 
 export interface PickEndingProps {
   label: LabelContent
+  /** Kept apart from the label, which never carries it. Null when it isn't known. */
+  customerName: string | null
   /** The next order is this person's and can be opened. */
   onStarted: (orderId: number) => void
 }
@@ -42,7 +44,7 @@ export interface PickEndingProps {
  * a sleeve of loose cards, and on a screen whose only job is catching a miscount, a number nobody
  * can verify competes for attention with the one they can (FR-004).
  */
-export function PickEnding({ label, onStarted }: PickEndingProps) {
+export function PickEnding({ label, customerName, onStarted }: PickEndingProps) {
   /**
    * Whether a label has been *requested*, not whether paper came out. The application cannot
    * detect that, so it never records printing as a fact about the order — this only decides which
@@ -60,6 +62,11 @@ export function PickEnding({ label, onStarted }: PickEndingProps) {
     <>
       <div className="stack pick-ending__summary">
         <h1>{label.isHeld ? 'Pick ended: needs a manager' : 'Pick complete'}</h1>
+        {customerName && (
+          <p className="pick-ending__name">
+            <strong>{customerName}</strong>
+          </p>
+        )}
         <p className="secondary">{label.tcgplayerOrderId}</p>
         <p className="pick-ending__count">{label.cardCount}</p>
         <p>

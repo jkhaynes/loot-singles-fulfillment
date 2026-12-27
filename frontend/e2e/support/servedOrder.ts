@@ -8,6 +8,8 @@ interface ServedLine {
   productName: string
   imageUrl?: string
   pickOutcome?: 'picked' | null
+  quantity?: number
+  variant?: string
 }
 
 export const servedLine = (line: ServedLine) => ({

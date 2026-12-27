@@ -423,6 +423,7 @@ public sealed class OrdersController(
         new(
             order.OrderId,
             order.TcgplayerOrderId,
+            order.CustomerName,
             order.Status,
             order.FulfillmentType,
             order.OrderedAt,
@@ -478,6 +479,7 @@ public sealed record DeleteOrdersRequest(IReadOnlyList<int>? OrderIds, DateTimeO
 public sealed record OrderDetailResponse(
     int OrderId,
     string TcgplayerOrderId,
+    string? CustomerName,
     OrderStatus Status,
     FulfillmentType FulfillmentType,
     DateTimeOffset? OrderedAt,

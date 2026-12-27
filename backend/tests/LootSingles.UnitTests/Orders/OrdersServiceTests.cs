@@ -90,6 +90,7 @@ public sealed class OrdersServiceTests
         var claimedOrder = new OrderDetail(
             1,
             "ORDER-1",
+            CustomerName: null,
             OrderStatus.InProgress,
             [],
             OrderImportSource.PackingSlipPdf,
@@ -116,6 +117,7 @@ public sealed class OrdersServiceTests
         var unclaimedOrder = new OrderDetail(
             1,
             "ORDER-1",
+            CustomerName: null,
             OrderStatus.Ready,
             [],
             OrderImportSource.PackingSlipPdf,
@@ -149,6 +151,7 @@ public sealed class OrdersServiceTests
         var order = new OrderDetail(
             1,
             "ORDER-1",
+            CustomerName: null,
             OrderStatus.Ready,
             lines,
             OrderImportSource.PackingSlipPdf,

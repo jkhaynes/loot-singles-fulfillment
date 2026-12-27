@@ -19,6 +19,7 @@ internal static class OrderDetailProjection
     public static readonly Expression<Func<Order, OrderDetail>> ToDetail = order => new OrderDetail(
         order.Id,
         order.TcgplayerOrderId,
+        order.CustomerName,
         order.Status,
         order
             .OrderLines.OrderBy(line => line.Id)

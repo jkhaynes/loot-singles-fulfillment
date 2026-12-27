@@ -28,6 +28,8 @@ public class PiiExclusionTests
         "LootSingles.Application.Dashboard.OrderBeingPicked.CustomerName",
         "LootSingles.Application.Import.OrderCandidate.CustomerName",
         "LootSingles.Application.Import.TcgplayerOrderState.CustomerName",
+        "LootSingles.Application.Orders.KeptOrder.CustomerName",
+        "LootSingles.Application.Orders.OrderDetail.CustomerName",
         "LootSingles.Application.Orders.OrderListItem.CustomerName",
         "LootSingles.Domain.Orders.Order.CustomerName",
     ];

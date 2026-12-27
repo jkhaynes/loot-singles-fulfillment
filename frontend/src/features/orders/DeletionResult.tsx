@@ -1,17 +1,20 @@
 import { Toast } from '../../components/Toast'
 import { countOf } from '../../components/countOf'
 import type { OrderDeletion } from './deletionApi'
+import { orderNameAndNumber } from './orderName'
 
 /** Orders that were kept stay named until something else happens on the page. */
 export function KeptOrdersAlert({ kept }: { kept: OrderDeletion['kept'] }) {
   const isOne = kept.length === 1
   return (
     <div role="status" className="alert alert--warning">
-      <p>{isOne ? `${kept[0].tcgplayerOrderId} was kept.` : `${kept.length} orders were kept.`}</p>
+      <p>
+        {isOne ? `${orderNameAndNumber(kept[0])} was kept.` : `${kept.length} orders were kept.`}
+      </p>
       {kept.map((order) => (
         <p key={order.orderId}>
           {order.claimedByEmployeeName ?? 'Someone'} started picking{' '}
-          {isOne ? 'it' : order.tcgplayerOrderId} after you pressed Delete.
+          {isOne ? 'it' : orderNameAndNumber(order)} after you pressed Delete.
         </p>
       ))}
     </div>

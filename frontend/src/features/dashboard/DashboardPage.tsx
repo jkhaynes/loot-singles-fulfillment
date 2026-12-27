@@ -73,7 +73,7 @@ export function DashboardPage({ employee }: DashboardPageProps) {
       {problem && (
         <ClaimProblemAlert
           problem={problem}
-          heldOrderNumber={data.activeClaim?.tcgplayerOrderId}
+          heldOrder={data.activeClaim}
           advice={
             data.readyToPick[problem.order.fulfillmentType].next
               ? 'The next one is ready below.'
