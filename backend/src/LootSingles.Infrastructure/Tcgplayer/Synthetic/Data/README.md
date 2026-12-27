@@ -2,7 +2,7 @@
 
 These files now live in Infrastructure as embedded resources and also feed local Development runs (feature 021), not only the tests.
 
-Every file here is **synthetic**: written by hand from TCGplayer's published v1.39.0 schema (see `specs/020-tcgplayer-api-import/contracts/tcgplayer-upstream.md`), with invented values only. None of it is a recording of a live response.
+Every file here is **synthetic**: written by hand from TCGplayer's published v1.39.0 schema (see `specs/020-tcgplayer-api-import/contracts/tcgplayer-upstream.md`), with invented values only. That the shipping address sits inside the customer was also confirmed by the owner, who described which fields a live order has without sharing any values (2026-12-27). None of it is a recording of a live response.
 
 Why: the TCGplayer API agreement forbids putting API data into third-party generative AI tools, including AI coding assistants (CLAUDE.md, "TCGplayer API Agreement"; research.md section 4f). Real responses must never be pasted, saved or copied into this folder. Order numbers are `SYN-NNNN-A1`, SKUs are `70000nn`, product ids are `80000nn`, and names are invented.
 

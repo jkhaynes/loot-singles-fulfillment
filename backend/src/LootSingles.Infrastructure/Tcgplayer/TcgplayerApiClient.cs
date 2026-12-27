@@ -223,9 +223,8 @@ public sealed class TcgplayerApiClient
     /// <summary>
     /// Call #5, in batches of <c>PageSize</c>. Binds only the order number, delivery type, statuses,
     /// order date, <c>productCount</c> and the customer's name; no other customer, shipping or value
-    /// field is read. An
-    /// order TCGplayer doesn't know is simply not in the result, also when a whole batch is
-    /// answered 404.
+    /// field is read. An order TCGplayer doesn't know is simply not in the result, also when a whole
+    /// batch is answered 404.
     /// </summary>
     public async Task<IReadOnlyList<TcgplayerOrderDetails>> GetOrderDetailsAsync(
         IReadOnlyList<string> orderNumbers,

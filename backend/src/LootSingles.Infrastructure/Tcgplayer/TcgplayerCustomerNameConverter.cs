@@ -9,8 +9,8 @@ namespace LootSingles.Infrastructure.Tcgplayer;
 /// and last are trimmed and joined by a space, spelled as TCGplayer gives them (026).
 /// </summary>
 /// <remarks>
-/// It walks the tokens itself so that the customer's email and address never reach an object, and so that a
-/// customer in an unexpected form costs only the name: orders come many to a response.
+/// It walks the tokens itself so that the customer's email and address never reach an object, and
+/// so that a customer in an unexpected form costs only the name: orders come many to a response.
 /// It skips with <c>TrySkip</c> because <c>Skip</c> throws while more of a streamed response is still
 /// to come. The serializer has the whole customer in hand before it calls this, so the skip
 /// always completes.

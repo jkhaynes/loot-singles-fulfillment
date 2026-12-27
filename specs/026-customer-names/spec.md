@@ -119,6 +119,6 @@ Good tests import made-up orders and check what an employee sees, and what is le
 
 ## Further Notes
 
-- The PRD exception (§27, amendment A20) was approved on 2026-12-26 and is written on this branch. The project rules and the older specs 004 and 020 point to it.
-- **To check on a real order after release:** the field names come from the project's made-up data, written from TCGplayer's published schema. Agents may not read live responses, so a person must confirm that names appear and are the ones on the packing slips. If TCGplayer sends them differently, orders still import and show their numbers.
+- The PRD exception (§27, amendment A20) was approved on 2026-12-26 and is written on this branch. The project rules and the older specs 004 and 020 point to it. Amendment A21 (the name it ships to) was approved on 2026-12-27.
+- **To check on a real order after release:** the field names match TCGplayer's published schema, and on 2026-12-27 the owner checked which of them were filled on two live orders, without sharing any values. Agents may not read live responses, so a person must confirm that names appear and are the ones at the top of the packing slips. If TCGplayer sends them differently, orders still import and show their numbers.
 - The name reaches this app through Loot's gateway, which passes responses through. The gateway's own rules are out of scope here.

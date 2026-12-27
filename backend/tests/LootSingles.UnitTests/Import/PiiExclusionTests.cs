@@ -18,8 +18,8 @@ public class PiiExclusionTests
         "contact",
     ];
 
-    // The customer's name is the one approved exception (026, PRD section 27, amendment A20). Every
-    // member that carries it is listed, so a new one is a decision and not an accident.
+    // The customer's name is the one approved exception (026, PRD section 27, amendments A20
+    // and A21). Every member that carries it is listed, so a new one is a decision and not an accident.
     private static readonly string[] CustomerNameMembers =
     [
         "LootSingles.Application.Dashboard.FlaggedOrder.CustomerName",
