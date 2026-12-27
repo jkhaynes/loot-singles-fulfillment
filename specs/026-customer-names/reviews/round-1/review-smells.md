@@ -1,0 +1,11 @@
+VERDICT: PASS
+
+## Findings
+None.
+
+## Notes
+1. frontend/src/features/orders/OrderDetailPage.tsx:466, frontend/src/features/orders/OrderDetailPage.tsx:474, frontend/src/features/orders/OrderNumberLine.tsx:5 Duplicate Code: the rule "show the number under the name only when there is a name" is in `OrderNumberLine` and written out twice more on the order page (`PickEnding.tsx:65-70` is the reverse form, over a label). Give `OrderNumberLine` an optional `className` (and element, for the phone line's `span`) and use it in both places (Extract Function, already extracted; call it).
+2. backend/src/LootSingles.Infrastructure/Persistence/ExistingOrderRepository.cs:65 and :161 Duplicate Code: "only an API order takes TCGplayer's name, and a missing one keeps the known one" is written once in C# (`ApplyAsync`) and again as an update expression (`ReopenAsync`). The two agree today and sit in one class. A change to which sources get names has to be made in both; extract one helper that builds the name expression for a given `state.CustomerName` and use it in both writes (Extract Method).
+3. backend/src/LootSingles.Infrastructure/Persistence/OrderRepository.cs:116, ExistingOrderRepository.cs:186-188, OrderDeletionRepository.cs:104 Shotgun Surgery: "a hidden order keeps no name" is enforced separately by release, force-release, closure and delete, in three repositories. All current paths are covered and tested, and the spec chose to do it inside each existing update. A new way to hide an order has only the comment on `Order.CustomerName` to remind it. Keeping the named expressions together in one place in Persistence (Move Method) would make the set visible.
+4. frontend/src/styles/components.css:206 and :240 Mysterious naming (comments/clarity): `order__id` and `next__id` now style the customer's name, with the number moved to a separate line, so the class names say the wrong thing. Rename to `order__name` and `next__name` (Rename).
+5. backend/tests/LootSingles.IntegrationTests/ImportUi/ExistingOrderRepositoryTests.cs:113 Duplicate Code: the new release race test repeats most of the claim race test's arrangement (picker, order, two open contexts, start gate, hidden-row read). Extract a helper for seeding a picker and order and racing two actions, so each test shows only its two actions and what it asserts (Extract Method).
