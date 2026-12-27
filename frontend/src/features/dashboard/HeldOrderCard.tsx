@@ -3,6 +3,7 @@ import { countOf } from '../../components/countOf'
 import { useIsPhone } from '../../components/useIsPhone'
 import { BottomAction } from '../navigation/BottomAction'
 import { orderName } from '../orders/orderName'
+import { OrderNumberLine } from '../orders/OrderNumberLine'
 import type { HeldOrder } from './dashboardApi'
 import { NextHead } from './NextHead'
 
@@ -20,7 +21,7 @@ export function HeldOrderCard({ order }: { order: HeldOrder }) {
       <div className="next__order">
         <div>
           <h2 className="next__id">{orderName(order)}</h2>
-          {order.customerName && <p className="small secondary">{order.tcgplayerOrderId}</p>}
+          <OrderNumberLine order={order} />
         </div>
         <span className="next__cards">
           {order.pulledCount} of {countOf(order.cardCount, 'card')} pulled

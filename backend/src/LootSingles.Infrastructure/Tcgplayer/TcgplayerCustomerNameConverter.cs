@@ -46,11 +46,21 @@ public sealed class TcgplayerCustomerNameConverter : JsonConverter<string?>
 
     private static string? ReadPart(ref Utf8JsonReader reader)
     {
-        if (reader.TokenType == JsonTokenType.String)
-            return reader.GetString()!.Trim();
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            reader.Skip();
+            return null;
+        }
 
-        reader.Skip();
-        return null;
+        try
+        {
+            return reader.GetString()!.Trim();
+        }
+        catch (InvalidOperationException)
+        {
+            // Not valid text, such as a name cut off in the middle of an emoji.
+            return null;
+        }
     }
 
     public override void Write(

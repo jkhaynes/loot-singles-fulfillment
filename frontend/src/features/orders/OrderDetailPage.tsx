@@ -166,7 +166,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       openList(order, await releaseOrder(order.orderId))
     } catch (error) {
       if (showIfGoneOrClosed(error)) return
-      setActionError("Couldn't release this order. Try refreshing the page.")
+      setActionError(`Couldn't release ${orderNameAndNumber(order)}. Try refreshing the page.`)
     } finally {
       setIsReleasing(false)
     }
@@ -242,9 +242,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       if (showIfGoneOrClosed(error)) return
       if (error instanceof OrderAlreadyClaimedError) {
         setActionError(
-          error.claimedByEmployeeName !== null
-            ? `${error.claimedByEmployeeName} claimed this order first.`
-            : 'Someone else claimed this order first.',
+          `${error.claimedByEmployeeName ?? 'Someone else'} claimed ${orderNameAndNumber(order)} first.`,
         )
       } else if (error instanceof EmployeeHasActiveClaimError) {
         // A dead end otherwise: the picker is told no, with nowhere to go (FR-027).
@@ -259,7 +257,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           ),
         )
       } else {
-        setActionError("Couldn't claim this order. Try refreshing the page.")
+        setActionError(`Couldn't claim ${orderNameAndNumber(order)}. Try refreshing the page.`)
       }
     } finally {
       setIsClaiming(false)
@@ -285,7 +283,9 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       })
     } catch (error) {
       if (showIfGoneOrClosed(error)) return
-      setActionError("Couldn't force-release this order. Try refreshing the page.")
+      setActionError(
+        `Couldn't force-release ${orderNameAndNumber(order)}. Try refreshing the page.`,
+      )
     } finally {
       setIsForceReleasing(false)
     }

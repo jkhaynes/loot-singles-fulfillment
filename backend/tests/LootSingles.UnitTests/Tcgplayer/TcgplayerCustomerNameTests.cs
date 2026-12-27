@@ -13,6 +13,9 @@ public sealed class TcgplayerCustomerNameTests
     [InlineData("""{"firstName":"Priya"}""", "Priya")]
     [InlineData("""{"firstName":" ","lastName":"Ramanathan"}""", "Ramanathan")]
     [InlineData("""{"firstName":7,"lastName":"Ramanathan"}""", "Ramanathan")]
+    // Half an emoji, as a name cut off at a length leaves it: not text that can be read.
+    [InlineData("""{"firstName":"\ud83d","lastName":"Ramanathan"}""", "Ramanathan")]
+    [InlineData("""{"\ud83d":"x","lastName":"Ramanathan"}""", "Ramanathan")]
     [InlineData(
         """{"email":"p@example.test","tags":[{"firstName":"No"}],"lastName":"Ramanathan","firstName":"Priya"}""",
         "Priya Ramanathan"

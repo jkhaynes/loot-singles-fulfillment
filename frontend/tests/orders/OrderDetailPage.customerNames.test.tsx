@@ -25,6 +25,8 @@ vi.mock('../../src/features/orders/ordersApi', async (original) => ({
   ...(await original<typeof import('../../src/features/orders/ordersApi')>()),
   getOrderDetail: vi.fn(),
   releaseOrder: vi.fn(),
+  claimOrder: vi.fn(),
+  forceReleaseOrder: vi.fn(),
   finishOrder: vi.fn(),
   getOrderLabel: vi.fn(),
 }))
@@ -155,6 +157,31 @@ describe('OrderDetailPage: whose order it is', () => {
 
     expect(await screen.findByText(/^Orders list/)).toHaveTextContent(
       `"takenOff":"${NAME} (${NUMBER})"`,
+    )
+  })
+
+  it.each([
+    [
+      'taken',
+      new ordersApi.OrderAlreadyClaimedError('Alex'),
+      `Alex claimed ${NAME} (${NUMBER}) first.`,
+    ],
+    ['down', new Error('down'), `Couldn't claim ${NAME} (${NUMBER}).`],
+  ])('names the order that could not be claimed: %s', async (_, error, message) => {
+    vi.mocked(ordersApi.claimOrder).mockRejectedValue(error)
+    await renderPage(buildUnclaimedOrder(named), COMPUTER)
+    await userEvent.click(screen.getByRole('button', { name: /^claim/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  })
+
+  it('names the order that could not be released', async () => {
+    vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new Error('down'))
+    await renderPage(buildOrder(named), COMPUTER)
+    await userEvent.click(screen.getByRole('button', { name: 'Release' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `Couldn't release ${NAME} (${NUMBER}).`,
     )
   })
 

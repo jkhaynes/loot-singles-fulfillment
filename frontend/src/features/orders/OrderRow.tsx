@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { OrderFacts, PhoneTypeIcon } from './OrderFacts'
 import { orderName, orderNameAndNumber } from './orderName'
+import { OrderNumberLine } from './OrderNumberLine'
 import { orderStatusNames } from './ordersApi'
 import type { OrderListItem } from './ordersApi'
 
@@ -43,7 +44,7 @@ export function OrderRow({
             </Link>
             <PhoneTypeIcon type={order.fulfillmentType} />
           </p>
-          {order.customerName && <p className="small secondary">{order.tcgplayerOrderId}</p>}
+          <OrderNumberLine order={order} />
         </div>
         <div className="order__facts">
           <span className="order__status" data-status={order.status}>
