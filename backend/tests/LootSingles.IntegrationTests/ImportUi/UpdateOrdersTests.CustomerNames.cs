@@ -117,6 +117,103 @@ public sealed partial class UpdateOrdersTests
         Assert.Null((await NamesAsync(store))[Number(1)]);
     }
 
+    [Fact]
+    public async Task Closing_an_order_deletes_its_customers_name()
+    {
+        await using var store = await Store.OpenAsync();
+        await store.SeedAsync([1, 2, 5], customerName: "Known Here");
+        store.SetStatus(1, Shipped);
+        store.SetStatus(2, Cancelled);
+
+        await store.UpdateAsync();
+
+        Assert.NotNull((await store.RowAsync(1)).ClosedAt);
+        Assert.Null((await store.RowAsync(1)).CustomerName);
+        Assert.NotNull((await store.RowAsync(2)).ClosedAt);
+        Assert.Null((await store.RowAsync(2)).CustomerName);
+        Assert.Equal("Dana Whitlock", (await store.RowAsync(5)).CustomerName);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_held_closed_order_keeps_its_name_until_it_is_released(bool isForced)
+    {
+        await using var store = await Store.OpenAsync();
+        await store.SeedAsync([1], customerName: "Priya Ramanathan");
+        using var picker = await store.LoginAsync("picker");
+        var (id, _) = await ClaimAsync(store, picker, 1);
+        store.SetStatus(1, Shipped);
+
+        await store.UpdateAsync();
+
+        Assert.NotNull((await store.RowAsync(1)).ClosedAt);
+        Assert.Equal("Priya Ramanathan", (await NamesAsync(store))[Number(1)]);
+
+        Assert.Equal(
+            System.Net.HttpStatusCode.OK,
+            isForced
+                ? await PostAsync(store.Client, $"{id}/force-release")
+                : await PostAsync(picker, $"{id}/release")
+        );
+        Assert.Null((await store.RowAsync(1)).CustomerName);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Releasing_an_open_order_keeps_its_name(bool isForced)
+    {
+        await using var store = await Store.OpenAsync();
+        await store.SeedAsync([1], customerName: "Priya Ramanathan");
+        using var picker = await store.LoginAsync("picker");
+        var (id, _) = await ClaimAsync(store, picker, 1);
+
+        Assert.Equal(
+            System.Net.HttpStatusCode.OK,
+            isForced
+                ? await PostAsync(store.Client, $"{id}/force-release")
+                : await PostAsync(picker, $"{id}/release")
+        );
+
+        Assert.Equal("Priya Ramanathan", (await NamesAsync(store))[Number(1)]);
+    }
+
+    [Fact]
+    public async Task An_order_that_is_open_again_comes_back_with_its_name()
+    {
+        await using var store = await Store.OpenAsync();
+        await store.SeedAsync([1], customerName: "Priya Ramanathan");
+        await store.SeedAsync([2], source: OrderImportSource.PackingSlipPdf);
+        await store.SeedAsync([8]); // TCGplayer gives no name for this one.
+        store.Tcgplayer.OpenOrderNumbers = [Number(1), Number(2), Number(8)];
+        store.SetStatus(1, Shipped);
+        store.SetStatus(2, Shipped);
+        store.SetStatus(8, Shipped);
+        await store.UpdateAsync();
+        Assert.Null((await store.RowAsync(1)).CustomerName);
+        store.SetStatus(1, 2); // Ready To Ship
+        store.SetStatus(2, 2);
+        store.SetStatus(8, 2);
+        var requestsBefore = store.Tcgplayer.Requests.Count;
+
+        var result = await store.UpdateAsync();
+
+        Assert.Equal(3, result.GetProperty("reopenedCount").GetInt32());
+        var names = await NamesAsync(store);
+        Assert.Equal("Priya Ramanathan", names[Number(1)]);
+        Assert.Null(names[Number(2)]);
+        Assert.Null(names[Number(8)]);
+        // The same requests as before names, two orders at a time: the open orders' details, then
+        // the closed ones' own.
+        Assert.Equal(
+            4,
+            store
+                .Tcgplayer.Requests.Skip(requestsBefore)
+                .Count(request => request.Route == "details")
+        );
+    }
+
     private static void SetCustomer(Store store, int index, string? firstName, string? lastName) =>
         store.Tcgplayer.Edit(
             Number(index),

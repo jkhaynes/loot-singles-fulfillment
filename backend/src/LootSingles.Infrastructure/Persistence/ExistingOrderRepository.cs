@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using LootSingles.Application.Import;
 using LootSingles.Domain.Orders;
 using LootSingles.Infrastructure.Persistence.Configurations;
@@ -58,9 +59,10 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
         {
             var type = state.FulfillmentType ?? order.FulfillmentType;
             var orderedAt = state.OrderedAt ?? order.OrderedAt;
-            // An order from a packing slip never gets a name (026).
+            // An order from a packing slip never gets a name, and one being closed needs no new one
+            // (026).
             var customerName =
-                order.ImportSource == OrderImportSource.TcgplayerApi
+                order.ImportSource == OrderImportSource.TcgplayerApi && state.CloseReason is null
                     ? state.CustomerName ?? order.CustomerName
                     : order.CustomerName;
             var isCorrected =
@@ -132,19 +134,42 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
             .Select(order => order.TcgplayerOrderId)
             .ToListAsync(cancellationToken);
 
-    public Task<int> ReopenAsync(
-        IReadOnlyList<string> orderNumbers,
+    public async Task<int> ReopenAsync(
+        IReadOnlyList<TcgplayerOrderState> states,
         CancellationToken cancellationToken
-    ) =>
-        context
-            .Orders.IgnoreQueryFilters([OrderConfiguration.ClosedFilter])
-            .Where(order => order.ClosedAt != null && orderNumbers.Contains(order.TcgplayerOrderId))
-            .ExecuteUpdateAsync(
-                set =>
-                    set.SetProperty(order => order.ClosedAt, (DateTimeOffset?)null)
-                        .SetProperty(order => order.CloseReason, (CloseReason?)null),
-                cancellationToken
-            );
+    )
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(
+            cancellationToken
+        );
+
+        var reopenedCount = 0;
+        // Always in the same order: two updates at once can't deadlock.
+        foreach (var state in states.OrderBy(state => state.OrderNumber, StringComparer.Ordinal))
+        {
+            reopenedCount += await context
+                .Orders.IgnoreQueryFilters([OrderConfiguration.ClosedFilter])
+                .Where(order =>
+                    order.ClosedAt != null && order.TcgplayerOrderId == state.OrderNumber
+                )
+                .ExecuteUpdateAsync(
+                    set =>
+                        set.SetProperty(order => order.ClosedAt, (DateTimeOffset?)null)
+                            .SetProperty(order => order.CloseReason, (CloseReason?)null)
+                            .SetProperty(
+                                order => order.CustomerName,
+                                order =>
+                                    order.ImportSource == OrderImportSource.TcgplayerApi
+                                        ? state.CustomerName ?? order.CustomerName
+                                        : order.CustomerName
+                            ),
+                    cancellationToken
+                );
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return reopenedCount;
+    }
 
     private async Task UpdateAsync(
         int orderId,
@@ -157,13 +182,17 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
     )
     {
         DateTimeOffset? closedAt = closeReason is null ? null : now;
+        // Closing hides an order nobody holds, and a hidden order keeps no customer's name (026).
+        Expression<Func<Order, string?>> nameAfterWrite = closeReason is null
+            ? _ => customerName
+            : order => order.ClaimedByEmployeeId == null ? null : order.CustomerName;
         await context
             .Orders.Where(order => order.Id == orderId && order.ClosedAt == null)
             .ExecuteUpdateAsync(
                 set =>
                     set.SetProperty(order => order.FulfillmentType, type)
                         .SetProperty(order => order.OrderedAt, orderedAt)
-                        .SetProperty(order => order.CustomerName, customerName)
+                        .SetProperty(order => order.CustomerName, nameAfterWrite)
                         .SetProperty(order => order.ClosedAt, closedAt)
                         .SetProperty(order => order.CloseReason, closeReason),
                 cancellationToken

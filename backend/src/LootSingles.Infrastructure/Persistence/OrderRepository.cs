@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using LootSingles.Application.Orders;
 using LootSingles.Application.Persistence;
 using LootSingles.Domain.Orders;
@@ -111,6 +112,10 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
         );
     }
 
+    // Releasing a closed order is what hides it, and a hidden order keeps no customer's name (026).
+    private static readonly Expression<Func<Order, string?>> NameAfterRelease = order =>
+        order.ClosedAt != null ? null : order.CustomerName;
+
     public Task<ClaimAttemptResult> ReleaseAsync(
         int orderId,
         int actorEmployeeId,
@@ -129,6 +134,7 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
                             setters
                                 .SetProperty(order => order.ClaimedByEmployeeId, (int?)null)
                                 .SetProperty(order => order.ClaimedAt, (DateTimeOffset?)null)
+                                .SetProperty(order => order.CustomerName, NameAfterRelease)
                                 .SetProperty(
                                     order => order.HasBeenFinished,
                                     order => order.HasBeenFinished || isFinished
@@ -159,6 +165,7 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
                             setters
                                 .SetProperty(order => order.ClaimedByEmployeeId, (int?)null)
                                 .SetProperty(order => order.ClaimedAt, (DateTimeOffset?)null)
+                                .SetProperty(order => order.CustomerName, NameAfterRelease)
                                 .SetProperty(
                                     order => order.Status,
                                     OrderStatusComputation.FromCurrentLines(

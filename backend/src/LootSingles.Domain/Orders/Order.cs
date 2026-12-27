@@ -33,8 +33,9 @@ public class Order
 
     /// <summary>
     /// The customer's name, for staff to match an order to its sleeve (026). Only orders imported
-    /// through the TCGplayer API have one, and not every one of those: null means not known. Never
-    /// put it in a log or on a label.
+    /// through the TCGplayer API have one, and not every one of those: null means not known. Whatever
+    /// hides an order (deleting it, or closing it once nobody holds it) clears the name in the same
+    /// write. Never put it in a log or on a label.
     /// </summary>
     public string? CustomerName { get; set; }
 

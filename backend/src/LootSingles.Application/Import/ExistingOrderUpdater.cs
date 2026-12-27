@@ -63,9 +63,9 @@ public sealed class ExistingOrderUpdater(
         var states = await feed.GetOrderStatesAsync(closed, cancellationToken);
         var reopenedCount = await repository.ReopenAsync(
             [
-                .. states
-                    .Where(state => state.FulfillmentType is not null && state.CloseReason is null)
-                    .Select(state => state.OrderNumber),
+                .. states.Where(state =>
+                    state.FulfillmentType is not null && state.CloseReason is null
+                ),
             ],
             cancellationToken
         );
@@ -145,7 +145,12 @@ public interface IExistingOrderRepository
         CancellationToken cancellationToken
     );
 
-    /// <summary>Opens the closed orders among those given.</summary>
+    /// <summary>
+    /// Opens the closed orders among those given, with the customer's name, which closing deleted.
+    /// </summary>
     /// <returns>How many it opened.</returns>
-    Task<int> ReopenAsync(IReadOnlyList<string> orderNumbers, CancellationToken cancellationToken);
+    Task<int> ReopenAsync(
+        IReadOnlyList<TcgplayerOrderState> states,
+        CancellationToken cancellationToken
+    );
 }
