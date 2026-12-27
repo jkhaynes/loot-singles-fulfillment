@@ -4,9 +4,10 @@ using System.Text.Json.Serialization;
 namespace LootSingles.Infrastructure.Tcgplayer;
 
 // TCGplayer response DTOs (data-model.md, "TCGplayer adapter types"). Each declares ONLY the fields
-// the import reads. There is deliberately no customer, shippingAddress, email, name or orderValue
-// property anywhere, so those values are never bound into objects (FR-017). Every field is
-// nullable: a missing value must surface as missing, never as a default that looks real.
+// the import reads. The customer's name is the only customer value read (026); there is deliberately
+// no email, shippingAddress or orderValue property anywhere, so those values are never bound into
+// objects (020 FR-017). Every field is nullable: a missing value must surface as missing, never as a
+// default that looks real.
 
 /// <summary>One row of <c>GET /stores/{storeKey}/orders/{orderNumbers}</c>.</summary>
 public sealed record TcgplayerOrderDetails
@@ -31,6 +32,11 @@ public sealed record TcgplayerOrderDetails
     /// </summary>
     [JsonPropertyName("orderedOn")]
     public JsonElement? OrderedOn { get; init; }
+
+    /// <summary>The customer's name, or null when TCGplayer gives none (026).</summary>
+    [JsonPropertyName("customer")]
+    [JsonConverter(typeof(TcgplayerCustomerNameConverter))]
+    public string? CustomerName { get; init; }
 
     /// <summary>Total units in the order: the sum of line quantities (live-confirmed 2026-10-09).</summary>
     [JsonPropertyName("productCount")]

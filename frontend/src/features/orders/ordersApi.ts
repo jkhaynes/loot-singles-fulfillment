@@ -9,6 +9,7 @@ export const fulfillmentTypeNames: Record<FulfillmentType, string> = {
 export interface OrderListItem {
   orderId: number
   tcgplayerOrderId: string
+  customerName: string | null
   status: OrderStatus
   fulfillmentType: FulfillmentType
   /** Every copy of every card. */

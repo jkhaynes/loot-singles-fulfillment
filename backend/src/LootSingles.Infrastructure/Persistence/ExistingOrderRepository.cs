@@ -41,6 +41,8 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
                 order.TcgplayerOrderId,
                 order.FulfillmentType,
                 order.OrderedAt,
+                order.CustomerName,
+                order.ImportSource,
             })
             .ToDictionaryAsync(order => order.TcgplayerOrderId, cancellationToken);
 
@@ -56,11 +58,27 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
         {
             var type = state.FulfillmentType ?? order.FulfillmentType;
             var orderedAt = state.OrderedAt ?? order.OrderedAt;
-            var isCorrected = type != order.FulfillmentType || orderedAt != order.OrderedAt;
+            // An order from a packing slip never gets a name (026).
+            var customerName =
+                order.ImportSource == OrderImportSource.TcgplayerApi
+                    ? state.CustomerName ?? order.CustomerName
+                    : order.CustomerName;
+            var isCorrected =
+                type != order.FulfillmentType
+                || orderedAt != order.OrderedAt
+                || customerName != order.CustomerName;
             if (!isCorrected && state.CloseReason is null)
                 continue;
 
-            await UpdateAsync(order.Id, type, orderedAt, state.CloseReason, now, cancellationToken);
+            await UpdateAsync(
+                order.Id,
+                type,
+                orderedAt,
+                customerName,
+                state.CloseReason,
+                now,
+                cancellationToken
+            );
             if (isCorrected)
                 correctedCount++;
             if (state.CloseReason is not null)
@@ -132,6 +150,7 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
         int orderId,
         FulfillmentType type,
         DateTimeOffset? orderedAt,
+        string? customerName,
         CloseReason? closeReason,
         DateTimeOffset now,
         CancellationToken cancellationToken
@@ -144,6 +163,7 @@ public sealed class ExistingOrderRepository(LootSinglesDbContext context) : IExi
                 set =>
                     set.SetProperty(order => order.FulfillmentType, type)
                         .SetProperty(order => order.OrderedAt, orderedAt)
+                        .SetProperty(order => order.CustomerName, customerName)
                         .SetProperty(order => order.ClosedAt, closedAt)
                         .SetProperty(order => order.CloseReason, closeReason),
                 cancellationToken

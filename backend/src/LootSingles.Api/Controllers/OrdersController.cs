@@ -359,6 +359,7 @@ public sealed class OrdersController(
                 .Select(order => new OrderResponse(
                     order.OrderId,
                     order.TcgplayerOrderId,
+                    order.CustomerName,
                     order.Status,
                     order.FulfillmentType,
                     order.CardCount,
@@ -460,6 +461,7 @@ public sealed class OrdersController(
 public sealed record OrderResponse(
     int OrderId,
     string TcgplayerOrderId,
+    string? CustomerName,
     OrderStatus Status,
     FulfillmentType FulfillmentType,
     int CardCount,

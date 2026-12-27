@@ -426,6 +426,7 @@ public sealed class OrdersControllerTests
                         "cardCount",
                         "claimedByEmployeeId",
                         "claimedByEmployeeName",
+                        "customerName",
                         "fulfillmentType",
                         "orderedAt",
                         "orderId",
@@ -441,7 +442,6 @@ public sealed class OrdersControllerTests
                 );
             }
         );
-        Assert.DoesNotContain("customer", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("address", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("importAttempt", json, StringComparison.OrdinalIgnoreCase);
     }

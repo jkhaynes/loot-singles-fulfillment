@@ -85,6 +85,7 @@ public sealed class ExistingOrderUpdater(
 /// <summary>What TCGplayer says about an order that is already here.</summary>
 /// <param name="FulfillmentType">Null when TCGplayer doesn't say.</param>
 /// <param name="OrderedAt">Null when TCGplayer gives no usable date.</param>
+/// <param name="CustomerName">Null when TCGplayer gives no name (026).</param>
 /// <param name="CloseReason">
 /// Null when the order is still open, or its status is missing or not one that closes an order.
 /// </param>
@@ -92,11 +93,12 @@ public sealed record TcgplayerOrderState(
     string OrderNumber,
     FulfillmentType? FulfillmentType,
     DateTimeOffset? OrderedAt,
+    string? CustomerName,
     CloseReason? CloseReason
 );
 
 /// <param name="Closed">The orders this update closed, oldest order number first.</param>
-/// <param name="CorrectedCount">Orders whose type or customer order time was changed.</param>
+/// <param name="CorrectedCount">Orders whose type, order time or customer name was changed.</param>
 public sealed record ExistingOrderChanges(IReadOnlyList<ClosedOrder> Closed, int CorrectedCount)
 {
     public static ExistingOrderChanges None { get; } = new([], 0);
@@ -128,7 +130,7 @@ public interface IExistingOrderRepository
     Task<IReadOnlyList<string>> GetNotClosedOrderNumbersAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Corrects types and order times and closes finished and cancelled orders, all together or
+    /// Corrects types, order times and customer names and closes finished and cancelled orders, all together or
     /// not at all.
     /// </summary>
     Task<ExistingOrderChanges> ApplyAsync(

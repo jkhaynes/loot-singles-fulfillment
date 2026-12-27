@@ -73,6 +73,7 @@ public sealed class ExistingOrderRepositoryTests(
                             order.TcgplayerOrderId,
                             FulfillmentType.Shipping,
                             OrderedAt: null,
+                            CustomerName: null,
                             CloseReason.Cancelled
                         ),
                     ],

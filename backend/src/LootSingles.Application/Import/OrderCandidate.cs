@@ -12,6 +12,7 @@ namespace LootSingles.Application.Import;
 /// In-store pickup or shipping. Null means the source didn't say, and the validator rejects it.
 /// </param>
 /// <param name="OrderedAt">When the customer ordered, or null when the source doesn't say.</param>
+/// <param name="CustomerName">The customer's name, or null when the source doesn't say (026).</param>
 /// <param name="RejectedBySource">
 /// An adapter-level rejection (for example a PDF line without a collector number). When set, the
 /// validator returns it as-is and does not run its own rules.
@@ -21,6 +22,7 @@ public sealed record OrderCandidate(
     IReadOnlyList<OrderLineCandidate> Lines,
     FulfillmentType? FulfillmentType = null,
     DateTimeOffset? OrderedAt = null,
+    string? CustomerName = null,
     (FailureType Type, string Message)? RejectedBySource = null
 );
 

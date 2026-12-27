@@ -30,6 +30,7 @@ function order(orderId: number, overrides: Partial<OrderListItem> = {}): OrderLi
   return {
     orderId,
     tcgplayerOrderId: `SYN-${orderId}`,
+    customerName: null,
     status: 'ready',
     fulfillmentType: 'shipping',
     cardCount: 4,

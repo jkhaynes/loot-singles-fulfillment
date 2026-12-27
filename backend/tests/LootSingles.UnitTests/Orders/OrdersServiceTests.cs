@@ -25,6 +25,7 @@ public sealed class OrdersServiceTests
             new(
                 2,
                 "ORDER-2",
+                null,
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
                 4,
@@ -33,6 +34,7 @@ public sealed class OrdersServiceTests
             new(
                 1,
                 "ORDER-1",
+                null,
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
                 4,
@@ -54,6 +56,7 @@ public sealed class OrdersServiceTests
             new(
                 1,
                 "ORDER-1",
+                null,
                 OrderStatus.InProgress,
                 FulfillmentType.Shipping,
                 4,
@@ -64,6 +67,7 @@ public sealed class OrdersServiceTests
             new(
                 2,
                 "ORDER-2",
+                null,
                 OrderStatus.Ready,
                 FulfillmentType.Shipping,
                 4,

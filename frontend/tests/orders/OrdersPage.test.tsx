@@ -34,6 +34,7 @@ function order(tcgplayerOrderId: string, overrides: Partial<OrderListItem> = {})
   return {
     orderId: nextId++,
     tcgplayerOrderId,
+    customerName: null,
     status: 'ready',
     fulfillmentType: 'shipping',
     cardCount: 4,
@@ -111,6 +112,30 @@ describe('OrdersPage', () => {
     // No known order time means no time, never the import time (023).
     expect(second.querySelector('time')).toBeNull()
   })
+
+  it.each([PHONE, COMPUTER])(
+    'leads each row with the customer, then the order number, at %i px',
+    async (width) => {
+      await renderPage(
+        [order('SHIP-1', { customerName: 'Priya Ramanathan' }), order('SHIP-2')],
+        width,
+      )
+
+      const named = row('Priya Ramanathan (SHIP-1)')
+      expect(within(named).getByRole('link', { name: 'Priya Ramanathan' })).toHaveAttribute(
+        'href',
+        expect.stringMatching(/^\/orders\/\d+$/),
+      )
+      expect(within(named).getByText('SHIP-1')).toBeInTheDocument()
+      expect(
+        within(named).getByRole('button', { name: 'Claim Priya Ramanathan (SHIP-1)' }),
+      ).toBeInTheDocument()
+
+      // Without a name the number takes its place, and is not said twice.
+      expect(within(row('SHIP-2')).getByRole('link', { name: 'SHIP-2' })).toBeInTheDocument()
+      expect(within(row('SHIP-2')).getAllByText('SHIP-2')).toHaveLength(1)
+    },
+  )
 
   it('says "cards" on a phone, where there is no column heading', async () => {
     await renderPage([order('MANY', { cardCount: 12 }), order('ONE', { cardCount: 1 })], PHONE)

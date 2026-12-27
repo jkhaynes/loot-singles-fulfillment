@@ -235,6 +235,7 @@ public sealed class OrderRepository(LootSinglesDbContext context) : IOrderReposi
             .Select(order => new OrderListItem(
                 order.Id,
                 order.TcgplayerOrderId,
+                order.CustomerName,
                 order.Status,
                 order.FulfillmentType,
                 order.OrderLines.Sum(line => line.Quantity),
