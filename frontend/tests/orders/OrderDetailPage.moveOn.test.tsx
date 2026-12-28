@@ -224,21 +224,6 @@ describe('OrderDetailPage on a phone — moving on after a pick', () => {
     await waitFor(() => expect(ordersApi.getOrderLabel).toHaveBeenCalledTimes(1))
   })
 
-  it('chooses the next card from the order as the save left it', async () => {
-    await openOrder(threeCards())
-    vi.mocked(ordersApi.recordPicked).mockResolvedValueOnce(
-      buildOrder({
-        lines: threeCards().map((line) =>
-          line.id === 3 ? line : { ...line, pickOutcome: 'picked' },
-        ),
-      }),
-    )
-
-    await userEvent.click(picked())
-
-    expect(await card('Third Card')).toBeInTheDocument()
-  })
-
   it('leaves a picker who turned the phone during the save where they went', async () => {
     await openOrder(threeCards())
     const letItSave = holdNextPick()

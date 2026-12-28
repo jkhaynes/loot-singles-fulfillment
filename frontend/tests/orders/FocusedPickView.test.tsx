@@ -12,7 +12,7 @@ function renderView(
 ) {
   const props = {
     groups: groupOrderLines(lines),
-    recordingLineId: null,
+    savingLineIds: new Set<number>(),
     isFinishing: false,
     onPicked: vi.fn(),
     onReportIssue: vi.fn(),
@@ -187,7 +187,7 @@ describe('FocusedPickView — recording is explicit', () => {
 
   it('says it is recording while the request is in flight', () => {
     const lines = oneBox()
-    renderView(lines, { recordingLineId: lines[0].id })
+    renderView(lines, { savingLineIds: new Set([lines[0].id]) })
 
     expect(screen.getByRole('button', { name: /recording/i })).toBeDisabled()
   })
@@ -662,7 +662,7 @@ describe('FocusedPickView — correcting a report (018 US3)', () => {
     const { rerender, props } = renderView(lines)
 
     await openSheet(user)
-    rerender(<FocusedPickView {...props} recordingLineId={lines[0].id} />)
+    rerender(<FocusedPickView {...props} savingLineIds={new Set([lines[0].id])} />)
 
     expect(within(sheet()).getByRole('button', { name: 'Resolved' })).toBeDisabled()
     expect(within(sheet()).getByRole('button', { name: 'Edit report' })).toBeDisabled()
@@ -676,7 +676,7 @@ describe('FocusedPickView — correcting a report (018 US3)', () => {
 
     await openSheet(user)
     await user.click(within(sheet()).getByRole('button', { name: 'Resolved' }))
-    rerender(<FocusedPickView {...props} recordingLineId={null} />)
+    rerender(<FocusedPickView {...props} savingLineIds={new Set()} />)
 
     expect(sheet()).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Card Not Found' })).toBeInTheDocument()

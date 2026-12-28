@@ -283,8 +283,20 @@ export async function getOrderDetail(orderId: number): Promise<OrderDetail> {
   return (await response.json()) as OrderDetail
 }
 
-async function isOrderClosed(conflict: Response): Promise<boolean> {
-  return ((await conflict.json()) as { error: string }).error === 'order_closed'
+async function conflictReason(conflict: Response): Promise<string> {
+  return ((await conflict.json()) as { error: string }).error
+}
+
+/** Why a pick or a report was refused. */
+async function outcomeRefusal(conflict: Response): Promise<Error> {
+  switch (await conflictReason(conflict)) {
+    case 'order_closed':
+      return new OrderClosedError()
+    case 'order_already_packed':
+      return new OrderAlreadyPackedError()
+    default:
+      return new NotYourClaimError()
+  }
 }
 
 export async function recordPicked(orderId: number, lineId: number): Promise<OrderDetail> {
@@ -298,7 +310,7 @@ export async function recordPicked(orderId: number, lineId: number): Promise<Ord
   }
 
   if (response.status === 409) {
-    throw (await isOrderClosed(response)) ? new OrderClosedError() : new NotYourClaimError()
+    throw await outcomeRefusal(response)
   }
 
   if (!response.ok) {
@@ -325,7 +337,7 @@ export async function reportIssue(
   }
 
   if (response.status === 409) {
-    throw (await isOrderClosed(response)) ? new OrderClosedError() : new NotYourClaimError()
+    throw await outcomeRefusal(response)
   }
 
   if (!response.ok) {
@@ -375,7 +387,9 @@ export async function getOrderLabel(orderId: number): Promise<LabelContent> {
   }
 
   if (response.status === 409) {
-    throw (await isOrderClosed(response)) ? new OrderClosedError() : new OrderNotStartedError()
+    throw (await conflictReason(response)) === 'order_closed'
+      ? new OrderClosedError()
+      : new OrderNotStartedError()
   }
 
   if (!response.ok) {

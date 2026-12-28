@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -18,6 +18,8 @@ import {
   pullLabel,
   OrderNotFoundError,
   OrderClosedError,
+  NotYourClaimError,
+  OrderAlreadyPackedError,
 } from './ordersApi'
 import type { OrderClaimUpdate, OrderDetail, ReportIssueRequest } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
@@ -89,8 +91,15 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const navigate = useNavigate()
   const { employee } = useAuth()
   const [order, setOrder] = useState<OrderDetail | null>(null)
+  /** The order as it now stands, for a reply that arrives after other changes to it. */
+  const latestOrder = useRef<OrderDetail | null>(null)
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [attempt, setAttempt] = useState(0)
+  /**
+   * How often the order was read again. A save begun before the last time has nothing left to say:
+   * the page already shows what became of the order (027).
+   */
+  const rereads = useRef(0)
   /** A message, or a whole alert. */
   const [actionError, setActionError] = useState<ReactNode | null>(null)
   const [isClaiming, setIsClaiming] = useState(false)
@@ -104,8 +113,13 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const pendingWrites = useRef(new Set<Promise<unknown>>())
   const [isReleasing, setIsReleasing] = useState(false)
   const [isForceReleasing, setIsForceReleasing] = useState(false)
-  const [recordingLineId, setRecordingLineId] = useState<number | null>(null)
+  const [savingLineIds, setSavingLineIds] = useState<ReadonlySet<number>>(new Set())
   const [issueFormLineId, setIssueFormLineId] = useState<number | null>(null)
+
+  const showOrder = useCallback((shown: OrderDetail | null) => {
+    latestOrder.current = shown
+    setOrder(shown)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -113,14 +127,14 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     getOrderDetail(orderId)
       .then((result) => {
         if (!cancelled) {
-          setOrder(result)
+          showOrder(result)
           setLoadState('loaded')
         }
       })
       .catch((error: unknown) => {
         if (!cancelled) {
           // Also after a second read: nothing of the first one may stay beside the message.
-          setOrder(null)
+          showOrder(null)
           setLoadState(error instanceof OrderNotFoundError ? 'not-found' : 'error')
         }
       })
@@ -128,9 +142,10 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     return () => {
       cancelled = true
     }
-  }, [orderId, attempt])
+  }, [orderId, attempt, showOrder])
 
   function retry() {
+    rereads.current += 1
     setLoadState('loading')
     setAttempt((count) => count + 1)
   }
@@ -138,15 +153,18 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   /**
    * The order changed while this page was open, and what it shows is no longer true. Returns
    * whether the error was that. A deleted order is gone for good (FR-018): the stale lines make
-   * way for the not-found state. A closed one is read again, to say why it was closed (023).
+   * way for the not-found state. A closed one is read again, to say why it was closed (023), and
+   * so is one whose claim was lost, to show who has it: trying again could never work (027).
    */
-  function showIfGoneOrClosed(error: unknown): boolean {
-    if (error instanceof OrderClosedError) {
+  function handleStaleOrder(error: unknown): boolean {
+    if (error instanceof OrderClosedError || error instanceof NotYourClaimError) {
+      // Whatever went wrong before is about the order as it was.
+      setActionError(null)
       retry()
       return true
     }
     if (!(error instanceof OrderNotFoundError)) return false
-    setOrder(null)
+    showOrder(null)
     setLoadState('not-found')
     return true
   }
@@ -158,18 +176,21 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     })
   }
 
-  /** Giving up an order without finishing it. */
-  async function handleRelease() {
-    if (!order) return
+  /** Giving up an order without finishing it. Answers whether it was given up. */
+  async function handleRelease(): Promise<boolean> {
+    if (!order) return false
 
     setIsReleasing(true)
     setActionError(null)
     try {
       // Back to the list so the picker can claim the next order (PO decision 2026-09-19).
       openList(order, await releaseOrder(order.orderId))
+      return true
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return
-      setActionError(`Couldn't release ${orderNameAndNumber(order)}. Try refreshing the page.`)
+      if (!handleStaleOrder(error)) {
+        setActionError(`Couldn't release ${orderNameAndNumber(order)}. Try refreshing the page.`)
+      }
+      return false
     } finally {
       setIsReleasing(false)
     }
@@ -197,7 +218,14 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     // The label must describe every outcome the picker recorded, including one still being saved.
     // Settled, not resolved: a write that failed has already said so, and the label then reports
     // what the server actually holds.
+    const rereadsBefore = rereads.current
     await Promise.allSettled(pendingWrites.current)
+    if (rereads.current !== rereadsBefore) {
+      // One of them was refused for good, so there is nothing left to finish.
+      hasFinishBegun.current = false
+      setIsFinishing(false)
+      return
+    }
 
     try {
       const label = await getOrderLabel(order.orderId)
@@ -212,7 +240,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     } catch (error) {
       hasFinishBegun.current = false
       setIsFinishing(false)
-      if (showIfGoneOrClosed(error)) return
+      if (handleStaleOrder(error)) return
       setActionError(
         error instanceof OrderNotStartedError
           ? 'Nothing has been picked on this order yet. To give it up, release it.'
@@ -235,14 +263,16 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       const claimed = await claimOrder(order.orderId)
       // Cards looked at before claiming don't move where picking starts.
       setPickingLineId(null)
-      setOrder({
+      // Nor does a report left open when the order was lost.
+      setIssueFormLineId(null)
+      showOrder({
         ...order,
         status: claimed.status,
         claimedByEmployeeId: claimed.claimedByEmployeeId,
         claimedByEmployeeName: claimed.claimedByEmployeeName,
       })
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return
+      if (handleStaleOrder(error)) return
       if (error instanceof OrderAlreadyClaimedError) {
         setActionError(
           `${error.claimedByEmployeeName ?? 'Someone else'} claimed ${orderNameAndNumber(order)} first.`,
@@ -274,14 +304,14 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         openList(order, updated)
         return
       }
-      setOrder({
+      showOrder({
         ...order,
         status: updated.status,
         claimedByEmployeeId: updated.claimedByEmployeeId,
         claimedByEmployeeName: updated.claimedByEmployeeName,
       })
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return
+      if (handleStaleOrder(error)) return
       setActionError(
         `Couldn't force-release ${orderNameAndNumber(order)}. Try refreshing the page.`,
       )
@@ -291,19 +321,25 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   }
 
   /**
-   * Card images are resolved only when the order is opened — a recorded outcome cannot change
-   * them, so the server leaves `imageUrl` null on these responses rather than re-resolving every
-   * line against the catalog providers on every tap. Carry over the ones already loaded.
+   * Shows one saved line, and answers with the order as it now stands. Only that line: another
+   * save may have finished since the server wrote this reply (027).
+   *
+   * Card images are resolved only when the order is opened. A recorded outcome cannot change
+   * them, so the server leaves `imageUrl` null here, and the one already loaded is kept.
    */
-  function withLoadedImages(updated: OrderDetail, previous: OrderDetail): OrderDetail {
-    const imageUrlsByLineId = new Map(previous.lines.map((line) => [line.id, line.imageUrl]))
-    return {
-      ...updated,
-      lines: updated.lines.map((line) => ({
-        ...line,
-        imageUrl: line.imageUrl ?? imageUrlsByLineId.get(line.id) ?? null,
-      })),
+  function showSavedLine(reply: OrderDetail, lineId: number): OrderDetail | null {
+    const current = latestOrder.current
+    const saved = reply.lines.find((line) => line.id === lineId)
+    if (!current || !saved) return current
+
+    const updated = {
+      ...current,
+      lines: current.lines.map((line) =>
+        line.id === lineId ? { ...saved, imageUrl: saved.imageUrl ?? line.imageUrl } : line,
+      ),
     }
+    showOrder(updated)
+    return updated
   }
 
   function tracked<T>(write: Promise<T>): Promise<T> {
@@ -313,44 +349,53 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     return write
   }
 
-  // Neither handlePicked nor handleReportIssue records anything once Finish has begun: it would be
-  // saved without the label knowing.
-
-  /** Answers with the order once the pick is saved, or null when it wasn't (025). */
-  async function handlePicked(lineId: number): Promise<OrderDetail | null> {
+  /**
+   * Saves one line's outcome. Answers with the order as it then stands, or null when it wasn't
+   * saved. Nothing is recorded once Finish has begun: it would be saved without the label knowing.
+   */
+  async function saveLine(
+    lineId: number,
+    send: (orderId: number) => Promise<OrderDetail>,
+    failure: string,
+  ): Promise<OrderDetail | null> {
     if (!order || hasFinishBegun.current) return null
 
-    setRecordingLineId(lineId)
+    const rereadsBefore = rereads.current
+    setSavingLineIds((ids) => new Set(ids).add(lineId))
     setActionError(null)
     try {
-      const saved = withLoadedImages(await tracked(recordPicked(order.orderId, lineId)), order)
-      setOrder(saved)
-      setIssueFormLineId(null)
-      return saved
+      const updated = showSavedLine(await tracked(send(order.orderId)), lineId)
+      // Another line's form may be open by now, with a report half written.
+      setIssueFormLineId((openLineId) => (openLineId === lineId ? null : openLineId))
+      return updated
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return null
-      setActionError("Couldn't record that pick. Try refreshing the page.")
+      if (rereads.current !== rereadsBefore) return null
+      if (error instanceof OrderAlreadyPackedError) {
+        // Its picker may still hold it, and would otherwise see no difference.
+        setActionError(`${orderNameAndNumber(order)} can no longer be picked.`)
+        retry()
+      } else if (!handleStaleOrder(error)) {
+        setActionError(failure)
+      }
       return null
     } finally {
-      setRecordingLineId(null)
+      setSavingLineIds((ids) => new Set([...ids].filter((id) => id !== lineId)))
     }
   }
 
-  async function handleReportIssue(lineId: number, request: ReportIssueRequest) {
-    if (!order || hasFinishBegun.current) return
+  const handlePicked = (lineId: number) =>
+    saveLine(
+      lineId,
+      (id) => recordPicked(id, lineId),
+      "Couldn't record that pick. Try refreshing the page.",
+    )
 
-    setRecordingLineId(lineId)
-    setActionError(null)
-    try {
-      setOrder(withLoadedImages(await tracked(reportIssue(order.orderId, lineId, request)), order))
-      setIssueFormLineId(null)
-    } catch (error) {
-      if (showIfGoneOrClosed(error)) return
-      setActionError("Couldn't report that issue. Try refreshing the page.")
-    } finally {
-      setRecordingLineId(null)
-    }
-  }
+  const handleReportIssue = (lineId: number, request: ReportIssueRequest) =>
+    saveLine(
+      lineId,
+      (id) => reportIssue(id, lineId, request),
+      "Couldn't report that issue. Try refreshing the page.",
+    )
 
   // Once the pick has ended the claim is gone, whatever this page loaded earlier.
   const isMine =
@@ -452,7 +497,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           <PrintLabelButton
             orderId={order.orderId}
             className="btn btn--quiet btn--small"
-            onOrderGone={() => showIfGoneOrClosed(new OrderNotFoundError())}
+            onOrderGone={() => handleStaleOrder(new OrderNotFoundError())}
             onOrderClosed={retry}
           />
         )}
@@ -534,7 +579,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           groups={setGroups}
           initialLineId={pickingLineId}
           onLineChange={setPickingLineId}
-          recordingLineId={recordingLineId}
+          savingLineIds={savingLineIds}
           isFinishing={isFinishing}
           onPicked={handlePicked}
           onReportIssue={handleReportIssue}
@@ -626,7 +671,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                             <button
                               type="button"
                               className="btn"
-                              disabled={recordingLineId === line.id}
+                              disabled={savingLineIds.has(line.id)}
                               onClick={() => handlePicked(line.id)}
                             >
                               Resolved
@@ -634,7 +679,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                             <button
                               type="button"
                               className="btn btn--quiet"
-                              disabled={recordingLineId === line.id}
+                              disabled={savingLineIds.has(line.id)}
                               onClick={() => setIssueFormLineId(line.id)}
                             >
                               Edit report
@@ -652,7 +697,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                           type="button"
                           className="btn"
                           aria-pressed={line.pickOutcome === 'picked'}
-                          disabled={recordingLineId === line.id}
+                          disabled={savingLineIds.has(line.id)}
                           onClick={() => handlePicked(line.id)}
                         >
                           {line.pickOutcome === 'picked' ? (
@@ -667,7 +712,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                           <button
                             type="button"
                             className="btn btn--quiet"
-                            disabled={recordingLineId === line.id}
+                            disabled={savingLineIds.has(line.id)}
                             onClick={() => setIssueFormLineId(line.id)}
                           >
                             Report issue
@@ -678,7 +723,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                     {canRecordOutcome && issueFormLineId === line.id && (
                       <ReportIssueForm
                         lineId={line.id}
-                        isSubmitting={recordingLineId === line.id}
+                        isSubmitting={savingLineIds.has(line.id)}
                         // Edit report starts from the report being changed; a first report starts
                         // blank, as it always has (018 FR-023).
                         initial={line.pickOutcome === 'hasIssue' ? line.currentIssue : null}

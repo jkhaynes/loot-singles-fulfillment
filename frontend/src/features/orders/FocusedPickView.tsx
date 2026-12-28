@@ -37,11 +37,13 @@ export interface FocusedPickViewProps {
   /** The card to start on, for a phone turned away from this view and back; null is the first. */
   initialLineId: number | null
   onLineChange: (lineId: number) => void
-  recordingLineId: number | null
+  /** The cards being saved right now. Only these say so. */
+  savingLineIds: ReadonlySet<number>
   isFinishing: boolean
-  /** Resolves to the order once the pick is saved, or to null when it wasn't. */
+  /** Resolves to the order as it stands once the pick is saved, or to null when it wasn't. */
   onPicked: (lineId: number) => Promise<OrderDetail | null>
-  onReportIssue: (lineId: number, request: ReportIssueRequest) => void
+  /** Resolves as `onPicked` does. */
+  onReportIssue: (lineId: number, request: ReportIssueRequest) => Promise<OrderDetail | null>
   /** The picker has completed the order from the final review. */
   onCompleted: () => void
   onOpenImage: (lineId: number, shownSrc: string) => void
@@ -71,7 +73,7 @@ export function FocusedPickView({
   groups,
   initialLineId,
   onLineChange,
-  recordingLineId,
+  savingLineIds,
   isFinishing,
   onPicked,
   onReportIssue,
@@ -181,7 +183,7 @@ export function FocusedPickView({
     )
   }
 
-  const isRecording = recordingLineId === line.id
+  const isRecording = savingLineIds.has(line.id)
   const isPicked = line.pickOutcome === 'picked'
   const isReported = line.pickOutcome === 'hasIssue'
   // Shown only while the product is still reported (018 research §2): a correction that saves
@@ -296,7 +298,7 @@ export function FocusedPickView({
           onCancel={() => setIsReportingIssue(false)}
           onSubmit={(request) => {
             setIsReportingIssue(false)
-            onReportIssue(line.id, request)
+            void onReportIssue(line.id, request)
           }}
         />
       )}

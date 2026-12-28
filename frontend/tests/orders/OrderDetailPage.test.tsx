@@ -320,7 +320,7 @@ describe('OrderDetailPage', () => {
 
   it('shows an error and keeps the line unconfirmed when recording a pick fails', async () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(claimedOrder([line(1, 'Pikachu', null)]))
-    vi.mocked(ordersApi.recordPicked).mockRejectedValue(new ordersApi.NotYourClaimError())
+    vi.mocked(ordersApi.recordPicked).mockRejectedValue(new Error('network'))
 
     renderPage()
 
@@ -449,7 +449,7 @@ describe('OrderDetailPage', () => {
 
   it('stays on the order and shows an error when releasing fails', async () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(claimedOrder([line(1, 'Pikachu', null)]))
-    vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new ordersApi.NotYourClaimError())
+    vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new Error('network'))
 
     renderPage()
 

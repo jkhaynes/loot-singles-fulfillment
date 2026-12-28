@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   getOrderLabel,
   NotYourClaimError,
+  OrderAlreadyPackedError,
   OrderClosedError,
   OrderNotStartedError,
   recordPicked,
@@ -21,6 +22,8 @@ describe('ordersApi: why the server refused', () => {
   it.each([
     ['a pick', () => recordPicked(1, 2), 'not_your_claim', NotYourClaimError],
     ['a report', () => reportIssue(1, 2, issue), 'not_your_claim', NotYourClaimError],
+    ['a pick', () => recordPicked(1, 2), 'order_already_packed', OrderAlreadyPackedError],
+    ['a report', () => reportIssue(1, 2, issue), 'order_already_packed', OrderAlreadyPackedError],
     ['a label', () => getOrderLabel(1), 'order_not_started', OrderNotStartedError],
   ])(
     'tells a closed order from any other reason for %s',
