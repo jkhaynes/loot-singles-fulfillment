@@ -18,6 +18,8 @@ body.clean .phone { height: 100dvh; }
 .pick__top { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); }
 .pick__top .btn { border-color: transparent; background: transparent; color: var(--color-text-secondary); font-size: var(--font-size-h1); }
 .pick__who { flex: 1; min-width: 0; font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); overflow-wrap: anywhere; }
+.pick__who small { display: block; margin-top: 2px; color: var(--color-text-secondary); font-size: var(--font-size-body-small); font-weight: 400; }
+.pick__who small b { color: var(--color-text-primary); }
 .pick__segs { display: flex; gap: 3px; margin: 0 var(--space-4); }
 .pick__segs i { flex: 1; height: 5px; border-radius: var(--radius-pill); background: var(--color-border-strong); }
 .pick__segs .picked { background: var(--color-success); } .pick__segs .issue { background: var(--color-warning); }
@@ -111,7 +113,7 @@ const TYPES = ['Card Not Found', 'Insufficient Quantity', 'Wrong Card In Locatio
 const REPORT = { type: 'Insufficient Quantity', need: '4', found: '3', note: 'Checked the box twice.' }
 const STATES = [
   ['pick/normal', 'One card'], ['pick/copies', '4 copies'], ['pick/just-picked', 'Just picked'], ['pick/new-set', 'New set'], ['pick/no-image', 'No image, long text'], ['pick/no-number', 'No number'],
-  ['pick/picked', 'Already picked'], ['pick/issue', 'Issue'], ['pick/long-customer', 'Long customer'], ['pick/no-name', 'No customer name'], ['pick/many', '48 products'],
+  ['pick/picked', 'Already picked'], ['pick/issue', 'Issue'], ['pick/long-customer', 'Long customer'], ['pick/no-name', 'No customer name'], ['pick/many', '48 different cards'],
   ['pick/saving', 'Saving'], ['pick/slow', 'Slow connection'], ['pick/save-error', 'Save fails'], ['pick/elsewhere-error', 'Save fails after moving on'], ['pick/report-error', 'Report fails'], ['pick/resolve-error', 'Resolve fails'], ['pick/release-error', 'Release fails'], ['pick/undo-error', 'Undo fails'], ['pick/save-late', 'Next save fails slowly'], ['pick/loading', 'Loading'], ['pick/loading-slow', 'Loading, slow'], ['pick/load-error', "Can't load"],
   ['review/ready', 'Review: all picked'], ['review/open', 'Review: some left'], ['review/finish-error', 'Finish fails'], ['done/finished', 'Finished'],
 ]
@@ -161,10 +163,11 @@ function load(hash) {
 const art = p => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 630 880"><rect width="630" height="880" rx="28" fill="#0b0b0d"/><rect x="26" y="26" width="578" height="800" rx="14" fill="hsl(${p.h},22%,30%)"/><rect x="40" y="42" width="550" height="56" rx="12" fill="hsl(${p.h},18%,82%)"/><text x="58" y="82" font-size="34" font-weight="700" font-family="Georgia,serif" fill="#15151a">${esc(short(p))}</text><rect x="46" y="106" width="538" height="390" fill="hsl(${p.h},45%,22%)"/><circle cx="430" cy="210" r="70" fill="hsl(${p.h + 30},70%,72%)"/><path d="M46 430 190 230 300 400 400 290 584 470V496H46Z" fill="hsl(${p.h},40%,38%)"/><path d="M46 496Q240 350 584 450V496Z" fill="hsl(${p.h},50%,14%)"/><rect x="40" y="504" width="550" height="48" rx="10" fill="hsl(${p.h},18%,82%)"/><text x="58" y="538" font-size="27" font-weight="700" font-family="Georgia,serif" fill="#15151a">Made-up card for this prototype</text><rect x="46" y="560" width="538" height="256" fill="hsl(${p.h},14%,88%)"/><g fill="#55555e"><rect x="66" y="592" width="480" height="13"/><rect x="66" y="622" width="440" height="13"/><rect x="66" y="652" width="300" height="13"/><rect x="66" y="704" width="470" height="13"/></g></svg>`)
 // A "(0714)" that only repeats the collector number is left off; the number is shown large.
 const short = p => p.name.replace(/ \(0*(\d+)\)$/, (m, n) => p.no && +n === parseInt(p.no.slice(1)) ? '' : m)
-const inSet = p => { const g = P.filter(x => x.set === p.set); return `${g.indexOf(p) + 1} of ${g.length}` }
+// Every copy counts, and the wording is the same on a new set and after it.
+const inSet = p => `${plural(P.filter(x => x.set === p.set).reduce((n, x) => n + x.q, 0), 'card')}`
 const pulled = () => P.filter(p => p.st === 'picked').reduce((n, p) => n + p.q, 0)
 const total = () => P.reduce((n, p) => n + p.q, 0)
-const top_ = count => `<header class="pick__top"><button class="btn btn--icon" data-do="home" aria-label="Home">‹</button><span class="pick__who">${esc(who || ORDER)}</span>${count ? `<span class="small secondary">${count}</span>` : ''}<button class="btn btn--icon" data-do="menu" aria-label="Order details and release">⋯</button></header>`
+const top_ = count => `<header class="pick__top"><button class="btn btn--icon" data-do="home" aria-label="Home">‹</button><span class="pick__who">${esc(who || ORDER)}${count ? `<small><b>${pulled()} of ${total()}</b> cards pulled</small>` : ''}</span><button class="btn btn--icon" data-do="menu" aria-label="Order details and release">⋯</button></header>`
 // Up to 12 products get a segment each. A bigger order gets one bar: slivers can't be read.
 const progress = () => P.length <= 12
   ? `<div class="pick__segs" role="img" aria-label="${pulled()} of ${total()} cards pulled">${P.map((p, n) => `<i class="${p.st || ''}${n === i ? ' now' : ''}"></i>`).join('')}</div>`
@@ -185,8 +188,8 @@ function pick() {
   const p = P[i], [a, b] = (p.no || 'No number').split('/')
   const go = p.st === 'issue' ? '<button class="btn btn--primary btn--large btn--block pick__go" data-do="onward">Next card</button>'
     : `<button class="btn btn--primary btn--large btn--block pick__go" data-do="pick" ${saving.has(i) ? 'disabled' : ''}>${saving.has(i) ? 'Saving…' : p.st ? 'Picked ✓' : p.q > 1 ? `Pulled all ${p.q}` : 'Picked'}</button>`
-  return `<section class="screen pick${moved ? ' pick--in' : ''}">${top_(`${i + 1} of ${P.length}`)}${progress()}
-    <div class="pick__set${fresh ? ' pick__set--new' : ''}"><h1>${esc(p.set)}</h1><span>${fresh ? `New set · ${plural(P.filter(x => x.set === p.set).reduce((n, x) => n + x.q, 0), 'card')}` : inSet(p)}</span></div>
+  return `<section class="screen pick${moved ? ' pick--in' : ''}">${top_(true)}${progress()}
+    <div class="pick__set${fresh ? ' pick__set--new' : ''}"><h1>${esc(p.set)}</h1><span>${fresh ? 'New set · ' : ''}${inSet(p)}</span></div>
     <div class="pick__body"><div class="pick__main"><div class="pick__card"><div class="pick__image">${p.h === null ? '<div class="pick__none">No image</div>' : `<button class="zoomable" data-do="view" aria-label="See ${esc(short(p))} larger"><img src="${art(p)}" alt=""><span class="zoomable__mark"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></span></button>`}</div>
       <div class="pick__facts"><span class="pick__num${a.length > 4 ? ' pick__num--long' : ''}">${esc(a)}${b ? `<small>of ${esc(b)}</small>` : ''}</span>${p.v ? `<span class="pick__variant">${esc(p.v)}</span>` : ''}<span>${esc([p.cond, p.lang].filter(Boolean).join(' · '))}</span></div></div>
       <h2 class="pick__name${short(p).length > 40 ? ' pick__name--long' : ''}">${esc(short(p))}</h2></div>
@@ -195,7 +198,7 @@ function pick() {
 }
 function review() {
   const c = s => P.filter(p => p.st === s).length, sets = [...new Set(P.map(p => p.set))]
-  return `<section class="screen">${top_()}<div class="rev"><div class="rev__head"><h1>Count the sleeve</h1><p class="rev__count">${pulled()}</p><p>${pulled() === 1 ? 'card' : 'cards'} should be in your hand</p><p class="small secondary">${plural(c('picked'), 'product')} pulled${c('issue') ? `<span class="qty-high"> · ${c('issue')} reported</span>` : ''}${c(null) ? `<span class="qty-high"> · ${c(null)} not looked at</span>` : ''}</p></div>
+  return `<section class="screen">${top_()}<div class="rev"><div class="rev__head"><h1>Count the sleeve</h1><p class="rev__count">${pulled()}</p><p>${pulled() === 1 ? 'card' : 'cards'} should be in your hand</p><p class="small secondary">${plural(c('picked'), 'different card')} pulled${c('issue') ? `<span class="qty-high"> · ${c('issue')} reported</span>` : ''}${c(null) ? `<span class="qty-high"> · ${c(null)} not looked at</span>` : ''}</p></div>
     ${sets.map(s => `<h2>${esc(s)}</h2>${P.map((p, n) => p.set !== s ? '' : `<button class="row${p.st === 'picked' ? ' row--success' : p.st ? ' row--danger' : ''}" data-at="${n}"><span><b>${esc(short(p))}</b><small>${esc(p.st === 'issue' ? p.issue.type : [p.no || 'No number', p.v].filter(Boolean).join(' · '))}</small></span>${p.q > 1 ? `<b class="qty-pull">${p.q}</b>` : `<span>${p.q}</span>`}<span class="small ${p.st === 'picked' ? 'secondary' : p.st || 'open'}">${p.st === 'picked' ? 'Picked' : p.st ? 'Reported' : 'Not looked at'}</span></button>`).join('')}`).join('')}</div>
     ${strip()}<div class="dock"><button class="btn btn--primary btn--large btn--block" data-do="finish" ${busy ? 'disabled' : ''}>${busy === 'finish' ? 'Finishing…' : `Finish picking · ${plural(pulled(), 'card')}`}</button><button class="btn btn--quiet" data-do="cards">Back to the cards</button></div></section>`
 }
