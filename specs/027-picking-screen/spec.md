@@ -1,6 +1,6 @@
 # Phone picking screen
 
-**Status:** ready-for-agent (waiting for the owner's review, including the architecture and changeability review; no tickets before that)
+**Status:** ready-for-agent (approved by the owner 2026-12-28, including the architecture and changeability review)
 **Branch:** `027-picking-screen`
 **Date:** 2026-12-28
 **Prototype:** [`mockup.md`](mockup.md), approved 2026-12-28, design system v3
@@ -13,7 +13,7 @@ A picker works with the phone in one hand and cards in the other. Today's pickin
 
 The phone's picking screen is rebuilt around the card. One slim line at the top says whose order it is and how many cards are pulled. The card's picture sits beside a very large collector number, with the variant and copies to pull impossible to miss. The buttons stay in thumb reach. For 5 seconds after a pick, "Undo" takes it back.
 
-The screens, wording and states are those in the approved prototype. Where this spec and the prototype disagree, stop and ask the owner. The known differences are listed under "Differences from the prototype".
+The screens, wording and states are those in the approved prototype. Where this spec and the prototype disagree, stop and ask the owner. The agreed differences are listed under "Differences from the prototype".
 
 ## User Stories
 
@@ -134,7 +134,7 @@ It shows one thing at a time, in this order:
 
 ### Differences from the prototype
 
-These need the owner's yes:
+The owner approved these on 2026-12-28:
 
 1. **"Print label" goes in the "⋯" panel**, once something is picked. Today's picking screen has this button at the top, and the prototype left it out by mistake. Removing it was never discussed.
 2. **A lost claim reloads the order** instead of saying "Try again".
