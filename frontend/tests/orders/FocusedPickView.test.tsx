@@ -35,8 +35,8 @@ function oneBox() {
   ]
 }
 
-const next = () => screen.getByRole('button', { name: 'Next card', exact: true })
-const previous = () => screen.getByRole('button', { name: /previous card/i })
+const next = () => screen.getByRole('button', { name: /^(Skip|Next|Review)$/ })
+const previous = () => screen.getByRole('button', { name: 'Back', exact: true })
 const pickedButton = () => screen.getByRole('button', { name: /^picked|^pulled all/i })
 
 describe('FocusedPickView — one card at a time', () => {
@@ -47,19 +47,19 @@ describe('FocusedPickView — one card at a time', () => {
     expect(screen.queryByText('Second Card')).not.toBeInTheDocument()
   })
 
-  it('names the box and the position within it', () => {
-    renderView(oneBox())
+  it('names the set and how many cards to pull from it, counting every copy', () => {
+    const lines = oneBox()
+    renderView([{ ...lines[0], quantity: 3 }, ...lines.slice(1), buildLine({ set: 'Beta' })])
 
-    expect(screen.getByText('Alpha')).toBeInTheDocument()
-    expect(screen.getByText('1 of 3')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Alpha', level: 1 })).toBeInTheDocument()
+    expect(screen.getByText('5 cards')).toBeInTheDocument()
+    expect(screen.queryByText(/\d of \d/)).not.toBeInTheDocument()
   })
 
-  it('fills the box bar to match the position beside it', () => {
-    // Position, not completion: a bar that disagreed with the number next to it would read as
-    // broken. What was actually pulled is checked on the review screen.
-    const { container } = renderView(oneBox())
+  it('says "1 card" for a set of one', () => {
+    renderView([buildLine({ set: 'Alpha' }), buildLine({ set: 'Beta' })])
 
-    expect(container.querySelector<HTMLElement>('.progress__fill')?.style.width).toBe('33%')
+    expect(screen.getByText('1 card')).toBeInTheDocument()
   })
 })
 
@@ -137,7 +137,19 @@ describe('FocusedPickView — moving is never blocked', () => {
 
     // The card is still there — this is a band, not an interstitial.
     expect(screen.getByRole('heading', { name: 'Card Beta' })).toBeInTheDocument()
-    expect(screen.getByText(/new set/i)).toBeInTheDocument()
+    expect(screen.getByText('New set · 1 card')).toBeInTheDocument()
+  })
+
+  it('announces a set entered by going back, until the picker leaves the card', async () => {
+    renderView([...oneBox().slice(0, 2), buildLine({ set: 'Beta' })])
+    await userEvent.click(next())
+    await userEvent.click(next())
+
+    await userEvent.click(previous())
+    expect(screen.getByText('New set · 2 cards')).toBeInTheDocument()
+
+    await userEvent.click(previous())
+    expect(screen.getByText('2 cards')).toBeInTheDocument()
   })
 })
 
@@ -176,20 +188,16 @@ describe('FocusedPickView — recording is explicit', () => {
   })
 
   it('confirms visibly once recorded', () => {
-    const { container } = renderView([
-      buildLine({ set: 'Alpha', productName: 'Done', pickOutcome: 'picked' }),
-    ])
+    renderView([buildLine({ set: 'Alpha', productName: 'Done', pickOutcome: 'picked' })])
 
-    // Label and card state, not colour alone.
-    expect(screen.getByRole('button', { name: /picked ✓/i })).toBeInTheDocument()
-    expect(container.querySelector('.focused-pick__card--picked')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Picked ✓' })).toBeInTheDocument()
   })
 
-  it('says it is recording while the request is in flight', () => {
+  it('says it is saving while the request is in flight', () => {
     const lines = oneBox()
     renderView(lines, { savingLineIds: new Set([lines[0].id]) })
 
-    expect(screen.getByRole('button', { name: /recording/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
   })
 
   it('reports an issue against the current card', async () => {
@@ -210,8 +218,7 @@ describe('FocusedPickView — quantity', () => {
   it('states a quantity greater than one loudly, in words and figures', () => {
     renderView([buildLine({ set: 'Alpha', quantity: 3 })])
 
-    expect(screen.getByText('3')).toHaveAttribute('data-emphasis', 'high')
-    expect(screen.getByText(/copies to pull/i)).toBeInTheDocument()
+    expect(screen.getByText('Pull 3 copies')).toHaveAttribute('data-emphasis', 'high')
   })
 
   it('carries the count into the button label', () => {
@@ -225,27 +232,13 @@ describe('FocusedPickView — quantity', () => {
 
     // Printing "1" on every card would train the picker to ignore the element that matters
     // when it says 3.
-    expect(screen.queryByText(/copies to pull/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Pull/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Picked' })).toBeInTheDocument()
-  })
-
-  // T063 / FR-021. The counter walks products, so calling them cards understates the pile in
-  // an order where any line has quantity greater than one — "Card 1 of 2" when three cards
-  // must be pulled. Products and physical cards are the one distinction this feature exists
-  // to keep straight, so the label has to name which it is counting.
-  it('counts products by that name, never calling them cards', () => {
-    renderView([
-      buildLine({ set: 'Alpha', quantity: 3, productName: 'Three Copies' }),
-      buildLine({ set: 'Alpha', quantity: 1, productName: 'One Copy' }),
-    ])
-
-    expect(screen.getByText('Product 1 of 2')).toBeInTheDocument()
-    expect(screen.queryByText(/^Card \d+ of \d+$/)).not.toBeInTheDocument()
   })
 })
 
 describe('FocusedPickView — card identity', () => {
-  it('shows the collector number and the variant as separate chips', () => {
+  it('shows the number, its set size, the variant and the condition, and no rarity', () => {
     renderView([
       buildLine({
         set: 'Alpha',
@@ -257,24 +250,93 @@ describe('FocusedPickView — card identity', () => {
     ])
 
     const card = screen.getByRole('article')
-    expect(within(card).getByText('#067/086')).toBeInTheDocument()
+    expect(within(card).getByText('#067')).toBeInTheDocument()
+    expect(within(card).getByText('of 086')).toBeInTheDocument()
     // The one fact the artwork cannot carry (PRD §16).
-    expect(within(card).getByText('HOLOFOIL')).toBeInTheDocument()
-    expect(within(card).getByText('Double Rare · Near Mint')).toBeInTheDocument()
+    expect(within(card).getByText('Holofoil')).toBeInTheDocument()
+    expect(within(card).getByText('Near Mint')).toBeInTheDocument()
+    expect(within(card).queryByText(/Double Rare/)).not.toBeInTheDocument()
   })
 
-  it('omits the variant chip when the line has none', () => {
+  it('omits the variant when the line has none', () => {
     renderView([buildLine({ set: 'Alpha', variant: null })])
 
-    expect(screen.queryByText('HOLOFOIL')).not.toBeInTheDocument()
+    expect(screen.queryByText('Holofoil')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['Hollow Wurm (0714)', '#714', 'Hollow Wurm'],
+    ['Glimmerfox ex (219)', '#219/191', 'Glimmerfox ex'],
+    ['Hollow Wurm (0715)', '#714', 'Hollow Wurm (0715)'],
+    ['Hollow Wurm (0714)', null, 'Hollow Wurm (0714)'],
+    ['Lantern (Borderless)', '#482', 'Lantern (Borderless)'],
+    ['Dusk Courier (12)', '#12a', 'Dusk Courier (12)'],
+  ])('names %s with number %s as "%s"', (productName, collectorNumber, shown) => {
+    renderView([buildLine({ productName, collectorNumber })])
+
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(shown)
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(shown)
   })
 
   it('shows no image rather than a wrong one when none resolved', () => {
     renderView([buildLine({ set: 'Alpha', imageUrl: null })])
 
-    // PRD §17. The placeholder is small on purpose — nothing to look at must not outrank the name.
     expect(screen.getByText('No image')).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /larger/ })).not.toBeInTheDocument()
+  })
+})
+
+// 027: where the main button leads, said before it is pressed.
+describe('FocusedPickView — what comes next', () => {
+  const comingNext = () => screen.getByText('Next', { selector: 'b' }).parentElement
+
+  it('names the next card of the same set', () => {
+    renderView(oneBox())
+    expect(comingNext()).toHaveTextContent('Same set · Second Card')
+  })
+
+  it('names the next set, without a number the card repeats', () => {
+    renderView([
+      buildLine({ set: 'Alpha' }),
+      buildLine({ set: 'Beta', productName: 'Hollow Wurm (0714)', collectorNumber: '#714' }),
+    ])
+    expect(comingNext()).toHaveTextContent(/New set: Beta · Hollow Wurm$/)
+  })
+
+  it('says the review comes after the last card', () => {
+    renderView([buildLine()])
+    expect(comingNext()).toHaveTextContent('Review the order')
+  })
+
+  it('passes over cards already picked, as the main button does', () => {
+    const [first, second, third] = oneBox()
+    renderView([first, { ...second, pickOutcome: 'picked' }, third])
+    expect(comingNext()).toHaveTextContent('Same set · Third Card')
+  })
+
+  it('names the very next card on a reported one, as its button does', () => {
+    renderView([
+      buildIssueLine({ set: 'Alpha' }),
+      buildLine({ set: 'Alpha', productName: 'Done', pickOutcome: 'picked' }),
+    ])
+    expect(comingNext()).toHaveTextContent('Same set · Done')
+  })
+})
+
+describe('FocusedPickView — the buttons under the main one', () => {
+  it('reads Skip on an open card, Next on a resolved one and Review on the last', async () => {
+    renderView([
+      buildLine({ set: 'Alpha' }),
+      buildIssueLine({ set: 'Alpha' }),
+      buildLine({ set: 'Alpha' }),
+    ])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Review' }))
+
+    expect(screen.getByRole('region', { name: 'Final review' })).toBeInTheDocument()
   })
 })
 
@@ -409,7 +471,7 @@ function reportedFirst() {
   ]
 }
 
-const issueDockNext = () => screen.getByRole('button', { name: 'Next card ›' })
+const issueDockNext = () => screen.getByRole('button', { name: 'Next card' })
 
 describe('FocusedPickView — a reported product (018 US1)', () => {
   // T003
@@ -433,7 +495,7 @@ describe('FocusedPickView — a reported product (018 US1)', () => {
     renderView(reportedFirst())
 
     expect(screen.getByRole('heading', { name: 'Reported Card' })).toBeInTheDocument()
-    expect(screen.getByText('4')).toHaveAttribute('data-emphasis', 'high')
+    expect(screen.getByText('Pull 4 copies')).toHaveAttribute('data-emphasis', 'high')
   })
 
   // T004
@@ -481,7 +543,7 @@ describe('FocusedPickView — a reported product (018 US1)', () => {
 
     expect(screen.getByRole('button', { name: 'Pulled all 4' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /report issue/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Next card ›' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next card' })).not.toBeInTheDocument()
   })
 
   it('leaves a picked product as it was, with no chip', () => {
@@ -747,15 +809,15 @@ describe('FocusedPickView — reported with no report to show (018 BR-001)', () 
 
     expect(screen.getByRole('button', { name: 'Pulled all 4' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /report issue/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Next card ›' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Next card' })).not.toBeInTheDocument()
   })
 })
 
 describe('FocusedPickView — API-imported lines', () => {
   it('reads "No number" for a line with no collector number, never blank or null', () => {
-    const { container } = renderView([buildLine({ collectorNumber: null })])
+    renderView([buildLine({ collectorNumber: null })])
 
-    expect(container.querySelector('.focused-pick__number')).toHaveTextContent('No number')
+    expect(screen.getByText('No number')).toBeInTheDocument()
     expect(screen.queryByText('null')).not.toBeInTheDocument()
   })
 
@@ -775,6 +837,6 @@ describe('FocusedPickView — API-imported lines', () => {
   it('still emphasises a quantity above one', () => {
     renderView([buildLine({ quantity: 3, collectorNumber: null, language: 'Japanese' })])
 
-    expect(screen.getByText('3')).toHaveAttribute('data-emphasis', 'high')
+    expect(screen.getByText('Pull 3 copies')).toHaveAttribute('data-emphasis', 'high')
   })
 })

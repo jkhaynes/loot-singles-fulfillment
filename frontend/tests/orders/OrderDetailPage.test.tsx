@@ -816,7 +816,7 @@ describe('OrderDetailPage on a phone', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Claim' }))
 
-    expect(await screen.findByRole('button', { name: 'Next card' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^(Skip|Next|Review)$/ })).toBeInTheDocument()
     expect(screen.getAllByRole('article')).toHaveLength(1)
   })
 
@@ -1001,7 +1001,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     await screen.findByRole('article')
 
     // Past the last card is the review screen.
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     // Completing without releasing leaves the picker holding an order they have finished, and
@@ -1041,13 +1041,13 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     renderPage()
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
     await screen.findByText('Pick complete')
 
     await user.click(screen.getByRole('button', { name: 'Next shipping order' }))
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     expect(await screen.findByText('Pick complete')).toBeInTheDocument()
@@ -1092,7 +1092,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     await user.click(screen.getByRole('button', { name: /submit issue/i }))
 
     // The report is still in flight: move on and finish anyway, as a quick thumb does.
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     expect(ordersApi.getOrderLabel).not.toHaveBeenCalled()
@@ -1112,7 +1112,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     renderPage()
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -1130,7 +1130,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     renderPage()
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     // Navigating away on a failed release would report work as handed off when it was not.
@@ -1818,7 +1818,7 @@ describe('OrderDetailPage — API-imported lines', () => {
         const user = userEvent.setup()
         renderPage()
         await screen.findByRole('article')
-        await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+        await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
         await user.click(await screen.findByRole('button', { name: /finish picking/i }))
       }
 

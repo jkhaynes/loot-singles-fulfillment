@@ -189,7 +189,7 @@ describe('OrderDetailPage — a card image, larger', () => {
 
     it('opens the current card, and comes back to it', async () => {
       renderPage()
-      await userEvent.click(await screen.findByRole('button', { name: 'Next card' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^(Skip|Next|Review)$/ }))
 
       await userEvent.click(await opener('Second Card'))
       expect(viewer()).toHaveAccessibleName('Second Card')
@@ -201,7 +201,7 @@ describe('OrderDetailPage — a card image, larger', () => {
 
     it('comes back to the same card when the image is closed while the phone is turned', async () => {
       renderPage()
-      await userEvent.click(await screen.findByRole('button', { name: 'Next card' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^(Skip|Next|Review)$/ }))
       await userEvent.click(await opener('Second Card'))
       act(() => media.setWidth(844))
 
@@ -244,7 +244,7 @@ describe('OrderDetailPage — a card image, larger', () => {
         await waitFor(() => expect(viewer()).not.toBeInTheDocument())
         await tapsWorkAgain()
         await userEvent.click(screen.getByRole('button', { name: 'Claim' }))
-        await screen.findByRole('button', { name: 'Next card' })
+        await screen.findByRole('button', { name: /^(Skip|Next|Review)$/ })
       }
 
       it('starts picking at the first card, whichever was looked at before claiming', async () => {
@@ -268,7 +268,7 @@ describe('OrderDetailPage — a card image, larger', () => {
 
     it('stays open while the phone is turned, and on the same card when turned back', async () => {
       renderPage()
-      await userEvent.click(await screen.findByRole('button', { name: 'Next card' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^(Skip|Next|Review)$/ }))
       await userEvent.click(await opener('Second Card'))
 
       act(() => media.setWidth(844))

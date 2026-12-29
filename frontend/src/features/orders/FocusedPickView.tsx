@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  advanceFrom,
-  computeProgress,
-  groupOrderLines,
-  nextUnresolvedAfter,
-  setGroupOf,
-} from './orderGrouping'
+import type { CSSProperties } from 'react'
+import { countOf } from '../../components/countOf'
+import { advanceFrom, groupOrderLines, nextUnresolvedAfter, setGroupOf } from './orderGrouping'
 import type { Advance, SetGroup } from './orderGrouping'
 import { OrderFinish } from './OrderFinish'
 import { ReportIssueForm } from './ReportIssueForm'
@@ -13,6 +9,8 @@ import { ReportedIssueDetails } from './ReportedIssueDetails'
 import { nonEnglishLanguage, pickingIssueTypeLabel, pullLabel } from './ordersApi'
 import type { OrderDetail, PickingIssueDetail, ReportIssueRequest } from './ordersApi'
 import { LineCardImage } from './LineCardImage'
+import { cardName } from './cardName'
+import './FocusedPickView.css'
 
 /**
  * Picking one card at a time (016-mobile-picking, PRD §8, §12, §18).
@@ -27,9 +25,9 @@ import { LineCardImage } from './LineCardImage'
  *
  * A saved pick does move the picker on, since nothing is left to do on that card (025).
  *
- * One card, one action, one way out. A box change is a band on the card rather than a screen of
- * its own, because most boxes hold a single card and an interstitial between every card is all
- * ceremony and no content.
+ * One card, one action, one way out. A new set highlights the set's own line rather than taking a
+ * screen of its own, because most sets hold a single card and an interstitial between every card is
+ * all ceremony and no content.
  */
 
 export interface FocusedPickViewProps {
@@ -53,21 +51,24 @@ export interface FocusedPickViewProps {
 const SWIPE_THRESHOLD_PX = 50
 
 /**
- * How long the record and finish buttons ignore taps after a pick moves the picker on. They sit
- * where the first tap landed, so the second half of a double tap would record a card nobody has
- * seen, or finish the order (025).
+ * How long the main button ignores taps after it moves the picker on. The next card's button, or
+ * Finish, sits where the first tap landed, so the second half of a double tap would record a card
+ * nobody has seen, or finish the order (025).
  */
 const DOUBLE_TAP_MS = 500
 
 /* Shown when a line has no image, or none of its sources loads (PRD §17). */
 const noImage = (
-  <div className="focused-pick__placeholder small muted">
+  <div className="focused-pick__placeholder">
     <span>No image</span>
   </div>
 )
 
-const newSetLabel = (set: SetGroup) =>
-  `New set · ${set.cardCount} ${set.cardCount === 1 ? 'card' : 'cards'}`
+/** Past this length a name takes the smaller of its two sizes. */
+const LONG_NAME = 40
+
+/** Only some phones can. The rest, every iPhone among them, simply don't. */
+const vibrate = (pattern: number | number[]) => navigator.vibrate?.(pattern)
 
 export function FocusedPickView({
   groups,
@@ -87,13 +88,14 @@ export function FocusedPickView({
   )
   const [isReviewing, setIsReviewing] = useState(false)
   const [isReportingIssue, setIsReportingIssue] = useState(false)
-  /** The reported-issue sheet, opened only from the chip (018 FR-009). */
+  /** The reported-issue sheet, opened only from the issue's name (018 FR-009). */
   const [isShowingIssue, setIsShowingIssue] = useState(false)
-  const [enteredSet, setEnteredSet] = useState<SetGroup | null>(null)
+  /** Moving to this card changed the set, so its line says so until the picker leaves the card. */
+  const [isNewSet, setIsNewSet] = useState(false)
   const [touchStartX, setTouchStartX] = useState<number | null>(null)
   /** Counts moves, so a pick that saves late can tell the picker has moved since. */
   const moves = useRef(0)
-  /** When a pick last moved the picker on; long ago once they move by hand. */
+  /** When the main button last moved the picker on; long ago once they move by hand. */
   const movedOnAt = useRef(-Infinity)
 
   // Turning the phone takes this view away. A pick still saving then has no one to move.
@@ -109,21 +111,21 @@ export function FocusedPickView({
 
   if (!line) return null
 
-  const progress = computeProgress(groups, line.id)
-  const box = setGroupOf(groups, line.id)
+  const set = setGroupOf(groups, line.id)
 
   function leaveCard() {
     moves.current += 1
     movedOnAt.current = -Infinity
     setIsReportingIssue(false)
     setIsShowingIssue(false)
+    setIsNewSet(false)
   }
 
-  function goTo(lineId: number, entering: SetGroup | null = null) {
+  function goTo(lineId: number, entersSet = false) {
     leaveCard()
     setCurrentLineId(lineId)
     onLineChange(lineId)
-    setEnteredSet(entering)
+    setIsNewSet(entersSet)
     setIsReviewing(false)
   }
 
@@ -135,15 +137,21 @@ export function FocusedPickView({
       return
     }
 
-    goTo(advance.line.id, advance.enteringSet)
+    goTo(advance.line.id, advance.enteringSet !== null)
   }
+
+  // Reported with no report to show can't happen, but would leave nothing to press (018 BR-001).
+  const currentIssue = line.pickOutcome === 'hasIssue' ? line.currentIssue : null
+  /** Where the main button leads. A reported card leads to the very next one, as Next does. */
+  const ahead = currentIssue ? advanceFrom(groups, line.id) : nextUnresolvedAfter(groups, line.id)
 
   function goNext() {
     follow(advanceFrom(groups, line.id))
   }
 
-  function moveOn(from: SetGroup[]) {
-    follow(nextUnresolvedAfter(from, line.id))
+  /** The main button's own moves, which a second tap must not act on. */
+  function moveOn(advance: Advance) {
+    follow(advance)
     movedOnAt.current = performance.now()
   }
 
@@ -153,20 +161,27 @@ export function FocusedPickView({
   async function pick() {
     if (hasJustMovedOn()) return
     if (line.pickOutcome === 'picked') {
-      moveOn(groups)
+      moveOn(ahead)
       return
     }
 
     const movesBefore = moves.current
     const saved = await onPicked(line.id)
-    // Not saved, and the page says so; or the picker has gone elsewhere, and stays there.
-    if (!saved || moves.current !== movesBefore) return
-    moveOn(groupOrderLines(saved.lines))
+    // Not saved, and the page says so.
+    if (!saved) return
+    // The picker has gone elsewhere, and stays there.
+    if (moves.current !== movesBefore) {
+      vibrate(30)
+      return
+    }
+    const advance = nextUnresolvedAfter(groupOrderLines(saved.lines), line.id)
+    moveOn(advance)
+    vibrate(advance.kind === 'line' && advance.enteringSet ? [30, 60, 30] : 30)
   }
 
   function goPrevious() {
     const previous = orderedLines[currentIndex - 1]
-    if (previous) goTo(previous.id)
+    if (previous) goTo(previous.id, setGroupOf(groups, previous.id) !== set)
   }
 
   if (isReviewing) {
@@ -185,15 +200,11 @@ export function FocusedPickView({
 
   const isRecording = savingLineIds.has(line.id)
   const isPicked = line.pickOutcome === 'picked'
-  const isReported = line.pickOutcome === 'hasIssue'
   // Shown only while the product is still reported (018 research §2): a correction that saves
   // takes the sheet away with the report, and one that fails leaves both where they were.
-  const issue = isShowingIssue && isReported ? line.currentIssue : null
-  // Mirrors the "2 of 3" beside it, so the bar and the number never disagree. It shows where
-  // the picker is, not what has been pulled — the review screen is where that gets checked.
-  const boxFill = progress.currentSetSize
-    ? Math.round((progress.currentSetPosition / progress.currentSetSize) * 100)
-    : 0
+  const issue = isShowingIssue ? currentIssue : null
+  const [number, setSize] = (line.collectorNumber ?? 'No number').split('/')
+  const name = cardName(line)
 
   return (
     <div
@@ -209,84 +220,76 @@ export function FocusedPickView({
       }}
     >
       {/* Where the picker is standing, answered before anything else. */}
-      <div className="focused-pick__box">
-        <div className="focused-pick__boxRow">
-          <h1 className="focused-pick__boxName">{box?.setName}</h1>
-          {/* "Product", not "Card": this walks order lines, and a line of three is one product
-              but three cards to pull. Calling it a card count understated the pile in exactly
-              the orders where quantity matters most (FR-021, PRD §5.3). */}
-          <span className="focused-pick__counter secondary">
-            {`Product ${currentIndex + 1} of ${orderedLines.length}`}
-          </span>
-        </div>
-        <div className="progress">
-          <div className="progress__fill" style={{ width: `${boxFill}%` }} />
-        </div>
-        <p className="focused-pick__boxFacts small secondary">
-          <span>{enteredSet ? newSetLabel(enteredSet) : 'In this set'}</span>
-          <span>{`${progress.currentSetPosition} of ${progress.currentSetSize}`}</span>
-        </p>
+      <div className={`focused-pick__set${isNewSet ? ' focused-pick__set--new' : ''}`}>
+        <h1>{set?.setName}</h1>
+        <span>{`${isNewSet ? 'New set · ' : ''}${countOf(set?.cardCount ?? 0, 'card')}`}</span>
       </div>
 
       <article
-        className={`card focused-pick__card${isPicked ? ' focused-pick__card--picked' : ''}`}
+        // A new element for each card, so it arrives as one and starts at its top.
+        key={line.id}
+        className="focused-pick__card"
         aria-label={`Product ${line.productName}`}
       >
-        {line.imageUrl !== null ? (
-          <LineCardImage
-            className="focused-pick__image"
-            imageUrl={line.imageUrl}
-            sizes="31vh"
-            alt={line.productName}
-            placeholder={noImage}
-            hasMark
-            onOpen={(shownSrc) => onOpenImage(line.id, shownSrc)}
-          />
-        ) : (
-          noImage
-        )}
+        <div className="focused-pick__identity">
+          <div className="focused-pick__picture">
+            {line.imageUrl !== null ? (
+              <LineCardImage
+                className="focused-pick__image"
+                imageUrl={line.imageUrl}
+                sizes="45vw"
+                alt={line.productName}
+                placeholder={noImage}
+                hasMark
+                onOpen={(shownSrc) => onOpenImage(line.id, shownSrc)}
+              />
+            ) : (
+              noImage
+            )}
+          </div>
+          {/* The number is how you find it in the box. The variant is the one thing the picture
+              cannot tell you — holofoil and non-holo are different cards that look identical. */}
+          <div className="focused-pick__facts">
+            <p
+              className="focused-pick__number"
+              style={{ '--length': number.length } as CSSProperties}
+            >
+              {number}
+              {setSize && <small>{`of ${setSize}`}</small>}
+            </p>
+            {line.variant !== null && <p className="focused-pick__variant">{line.variant}</p>}
+            <p>{[line.condition, nonEnglishLanguage(line.language)].filter(Boolean).join(' · ')}</p>
+          </div>
+        </div>
+        <h2
+          className={`focused-pick__name${name.length > LONG_NAME ? ' focused-pick__name--long' : ''}`}
+        >
+          {name}
+        </h2>
+      </article>
 
-        <h2 className="focused-pick__name">{line.productName}</h2>
-
-        {/* The number is how you find it in the box. The variant is the one thing the picture
-            cannot tell you — holofoil and non-holo are different cards that look identical. */}
-        <p className="focused-pick__chips">
-          <span className="focused-pick__number">{line.collectorNumber ?? 'No number'}</span>
-          {line.variant !== null && (
-            <span className="focused-pick__variant">{line.variant.toUpperCase()}</span>
-          )}
-        </p>
-        <p className="small secondary">
-          {[line.rarity, line.condition, nonEnglishLanguage(line.language)]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-
-        {/* The costliest picking error in the shop (PRD §5.3, §15, and the §2 example). */}
-        {line.quantity > 1 && (
-          <p className="qty-pull focused-pick__quantity">
-            <strong data-emphasis="high">{line.quantity}</strong>
-            <span>copies to pull</span>
-          </p>
-        )}
-
+      <div className="focused-pick__callouts">
         {/* A reported product names its issue here, always by type: the counts belong in the
             detail, and a number on the card beside the quantity would be read as the quantity
             (018 FR-001, FR-002). */}
-        {isReported && line.currentIssue && (
+        {currentIssue && (
           <button
             type="button"
-            className="focused-pick__issue"
+            className="btn focused-pick__issue"
             onClick={() => setIsShowingIssue(true)}
           >
-            <span className="focused-pick__issueMark" aria-hidden="true">
-              !
-            </span>
-            {pickingIssueTypeLabel(line.currentIssue.issueType)}
+            <span aria-hidden="true">!</span>
+            {pickingIssueTypeLabel(currentIssue.issueType)}
             <span aria-hidden="true">›</span>
           </button>
         )}
-      </article>
+        {/* The costliest picking error in the shop (PRD §5.3, §15, and the §2 example). */}
+        {line.quantity > 1 && (
+          <p className="qty-pull focused-pick__pull" data-emphasis="high">
+            {`Pull ${line.quantity} copies`}
+          </p>
+        )}
+      </div>
 
       {isReportingIssue && (
         <ReportIssueForm
@@ -294,7 +297,7 @@ export function FocusedPickView({
           isSubmitting={isRecording}
           // On a reported product the form is only reachable from Edit report, so it starts
           // from the report being changed (018 FR-016).
-          initial={isReported ? line.currentIssue : null}
+          initial={currentIssue}
           onCancel={() => setIsReportingIssue(false)}
           onSubmit={(request) => {
             setIsReportingIssue(false)
@@ -303,44 +306,46 @@ export function FocusedPickView({
         />
       )}
 
+      <NextUp advance={ahead} />
+
       {/* Pinned in thumb reach: the record action is never scrolled past. */}
-      <div className="dock">
-        {isReported && line.currentIssue && !isReportingIssue ? (
-          // A reported product offers only moving on. The Picked button used to stay, reading
-          // "Pulled all 4" on a product reported as 3 of 4, and one tap on it replaced the report
-          // (018 FR-005, FR-006). Corrections live behind the chip, not in the dock.
-          <button
-            type="button"
-            className="btn btn--primary btn--large btn--block focused-pick__picked"
-            onClick={goNext}
-          >
-            Next card ›
-          </button>
-        ) : (
-          !isReportingIssue && (
+      <div className="dock focused-pick__dock">
+        {!isReportingIssue &&
+          (currentIssue ? (
+            // A reported product offers only moving on. The Picked button used to stay, reading
+            // "Pulled all 4" on a product reported as 3 of 4, and one tap on it replaced the report
+            // (018 FR-005, FR-006). Corrections live behind the issue, not in the dock.
             <button
               type="button"
-              className="btn btn--primary btn--large btn--block focused-pick__picked"
+              className="btn btn--primary btn--large btn--block focused-pick__main"
+              onClick={() => {
+                if (!hasJustMovedOn()) moveOn(ahead)
+              }}
+            >
+              Next card
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn--primary btn--large btn--block focused-pick__main"
               aria-pressed={isPicked}
               disabled={isRecording}
               onClick={pick}
             >
-              {isRecording ? 'Recording…' : isPicked ? 'Picked ✓' : pullLabel(line.quantity)}
+              {isRecording ? 'Saving…' : isPicked ? 'Picked ✓' : pullLabel(line.quantity)}
             </button>
-          )
-        )}
+          ))}
 
         <nav className="focused-pick__navigation" aria-label="Move between cards">
           <button
             type="button"
             className="btn btn--quiet"
-            aria-label="Previous card"
             onClick={goPrevious}
             disabled={currentIndex <= 0}
           >
             Back
           </button>
-          {!(isReported && line.currentIssue) && !isReportingIssue ? (
+          {!currentIssue && !isReportingIssue && (
             <button
               type="button"
               className="btn btn--quiet"
@@ -349,11 +354,13 @@ export function FocusedPickView({
             >
               Report issue
             </button>
-          ) : (
-            <span />
           )}
-          <button type="button" className="btn btn--quiet" aria-label="Next card" onClick={goNext}>
-            {currentIndex === orderedLines.length - 1 ? 'Review' : isPicked ? 'Next' : 'Skip'}
+          <button type="button" className="btn btn--quiet" onClick={goNext}>
+            {currentIndex === orderedLines.length - 1
+              ? 'Review'
+              : line.pickOutcome !== null
+                ? 'Next'
+                : 'Skip'}
           </button>
         </nav>
       </div>
@@ -371,6 +378,20 @@ export function FocusedPickView({
         />
       )}
     </div>
+  )
+}
+
+/** Where the main button leads, so a change of set is known before it is pressed (027). */
+function NextUp({ advance }: { advance: Advance }) {
+  return (
+    <p className="focused-pick__strip">
+      <b>Next</b>
+      <span>
+        {advance.kind === 'order-end'
+          ? 'Review the order'
+          : `${advance.enteringSet ? `New set: ${advance.enteringSet.setName}` : 'Same set'} · ${cardName(advance.line)}`}
+      </span>
+    </p>
   )
 }
 

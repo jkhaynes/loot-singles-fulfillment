@@ -62,7 +62,7 @@ test('a reported product shows its issue, and is corrected from the sheet', asyn
   // ---- Scenario 1: reporting 3 of 4 takes the pick action away ----
   await report(page, '4', '3', 'Only 3 in the binder slot')
   await expect(chip(page, 'Card Not Found')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Next card ›' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next card' })).toBeVisible()
   // The defect, asserted directly: nothing on the screen offers to pull all 4.
   await expect(page.getByRole('button', { name: /pulled all/i })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^picked/i })).toHaveCount(0)
@@ -99,12 +99,12 @@ test('a reported product shows its issue, and is corrected from the sheet', asyn
   // Resolving records the pick, so it moves on as any pick does (025).
   await expect(page.getByRole('heading', { name: 'Issue Card One', level: 2 })).toBeVisible()
   await expect(sheet(page)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Previous card' }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByRole('button', { name: /picked ✓/i })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Wrong Variant' })).toHaveCount(0)
 
   // ---- Any issue type: a damaged card, reported with a note and no counts ----
-  await page.getByRole('button', { name: 'Next card', exact: true }).click()
+  await page.getByRole('button', { name: /^(Skip|Next|Review)$/ }).click()
   await expect(page.getByRole('heading', { name: 'Issue Card One', level: 2 })).toBeVisible()
   await report(page, '', '', 'Corner crease', 'damaged')
   await chip(page, 'Damaged').click()

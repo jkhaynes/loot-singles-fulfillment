@@ -196,7 +196,7 @@ describe('computeProgress (T008)', () => {
   it('reports nothing resolved for a fresh order', () => {
     const groups = groupOrderLines(buildMultiGameLines())
 
-    const progress = computeProgress(groups, null)
+    const progress = computeProgress(groups)
 
     expect(progress.resolvedProducts).toBe(0)
     expect(progress.totalProducts).toBe(5)
@@ -207,7 +207,7 @@ describe('computeProgress (T008)', () => {
   it('counts physical cards rather than product lines', () => {
     const lines = [buildLine({ quantity: 3, pickOutcome: 'picked' }), buildLine({ quantity: 1 })]
 
-    const progress = computeProgress(groupOrderLines(lines), null)
+    const progress = computeProgress(groupOrderLines(lines))
 
     expect(progress.resolvedProducts).toBe(1)
     expect(progress.totalCards).toBe(4)
@@ -217,7 +217,7 @@ describe('computeProgress (T008)', () => {
     // Resolved, not successfully found: a picker who cannot find a card has still dealt with it.
     const lines = [buildIssueLine({ quantity: 2 }), buildLine({ quantity: 1 })]
 
-    const progress = computeProgress(groupOrderLines(lines), null)
+    const progress = computeProgress(groupOrderLines(lines))
 
     expect(progress.resolvedProducts).toBe(1)
   })
@@ -228,46 +228,9 @@ describe('computeProgress (T008)', () => {
       buildIssueLine({ quantity: 1 }),
     ]
 
-    const progress = computeProgress(groupOrderLines(lines), null)
+    const progress = computeProgress(groupOrderLines(lines))
 
     expect(progress.resolvedProducts).toBe(progress.totalProducts)
-  })
-
-  it('reports position within the current set, not within the order', () => {
-    const lines = buildMultiGameLines()
-    const groups = groupOrderLines(lines)
-    const surgingSparks = groups.find((group) => group.setName === 'Surging Sparks')!
-    const secondLineOfThatSet = surgingSparks.lines[1]
-
-    const progress = computeProgress(groups, secondLineOfThatSet.id)
-
-    expect(progress.currentSetName).toBe('Surging Sparks')
-    expect(progress.currentSetPosition).toBe(2)
-    expect(progress.currentSetSize).toBe(2)
-  })
-
-  // BR-002. The whole-order view passes null — it has no current card — and used to be told it
-  // was standing at position 1 of the first box. Nothing rendered that number, so the lie was
-  // invisible; the next caller to read it would have been the one to find out.
-  it('reports no position when there is no current line', () => {
-    const groups = groupOrderLines(buildMultiGameLines())
-
-    const progress = computeProgress(groups, null)
-
-    expect(progress.currentSetPosition).toBe(0)
-    expect(progress.currentSetName).toBe('')
-    // The order-wide counts are still real: they do not depend on where the picker is.
-    expect(progress.totalProducts).toBe(5)
-    expect(progress.totalCards).toBe(7)
-  })
-
-  it('reports no position for a line that is not in the order', () => {
-    const groups = groupOrderLines(buildMultiGameLines())
-
-    const progress = computeProgress(groups, 999_999)
-
-    expect(progress.currentSetPosition).toBe(0)
-    expect(progress.currentSetName).toBe('')
   })
 })
 

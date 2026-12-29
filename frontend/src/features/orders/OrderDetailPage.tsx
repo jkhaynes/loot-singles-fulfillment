@@ -429,7 +429,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     order.status !== 'packed'
   // Set-aware picking (PRD §13): one group per storage box, ordered for the walk.
   const setGroups = useMemo(() => groupOrderLines(order?.lines ?? []), [order?.lines])
-  const progress = useMemo(() => computeProgress(setGroups, null), [setGroups])
+  const progress = useMemo(() => computeProgress(setGroups), [setGroups])
   const pulledCards = pulledCardCount(setGroups)
   const untouchedProducts = progress.totalProducts - progress.resolvedProducts
   const openCard = (useLocation().state as { openCard?: OpenCard } | null)?.openCard

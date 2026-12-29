@@ -8,6 +8,10 @@
 **Primary Business:** Loot Card Shop\
 **Product Owner:** Loot Card Shop Owner
 
+**Added to 0.8:** amendment A22, approved 2026-12-28, arising from
+feature 027 (phone picking screen). On a phone, a new set is announced
+with its number of cards, not products as well (§13).
+
 **Added to 0.8:** amendment A21, approved 2026-12-27, amending A20. The
 customer's name is the one the order ships to, because that is the name
 at the top of the packing slip pickers match against. The buyer's name is
@@ -601,12 +605,15 @@ Card D
 Card E
 ```
 
-When every product in a set is resolved, the application **must**
-present the transition explicitly, naming the next set and its size:
+When the picker moves into another set, the application **must** present
+the transition explicitly, naming the set and how many cards to pull from
+it, counting every copy (amendment A22):
 
-> **Surging Sparks complete**\
-> Next set: **Destined Rivals**\
-> 2 products · 5 cards
+> **Destined Rivals**\
+> New set · 5 cards
+
+On a phone, the set stays highlighted until the picker leaves its first
+card, and the card before it already says that a new set comes next.
 
 The goal is to reduce unnecessary movement between storage boxes.
 

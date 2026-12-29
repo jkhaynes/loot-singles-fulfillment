@@ -28,9 +28,9 @@ vi.mock('../../src/features/auth/authApi', async (original) => ({
 const card = (name: string) => screen.findByRole('heading', { name, level: 2 })
 const review = () => screen.findByRole('region', { name: 'Final review' })
 const picked = () => screen.getByRole('button', { name: 'Picked' })
-const recording = () => screen.getByRole('button', { name: 'Recording…' })
-const next = () => screen.getByRole('button', { name: 'Next card', exact: true })
-const back = () => screen.getByRole('button', { name: 'Previous card' })
+const recording = () => screen.getByRole('button', { name: 'Saving…' })
+const next = () => screen.getByRole('button', { name: /^(Skip|Next|Review)$/ })
+const back = () => screen.getByRole('button', { name: 'Back', exact: true })
 const row = (name: string) => within(screen.getByRole('article', { name: `Product ${name}` }))
 
 const names = ['First Card', 'Second Card', 'Third Card']

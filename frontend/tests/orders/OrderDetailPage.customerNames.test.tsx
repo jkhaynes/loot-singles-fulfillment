@@ -106,7 +106,7 @@ describe('OrderDetailPage: whose order it is', () => {
     // The short code this replaces.
     expect(screen.queryByText('A1B2C')).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Next card' }))
+    await userEvent.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     expect(await screen.findByText(/count the sleeve/i)).toBeInTheDocument()
     expect(screen.getByText(NAME)).toBeInTheDocument()
     expect(screen.getByText(NUMBER)).toBeInTheDocument()
