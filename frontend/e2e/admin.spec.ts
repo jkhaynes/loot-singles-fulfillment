@@ -18,7 +18,7 @@ async function newLoggedInPage(browser: Browser, username: string): Promise<Page
 
 /** Manage Employees and Log out sit under the person's name. */
 async function openNameMenu(page: Page) {
-  await page.getByRole('button', { name: 'E2E' }).click()
+  await page.getByRole('button', { name: 'E2E', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible()
 }
 
