@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { countOf } from '../../components/countOf'
-import { advanceFrom, groupOrderLines, nextUnresolvedAfter, setGroupOf } from './orderGrouping'
+import { Sheet } from '../../components/Sheet'
+import {
+  advanceFrom,
+  computeProgress,
+  groupOrderLines,
+  nextUnresolvedAfter,
+  pulledCardCount,
+  setGroupOf,
+} from './orderGrouping'
 import type { Advance, SetGroup } from './orderGrouping'
 import { OrderFinish } from './OrderFinish'
 import { ReportIssueForm } from './ReportIssueForm'
@@ -10,6 +18,10 @@ import { nonEnglishLanguage, pickingIssueTypeLabel, pullLabel } from './ordersAp
 import type { OrderDetail, PickingIssueDetail, ReportIssueRequest } from './ordersApi'
 import { LineCardImage } from './LineCardImage'
 import { cardName } from './cardName'
+import { orderName } from './orderName'
+import { OrderPanel } from './OrderPanel'
+import { PickStrip } from './PickStrip'
+import { PickTopLine } from './PickTopLine'
 import './FocusedPickView.css'
 
 /**
@@ -31,6 +43,7 @@ import './FocusedPickView.css'
  */
 
 export interface FocusedPickViewProps {
+  order: OrderDetail
   groups: SetGroup[]
   /** The card to start on, for a phone turned away from this view and back; null is the first. */
   initialLineId: number | null
@@ -44,6 +57,15 @@ export interface FocusedPickViewProps {
   onReportIssue: (lineId: number, request: ReportIssueRequest) => Promise<OrderDetail | null>
   /** The picker has completed the order from the final review. */
   onCompleted: () => void
+  /** Why the last try to finish, or to release, failed. */
+  finishError: string | null
+  releaseError: string | null
+  /** The picker has left the place where one of those was shown. */
+  onErrorLeft: (action: 'finish' | 'release') => void
+  isReleasing: boolean
+  onRelease: () => void
+  /** Prints the order's label, once there is one to print. */
+  labelButton: ReactNode
   onOpenImage: (lineId: number, shownSrc: string) => void
 }
 
@@ -71,6 +93,7 @@ const LONG_NAME = 40
 const vibrate = (pattern: number | number[]) => navigator.vibrate?.(pattern)
 
 export function FocusedPickView({
+  order,
   groups,
   initialLineId,
   onLineChange,
@@ -79,6 +102,12 @@ export function FocusedPickView({
   onPicked,
   onReportIssue,
   onCompleted,
+  finishError,
+  releaseError,
+  onErrorLeft,
+  isReleasing,
+  onRelease,
+  labelButton,
   onOpenImage,
 }: FocusedPickViewProps) {
   const orderedLines = useMemo(() => groups.flatMap((group) => group.lines), [groups])
@@ -87,6 +116,10 @@ export function FocusedPickView({
     () => initialLineId ?? orderedLines[0]?.id ?? null,
   )
   const [isReviewing, setIsReviewing] = useState(false)
+  const [isOrderPanelOpen, setIsOrderPanelOpen] = useState(
+    // The phone was turned away and back while a release was running or had failed.
+    isReleasing || releaseError !== null,
+  )
   const [isReportingIssue, setIsReportingIssue] = useState(false)
   /** The reported-issue sheet, opened only from the issue's name (018 FR-009). */
   const [isShowingIssue, setIsShowingIssue] = useState(false)
@@ -122,6 +155,7 @@ export function FocusedPickView({
   }
 
   function goTo(lineId: number, entersSet = false) {
+    onErrorLeft('finish')
     leaveCard()
     setCurrentLineId(lineId)
     onLineChange(lineId)
@@ -129,11 +163,15 @@ export function FocusedPickView({
     setIsReviewing(false)
   }
 
+  function openReview() {
+    leaveCard()
+    setIsReviewing(true)
+  }
+
   function follow(advance: Advance) {
     // Past the last card: the review, which is the only screen that interrupts.
     if (advance.kind === 'order-end') {
-      leaveCard()
-      setIsReviewing(true)
+      openReview()
       return
     }
 
@@ -184,17 +222,56 @@ export function FocusedPickView({
     if (previous) goTo(previous.id, setGroupOf(groups, previous.id) !== set)
   }
 
+  const pulled = pulledCardCount(groups)
+  const total = computeProgress(groups).totalCards
+
+  function closeOrderPanel() {
+    onErrorLeft('release')
+    setIsOrderPanelOpen(false)
+  }
+
+  // On a card and on the review alike.
+  const topLine = (
+    <PickTopLine
+      name={orderName(order)}
+      progress={isReviewing ? null : { lines: orderedLines, currentLineId: line.id, pulled, total }}
+      onOpenPanel={() => setIsOrderPanelOpen(true)}
+    />
+  )
+  const orderPanel = isOrderPanelOpen && (
+    <OrderPanel
+      order={order}
+      pulled={pulled}
+      total={total}
+      labelButton={labelButton}
+      isReleasing={isReleasing}
+      isFinishing={isFinishing}
+      releaseError={releaseError}
+      onSeeWholeOrder={() => {
+        closeOrderPanel()
+        if (!isReviewing) openReview()
+      }}
+      onRelease={onRelease}
+      onClose={closeOrderPanel}
+    />
+  )
+
   if (isReviewing) {
     return (
-      <OrderFinish
-        isFinishing={isFinishing}
-        groups={groups}
-        onReturnToLine={(lineId) => goTo(lineId)}
-        onComplete={() => {
-          if (!hasJustMovedOn()) onCompleted()
-        }}
-        onBackToCards={() => setIsReviewing(false)}
-      />
+      <div className="focused-pick">
+        {topLine}
+        <OrderFinish
+          isFinishing={isFinishing}
+          error={finishError}
+          groups={groups}
+          onReturnToLine={(lineId) => goTo(lineId)}
+          onComplete={() => {
+            if (!hasJustMovedOn()) onCompleted()
+          }}
+          onBackToCards={() => goTo(line.id)}
+        />
+        {orderPanel}
+      </div>
     )
   }
 
@@ -207,162 +284,167 @@ export function FocusedPickView({
   const name = cardName(line)
 
   return (
-    <div
-      className="focused-pick"
-      onTouchStart={(event) => setTouchStartX(event.touches[0]?.clientX ?? null)}
-      onTouchEnd={(event) => {
-        if (touchStartX === null) return
-        const travel = (event.changedTouches[0]?.clientX ?? touchStartX) - touchStartX
-        setTouchStartX(null)
-        // Swipe moves between cards and nothing else — it can never record an outcome.
-        if (travel <= -SWIPE_THRESHOLD_PX) goNext()
-        else if (travel >= SWIPE_THRESHOLD_PX && currentIndex > 0) goPrevious()
-      }}
-    >
-      {/* Where the picker is standing, answered before anything else. */}
-      <div className={`focused-pick__set${isNewSet ? ' focused-pick__set--new' : ''}`}>
-        <h1>{set?.setName}</h1>
-        <span>{`${isNewSet ? 'New set · ' : ''}${countOf(set?.cardCount ?? 0, 'card')}`}</span>
-      </div>
-
-      <article
-        // A new element for each card, so it arrives as one and starts at its top.
-        key={line.id}
-        className="focused-pick__card"
-        aria-label={`Product ${line.productName}`}
+    <div className="focused-pick">
+      {topLine}
+      <div
+        className="focused-pick__screen"
+        onTouchStart={(event) => setTouchStartX(event.touches[0]?.clientX ?? null)}
+        onTouchEnd={(event) => {
+          if (touchStartX === null) return
+          const travel = (event.changedTouches[0]?.clientX ?? touchStartX) - touchStartX
+          setTouchStartX(null)
+          // Swipe moves between cards and nothing else — it can never record an outcome.
+          if (travel <= -SWIPE_THRESHOLD_PX) goNext()
+          else if (travel >= SWIPE_THRESHOLD_PX && currentIndex > 0) goPrevious()
+        }}
       >
-        <div className="focused-pick__identity">
-          <div className="focused-pick__picture">
-            {line.imageUrl !== null ? (
-              <LineCardImage
-                className="focused-pick__image"
-                imageUrl={line.imageUrl}
-                sizes="45vw"
-                alt={line.productName}
-                placeholder={noImage}
-                hasMark
-                onOpen={(shownSrc) => onOpenImage(line.id, shownSrc)}
-              />
-            ) : (
-              noImage
-            )}
-          </div>
-          {/* The number is how you find it in the box. The variant is the one thing the picture
-              cannot tell you — holofoil and non-holo are different cards that look identical. */}
-          <div className="focused-pick__facts">
-            <p
-              className="focused-pick__number"
-              style={{ '--length': number.length } as CSSProperties}
-            >
-              {number}
-              {setSize && <small>{`of ${setSize}`}</small>}
-            </p>
-            {line.variant !== null && <p className="focused-pick__variant">{line.variant}</p>}
-            <p>{[line.condition, nonEnglishLanguage(line.language)].filter(Boolean).join(' · ')}</p>
-          </div>
+        {/* Where the picker is standing, answered before anything else. */}
+        <div className={`focused-pick__set${isNewSet ? ' focused-pick__set--new' : ''}`}>
+          <h1>{set?.setName}</h1>
+          <span>{`${isNewSet ? 'New set · ' : ''}${countOf(set?.cardCount ?? 0, 'card')}`}</span>
         </div>
-        <h2
-          className={`focused-pick__name${name.length > LONG_NAME ? ' focused-pick__name--long' : ''}`}
+
+        <article
+          // A new element for each card, so it arrives as one and starts at its top.
+          key={line.id}
+          className="focused-pick__card"
+          aria-label={`Product ${line.productName}`}
         >
-          {name}
-        </h2>
-      </article>
-
-      <div className="focused-pick__callouts">
-        {/* A reported product names its issue here, always by type: the counts belong in the
-            detail, and a number on the card beside the quantity would be read as the quantity
-            (018 FR-001, FR-002). */}
-        {currentIssue && (
-          <button
-            type="button"
-            className="btn focused-pick__issue"
-            onClick={() => setIsShowingIssue(true)}
+          <div className="focused-pick__identity">
+            <div className="focused-pick__picture">
+              {line.imageUrl !== null ? (
+                <LineCardImage
+                  className="focused-pick__image"
+                  imageUrl={line.imageUrl}
+                  sizes="45vw"
+                  alt={line.productName}
+                  placeholder={noImage}
+                  hasMark
+                  onOpen={(shownSrc) => onOpenImage(line.id, shownSrc)}
+                />
+              ) : (
+                noImage
+              )}
+            </div>
+            {/* The number is how you find it in the box. The variant is the one thing the picture
+                cannot tell you — holofoil and non-holo are different cards that look identical. */}
+            <div className="focused-pick__facts">
+              <p
+                className="focused-pick__number"
+                style={{ '--length': number.length } as CSSProperties}
+              >
+                {number}
+                {setSize && <small>{`of ${setSize}`}</small>}
+              </p>
+              {line.variant !== null && <p className="focused-pick__variant">{line.variant}</p>}
+              <p>
+                {[line.condition, nonEnglishLanguage(line.language)].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+          </div>
+          <h2
+            className={`focused-pick__name${name.length > LONG_NAME ? ' focused-pick__name--long' : ''}`}
           >
-            <span aria-hidden="true">!</span>
-            {pickingIssueTypeLabel(currentIssue.issueType)}
-            <span aria-hidden="true">›</span>
-          </button>
-        )}
-        {/* The costliest picking error in the shop (PRD §5.3, §15, and the §2 example). */}
-        {line.quantity > 1 && (
-          <p className="qty-pull focused-pick__pull" data-emphasis="high">
-            {`Pull ${line.quantity} copies`}
-          </p>
-        )}
-      </div>
+            {name}
+          </h2>
+        </article>
 
-      {isReportingIssue && (
-        <ReportIssueForm
-          lineId={line.id}
-          isSubmitting={isRecording}
-          // On a reported product the form is only reachable from Edit report, so it starts
-          // from the report being changed (018 FR-016).
-          initial={currentIssue}
-          onCancel={() => setIsReportingIssue(false)}
-          onSubmit={(request) => {
-            setIsReportingIssue(false)
-            void onReportIssue(line.id, request)
-          }}
-        />
-      )}
-
-      <NextUp advance={ahead} />
-
-      {/* Pinned in thumb reach: the record action is never scrolled past. */}
-      <div className="dock focused-pick__dock">
-        {!isReportingIssue &&
-          (currentIssue ? (
-            // A reported product offers only moving on. The Picked button used to stay, reading
-            // "Pulled all 4" on a product reported as 3 of 4, and one tap on it replaced the report
-            // (018 FR-005, FR-006). Corrections live behind the issue, not in the dock.
+        <div className="focused-pick__callouts">
+          {/* A reported product names its issue here, always by type: the counts belong in the
+              detail, and a number on the card beside the quantity would be read as the quantity
+              (018 FR-001, FR-002). */}
+          {currentIssue && (
             <button
               type="button"
-              className="btn btn--primary btn--large btn--block focused-pick__main"
-              onClick={() => {
-                if (!hasJustMovedOn()) moveOn(ahead)
-              }}
+              className="btn focused-pick__issue"
+              onClick={() => setIsShowingIssue(true)}
             >
-              Next card
+              <span aria-hidden="true">!</span>
+              {pickingIssueTypeLabel(currentIssue.issueType)}
+              <span aria-hidden="true">›</span>
             </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn--primary btn--large btn--block focused-pick__main"
-              aria-pressed={isPicked}
-              disabled={isRecording}
-              onClick={pick}
-            >
-              {isRecording ? 'Saving…' : isPicked ? 'Picked ✓' : pullLabel(line.quantity)}
-            </button>
-          ))}
+          )}
+          {/* The costliest picking error in the shop (PRD §5.3, §15, and the §2 example). */}
+          {line.quantity > 1 && (
+            <p className="qty-pull focused-pick__pull" data-emphasis="high">
+              {`Pull ${line.quantity} copies`}
+            </p>
+          )}
+        </div>
 
-        <nav className="focused-pick__navigation" aria-label="Move between cards">
-          <button
-            type="button"
-            className="btn btn--quiet"
-            onClick={goPrevious}
-            disabled={currentIndex <= 0}
-          >
-            Back
-          </button>
-          {!currentIssue && !isReportingIssue && (
+        {isReportingIssue && (
+          <ReportIssueForm
+            lineId={line.id}
+            isSubmitting={isRecording}
+            // On a reported product the form is only reachable from Edit report, so it starts
+            // from the report being changed (018 FR-016).
+            initial={currentIssue}
+            onCancel={() => setIsReportingIssue(false)}
+            onSubmit={(request) => {
+              setIsReportingIssue(false)
+              void onReportIssue(line.id, request)
+            }}
+          />
+        )}
+
+        {finishError ? <PickStrip error={finishError} /> : <NextUp advance={ahead} />}
+
+        {/* Pinned in thumb reach: the record action is never scrolled past. */}
+        <div className="dock focused-pick__dock">
+          {!isReportingIssue &&
+            (currentIssue ? (
+              // A reported product offers only moving on. The Picked button used to stay, reading
+              // "Pulled all 4" on a product reported as 3 of 4, and one tap on it replaced the report
+              // (018 FR-005, FR-006). Corrections live behind the issue, not in the dock.
+              <button
+                type="button"
+                className="btn btn--primary btn--large btn--block focused-pick__main"
+                onClick={() => {
+                  if (!hasJustMovedOn()) moveOn(ahead)
+                }}
+              >
+                Next card
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--primary btn--large btn--block focused-pick__main"
+                aria-pressed={isPicked}
+                disabled={isRecording}
+                onClick={pick}
+              >
+                {isRecording ? 'Saving…' : isPicked ? 'Picked ✓' : pullLabel(line.quantity)}
+              </button>
+            ))}
+
+          <nav className="focused-pick__navigation" aria-label="Move between cards">
             <button
               type="button"
               className="btn btn--quiet"
-              disabled={isRecording}
-              onClick={() => setIsReportingIssue(true)}
+              onClick={goPrevious}
+              disabled={currentIndex <= 0}
             >
-              Report issue
+              Back
             </button>
-          )}
-          <button type="button" className="btn btn--quiet" onClick={goNext}>
-            {currentIndex === orderedLines.length - 1
-              ? 'Review'
-              : line.pickOutcome !== null
-                ? 'Next'
-                : 'Skip'}
-          </button>
-        </nav>
+            {!currentIssue && !isReportingIssue && (
+              <button
+                type="button"
+                className="btn btn--quiet"
+                disabled={isRecording}
+                onClick={() => setIsReportingIssue(true)}
+              >
+                Report issue
+              </button>
+            )}
+            <button type="button" className="btn btn--quiet" onClick={goNext}>
+              {currentIndex === orderedLines.length - 1
+                ? 'Review'
+                : line.pickOutcome !== null
+                  ? 'Next'
+                  : 'Skip'}
+            </button>
+          </nav>
+        </div>
       </div>
 
       {issue && (
@@ -377,6 +459,7 @@ export function FocusedPickView({
           onClose={() => setIsShowingIssue(false)}
         />
       )}
+      {orderPanel}
     </div>
   )
 }
@@ -384,14 +467,14 @@ export function FocusedPickView({
 /** Where the main button leads, so a change of set is known before it is pressed (027). */
 function NextUp({ advance }: { advance: Advance }) {
   return (
-    <p className="focused-pick__strip">
+    <PickStrip>
       <b>Next</b>
       <span>
         {advance.kind === 'order-end'
           ? 'Review the order'
           : `${advance.enteringSet ? `New set: ${advance.enteringSet.setName}` : 'Same set'} · ${cardName(advance.line)}`}
       </span>
-    </p>
+    </PickStrip>
   )
 }
 
@@ -413,25 +496,20 @@ function ReportedIssueSheet({
   onClose: () => void
 }) {
   return (
-    <div className="overlay overlay--sheet">
-      <section role="dialog" aria-label="Reported issue" className="dialog focused-pick__sheet">
-        <h2>Reported issue</h2>
-        <ReportedIssueDetails issue={issue} className="focused-pick__sheetFacts" />
-        <div className="focused-pick__sheetActions">
-          {/* Records the product as picked, replacing the report as any later outcome does
-                  (015), whatever the issue was (018 FR-015). The sheet stays up until that lands,
-                  so a failed save changes nothing. */}
-          <button type="button" className="btn btn--large" disabled={isSaving} onClick={onResolved}>
-            Resolved
-          </button>
-          <button type="button" className="btn btn--large" disabled={isSaving} onClick={onEdit}>
-            Edit report
-          </button>
-          <button type="button" className="btn btn--quiet" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </section>
-    </div>
+    <Sheet title="Reported issue" onTapBeside={onClose}>
+      <ReportedIssueDetails issue={issue} className="order-facts-list" />
+      {/* Records the product as picked, replacing the report as any later outcome does (015),
+          whatever the issue was (018 FR-015). The sheet stays up until that lands, so a failed
+          save changes nothing. */}
+      <button type="button" className="btn btn--large" disabled={isSaving} onClick={onResolved}>
+        Resolved
+      </button>
+      <button type="button" className="btn btn--large" disabled={isSaving} onClick={onEdit}>
+        Edit report
+      </button>
+      <button type="button" className="btn btn--quiet" onClick={onClose}>
+        Close
+      </button>
+    </Sheet>
   )
 }

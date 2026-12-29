@@ -1,4 +1,6 @@
+import { countOf } from '../../components/countOf'
 import { FinishButton } from './FinishButton'
+import { PickStrip } from './PickStrip'
 import { pulledCardCount } from './orderGrouping'
 import type { SetGroup } from './orderGrouping'
 import { pickingIssueTypeLabel } from './ordersApi'
@@ -20,6 +22,8 @@ import type { OrderLineDetail } from './ordersApi'
 export interface OrderFinishProps {
   groups: SetGroup[]
   isFinishing: boolean
+  /** Why the last try to finish failed. */
+  error: string | null
   onReturnToLine: (lineId: number) => void
   /** Hand the order on, or just leave it. Finishing short is deliberate and still allowed. */
   onComplete: () => void
@@ -35,13 +39,14 @@ function statusOf(line: OrderLineDetail): 'picked' | 'issue' | 'open' {
 export function OrderFinish({
   groups,
   isFinishing,
+  error,
   onReturnToLine,
   onComplete,
   onBackToCards,
 }: OrderFinishProps) {
   const lines = groups.flatMap((group) => group.lines)
   const cardsInHand = pulledCardCount(groups)
-  const pickedProducts = lines.filter((line) => line.pickOutcome === 'picked').length
+  const differentCardsPicked = lines.filter((line) => line.pickOutcome === 'picked').length
   const reported = lines.filter((line) => line.pickOutcome === 'hasIssue').length
   const open = lines.filter((line) => line.pickOutcome === null).length
 
@@ -52,7 +57,7 @@ export function OrderFinish({
         <p className="order-finish__count">{cardsInHand}</p>
         <p>{cardsInHand === 1 ? 'card should be in your hand' : 'cards should be in your hand'}</p>
         <p className="small secondary">
-          {`${pickedProducts} ${pickedProducts === 1 ? 'product' : 'products'} pulled`}
+          {`${countOf(differentCardsPicked, 'different card')} pulled`}
           {reported > 0 && <span className="qty-high">{` · ${reported} reported`}</span>}
           {open > 0 && <span className="qty-high">{` · ${open} not looked at`}</span>}
         </p>
@@ -101,6 +106,8 @@ export function OrderFinish({
           </div>
         ))}
       </div>
+
+      {error && <PickStrip error={error} />}
 
       <div className="dock">
         <FinishButton cardCount={cardsInHand} isFinishing={isFinishing} onFinish={onComplete} />

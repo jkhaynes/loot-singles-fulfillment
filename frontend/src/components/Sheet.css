@@ -1,0 +1,7 @@
+/* A panel that slides up from the bottom of a phone. */
+.sheet {
+  display: grid;
+  gap: var(--space-3);
+  max-height: 85dvh;
+  overflow-y: auto;
+}

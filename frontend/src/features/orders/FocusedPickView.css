@@ -1,12 +1,81 @@
 /* Picking one card at a time, on a phone (027). Sizes that follow the screen are in its width (vw),
    so the picture, the number and the text keep their balance on any phone. */
 
-.focused-pick {
+.focused-pick,
+.focused-pick__screen {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+.focused-pick__screen {
   touch-action: pan-y;
+}
+
+/* ---- Whose order, and how much of it is pulled -------------- */
+
+.pick-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+
+.pick-top .btn {
+  font-size: var(--font-size-h1);
+}
+
+.pick-top__who {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.pick-top__count {
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-regular);
+}
+
+.pick-top__count b {
+  color: var(--color-text-primary);
+}
+
+.focused-pick .progress {
+  margin: 0 var(--space-4) var(--space-2);
+}
+
+/* One segment for each different card. */
+.pick-segments {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0 var(--space-4) var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.pick-segments li {
+  flex: 1;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+
+.pick-segments [data-outcome='picked'] {
+  background: var(--color-success);
+}
+
+.pick-segments [data-outcome='hasIssue'] {
+  background: var(--color-warning);
+}
+
+.pick-segments [aria-current] {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 1px;
 }
 
 /* ---- The set ---------------------------------------------- */
@@ -185,7 +254,7 @@
 
 /* ---- What comes next, and the buttons ---------------------- */
 
-.focused-pick__strip {
+.pick-strip {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -198,8 +267,14 @@
   overflow-wrap: anywhere;
 }
 
-.focused-pick__strip b {
+.pick-strip b {
   flex: none;
+}
+
+.pick-strip--error {
+  background: color-mix(in srgb, var(--color-danger) var(--tint), transparent);
+  color: var(--color-danger-text);
+  font-weight: var(--font-weight-semibold);
 }
 
 .focused-pick__dock {
@@ -269,16 +344,11 @@
 
 /* ---- Panels over the card ---------------------------------- */
 
-.focused-pick__sheet {
-  max-height: 85dvh;
-  overflow-y: auto;
-}
-
-.focused-pick__sheetFacts {
+.order-facts-list {
   margin: 0;
 }
 
-.focused-pick__sheetFacts > div {
+.order-facts-list > div {
   display: flex;
   justify-content: space-between;
   gap: var(--space-4);
@@ -286,20 +356,14 @@
   border-bottom: 1px solid var(--color-border);
 }
 
-.focused-pick__sheetFacts dt {
+.order-facts-list dt {
   color: var(--color-text-secondary);
 }
 
-.focused-pick__sheetFacts dd {
+.order-facts-list dd {
   min-width: 0;
   margin: 0;
   font-weight: var(--font-weight-bold);
   overflow-wrap: anywhere;
   text-align: right;
-}
-
-.focused-pick__sheetActions {
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
 }

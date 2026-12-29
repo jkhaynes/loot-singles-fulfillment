@@ -113,7 +113,7 @@ describe('OrderDetailPage on a phone: saving more than one card', () => {
     const saved = { 1: orderWithPicked(1), 2: orderWithPicked(1, 2) }
     for (const lineId of arrivals) await reply(lineId, saved[lineId as 1 | 2])
 
-    expect(await review()).toHaveTextContent('2 products pulled · 1 not looked at')
+    expect(await review()).toHaveTextContent('2 different cards pulled · 1 not looked at')
   })
 
   it('chooses the next card from the order as it now stands', async () => {
@@ -231,7 +231,8 @@ describe.each([
   it('shows who has it when releasing is refused', async () => {
     vi.mocked(ordersApi.releaseOrder).mockRejectedValue(lost)
     await openLostOrder()
-    await userEvent.click(screen.getByRole('button', { name: 'Release' }))
+    if (width === 390) await userEvent.click(screen.getByRole('button', { name: 'Order details' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Release/ }))
     await expectRobins()
   })
 

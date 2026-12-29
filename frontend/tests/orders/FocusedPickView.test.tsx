@@ -1,16 +1,18 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { FocusedPickView } from '../../src/features/orders/FocusedPickView'
 import { groupOrderLines } from '../../src/features/orders/orderGrouping'
 import type { OrderLineDetail, PickingIssueDetail } from '../../src/features/orders/ordersApi'
-import { buildIssueLine, buildLine } from '../support/orderBuilders'
+import { buildIssueLine, buildLine, buildOrder } from '../support/orderBuilders'
 
 function renderView(
   lines: OrderLineDetail[],
   overrides: Partial<Parameters<typeof FocusedPickView>[0]> = {},
 ) {
   const props = {
+    order: buildOrder({ lines }),
     groups: groupOrderLines(lines),
     savingLineIds: new Set<number>(),
     isFinishing: false,
@@ -20,10 +22,16 @@ function renderView(
     initialLineId: null,
     onLineChange: vi.fn(),
     onOpenImage: vi.fn(),
+    finishError: null,
+    releaseError: null,
+    onErrorLeft: vi.fn(),
+    isReleasing: false,
+    onRelease: vi.fn(),
+    labelButton: null,
     ...overrides,
   }
 
-  return { props, ...render(<FocusedPickView {...props} />) }
+  return { props, ...render(<FocusedPickView {...props} />, { wrapper: MemoryRouter }) }
 }
 
 /** Three cards in one box, so navigation can be exercised without crossing a boundary. */
@@ -53,7 +61,6 @@ describe('FocusedPickView — one card at a time', () => {
 
     expect(screen.getByRole('heading', { name: 'Alpha', level: 1 })).toBeInTheDocument()
     expect(screen.getByText('5 cards')).toBeInTheDocument()
-    expect(screen.queryByText(/\d of \d/)).not.toBeInTheDocument()
   })
 
   it('says "1 card" for a set of one', () => {

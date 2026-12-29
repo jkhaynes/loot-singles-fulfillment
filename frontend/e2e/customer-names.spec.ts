@@ -168,7 +168,6 @@ for (const { name: size, width, height, isPhone } of sizes) {
 
       if (isPhone) {
         await expect(page.getByText(LONG_NAME)).toBeVisible()
-        await expect(page.getByText(NUMBER, { exact: true })).toBeVisible()
         // The card, how many to pull and the button are still all on the screen.
         await expect(page.getByText('Pull 3 copies')).toBeInViewport({ ratio: 1 })
         await expect(page.getByRole('button', { name: 'Pulled all 3' })).toBeInViewport({

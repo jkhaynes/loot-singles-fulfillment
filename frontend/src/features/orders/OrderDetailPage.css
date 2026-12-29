@@ -6,23 +6,6 @@
   margin-right: auto;
 }
 
-/* Whose order the card belongs to: the name wraps, the number stays whole. */
-.order-page__which {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.order-page__which strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.order-page__which span {
-  flex: none;
-}
-
 .order-page__header {
   display: flex;
   flex-wrap: wrap;
@@ -188,8 +171,6 @@
   overflow: hidden;
 }
 
-.order-page--focused > .appbar,
-.order-page--focused > .order-page__which,
 .order-page--focused > .alert {
   margin: 0 var(--space-3);
 }

@@ -99,17 +99,13 @@ describe('OrderDetailPage: whose order it is', () => {
     expect(screen.getAllByText(NUMBER)).toHaveLength(1)
   })
 
-  it('says the name and the number on every card and on the final review, on a phone', async () => {
+  it('says the name on every card and on the final review, on a phone', async () => {
     await renderPage(buildOrder(named), PHONE)
     expect(screen.getByText(NAME)).toBeInTheDocument()
-    expect(screen.getByText(NUMBER)).toBeInTheDocument()
-    // The short code this replaces.
-    expect(screen.queryByText('A1B2C')).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     expect(await screen.findByText(/count the sleeve/i)).toBeInTheDocument()
     expect(screen.getByText(NAME)).toBeInTheDocument()
-    expect(screen.getByText(NUMBER)).toBeInTheDocument()
   })
 
   it('says the number once on a card without a name, on a phone', async () => {

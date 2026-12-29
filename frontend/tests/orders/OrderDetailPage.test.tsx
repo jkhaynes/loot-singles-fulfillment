@@ -760,7 +760,7 @@ describe('OrderDetailPage on a phone', () => {
     renderPage()
 
     await screen.findByRole('article')
-    expect(screen.queryByText(/cards? pulled/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'ORDER-DETAIL-42' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /browse orders/i })).not.toBeInTheDocument()
   })
 
@@ -773,6 +773,7 @@ describe('OrderDetailPage on a phone', () => {
     renderPage()
 
     await screen.findByRole('article')
+    await userEvent.click(screen.getByRole('button', { name: 'Order details' }))
     expect(screen.getByText('In-store pickup')).toBeInTheDocument()
   })
 
@@ -973,7 +974,8 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     renderPage()
 
     await screen.findByRole('article')
-    expect(screen.getByRole('button', { name: /^release$/i })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Order details' }))
+    expect(screen.getByRole('button', { name: 'Release order' })).toBeInTheDocument()
   })
 
   it('offers no Release on an order it does not hold', async () => {
@@ -986,7 +988,9 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     renderPage()
 
     await screen.findByRole('article')
-    expect(screen.queryByRole('button', { name: /^release$/i })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^(release|order details)/i }),
+    ).not.toBeInTheDocument()
   })
 
   it('releases the claim when the picker completes the order', async () => {
@@ -1808,6 +1812,7 @@ describe('OrderDetailPage — API-imported lines', () => {
 
         renderPage()
         await screen.findByRole('article')
+        await userEvent.click(screen.getByRole('button', { name: 'Order details' }))
         await userEvent.click(screen.getByRole('button', { name: /print label/i }))
 
         expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument()

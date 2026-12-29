@@ -10,7 +10,8 @@
 
 **Added to 0.8:** amendment A22, approved 2026-12-28, arising from
 feature 027 (phone picking screen). On a phone, a new set is announced
-with its number of cards, not products as well (§13).
+with its number of cards, not products as well (§13). Progress there is
+shown in cards alone (§18).
 
 **Added to 0.8:** amendment A21, approved 2026-12-27, amending A20. The
 customer's name is the one the order ships to, because that is the name
@@ -813,6 +814,15 @@ and must include the picker's position within the current set:
 > Product 3 of 5\
 > 6 of 9 physical cards accounted for\
 > Surging Sparks --- 2 of 3
+
+A phone shows progress in cards alone (amendment A22): how many are
+pulled, counting every copy of the picked cards, and one segment for each
+different card, colored by its outcome with the current one outlined. An
+order with more than 12 different cards shows one plain bar instead. A
+phone shows no product number and no position in the set, because both
+were read as the number of sets.
+
+> **5 of 9** cards pulled
 
 The picker should be able to navigate backward or review the order
 rather than being permanently committed by an accidental swipe/action.

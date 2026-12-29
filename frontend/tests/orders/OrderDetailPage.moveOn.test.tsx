@@ -192,7 +192,7 @@ describe('OrderDetailPage on a phone — moving on after a pick', () => {
 
     await waitFor(() => expect(ordersApi.recordPicked).toHaveBeenCalledTimes(1))
     if (name) expect(await card(name)).toBeInTheDocument()
-    else expect(await review()).toHaveTextContent('1 product pulled')
+    else expect(await review()).toHaveTextContent('1 different card pulled')
   })
 
   it('ignores the second half of a double tap, then works again', async () => {
