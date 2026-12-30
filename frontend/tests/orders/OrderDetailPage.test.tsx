@@ -1063,6 +1063,8 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
   // snapshot isolation production runs, read the order from before the report: "Pick complete"
   // and a ready-to-pack label for an order with an unresolved issue.
   it('waits for an in-flight issue report before finishing, and ends held', async () => {
+    // On a phone the report's panel stays until it is saved, so only the list can do this (027).
+    installMatchMedia(1280)
     const user = userEvent.setup()
     const order = claimedOrder([buildLine({ id: 7, productName: 'Only Card' })])
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(order)
@@ -1095,9 +1097,8 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     await user.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await user.click(screen.getByRole('button', { name: /submit issue/i }))
 
-    // The report is still in flight: move on and finish anyway, as a quick thumb does.
-    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
-    await user.click(await screen.findByRole('button', { name: /finish picking/i }))
+    // The report is still in flight: finish anyway, as a quick hand does.
+    await user.click(screen.getByRole('button', { name: /finish picking/i }))
 
     expect(ordersApi.getOrderLabel).not.toHaveBeenCalled()
 

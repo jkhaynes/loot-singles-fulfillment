@@ -163,19 +163,9 @@ describe('OrderDetailPage on a phone — moving on after a pick', () => {
 
     await userEvent.click(picked())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't record that pick.")
-    expect(await card('First Card')).toBeInTheDocument()
-  })
-
-  it('stays on a reported card when resolving it cannot be saved', async () => {
-    const reported = buildIssueLine({ id: 1, set: 'Alpha', productName: 'First Card' })
-    await openOrder([reported, ...threeCards().slice(1)])
-    vi.mocked(ordersApi.recordPicked).mockRejectedValueOnce(new Error('offline'))
-
-    await userEvent.click(screen.getByRole('button', { name: /Card Not Found/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Resolved' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't record that pick.")
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't save this pick. Try again.",
+    )
     expect(await card('First Card')).toBeInTheDocument()
   })
 

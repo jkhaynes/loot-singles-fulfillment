@@ -25,6 +25,8 @@ function renderView(
     finishError: null,
     releaseError: null,
     onErrorLeft: vi.fn(),
+    failedSaves: new Map(),
+    onFailureSeen: vi.fn(),
     isReleasing: false,
     onRelease: vi.fn(),
     labelButton: null,
@@ -758,7 +760,7 @@ describe('FocusedPickView — correcting a report (018 US3)', () => {
     await openSheet(user)
     await user.click(within(sheet()).getByRole('button', { name: 'Edit report' }))
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Reported issue' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Issue type')).toHaveValue('cardNotFound')
     expect(screen.getByLabelText('Quantity required')).toHaveValue(4)
     expect(screen.getByLabelText('Quantity found')).toHaveValue(3)

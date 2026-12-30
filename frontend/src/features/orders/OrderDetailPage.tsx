@@ -32,6 +32,7 @@ import { ClosedOrderAlert } from './ClosedOrderAlert'
 import { FinishButton } from './FinishButton'
 import { orderName, orderNameAndNumber } from './orderName'
 import { FocusedPickView } from './FocusedPickView'
+import type { SaveKind } from './FocusedPickView'
 import { formatOrderTime } from './orderTime'
 import { useOrderDeletion } from './useOrderDeletion'
 import { FulfillmentTypeTag } from './FulfillmentTypeTag'
@@ -68,6 +69,12 @@ function failureMessage(failure: OrderFailure, order: OrderDetail, isFocused: bo
     case 'finish-nothing-picked':
       return 'Nothing has been picked on this order yet. To give it up, release it.'
   }
+}
+
+/** How the list says so. A phone's card and panels have their own words. */
+const failedSaveMessages: Record<SaveKind, string> = {
+  pick: "Couldn't record that pick. Try refreshing the page.",
+  report: "Couldn't report that issue. Try refreshing the page.",
 }
 
 type LoadState = 'loading' | 'loaded' | 'not-found' | 'error'
@@ -130,6 +137,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const [isReleasing, setIsReleasing] = useState(false)
   const [isForceReleasing, setIsForceReleasing] = useState(false)
   const [savingLineIds, setSavingLineIds] = useState<ReadonlySet<number>>(new Set())
+  /** The lines whose last save failed, oldest first, until the picker has seen it (027). */
+  const [failedSaves, setFailedSaves] = useState<ReadonlyMap<number, SaveKind>>(new Map())
   const [issueFormLineId, setIssueFormLineId] = useState<number | null>(null)
 
   const showOrder = useCallback((shown: OrderDetail | null) => {
@@ -163,10 +172,19 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   function clearErrors() {
     setActionError(null)
     setFailure(null)
+    // The list has one message at a time. On a phone each waits until the picker has seen it.
+    if (!isFocused) setFailedSaves(new Map())
+  }
+
+  function forgetFailedSave(lineId: number) {
+    setFailedSaves((failed) =>
+      failed.has(lineId) ? new Map([...failed].filter(([id]) => id !== lineId)) : failed,
+    )
   }
 
   function retry() {
     rereads.current += 1
+    setFailedSaves(new Map())
     setLoadState('loading')
     setAttempt((count) => count + 1)
   }
@@ -185,6 +203,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       return true
     }
     if (!(error instanceof OrderNotFoundError)) return false
+    setFailedSaves(new Map())
     showOrder(null)
     setLoadState('not-found')
     return true
@@ -253,6 +272,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         return
       }
       setEnding(label)
+      setFailedSaves(new Map())
       // Left set on success: the picking view is gone, and nothing should finish it again.
     } catch (error) {
       hasFinishBegun.current = false
@@ -369,13 +389,14 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   async function saveLine(
     lineId: number,
     send: (orderId: number) => Promise<OrderDetail>,
-    message: string,
+    kind: SaveKind,
   ): Promise<OrderDetail | null> {
     if (!order || hasFinishBegun.current) return null
 
     const rereadsBefore = rereads.current
     setSavingLineIds((ids) => new Set(ids).add(lineId))
     clearErrors()
+    forgetFailedSave(lineId)
     try {
       const updated = showSavedLine(await tracked(send(order.orderId)), lineId)
       // Another line's form may be open by now, with a report half written.
@@ -388,7 +409,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         setActionError(`${orderNameAndNumber(order)} can no longer be picked.`)
         retry()
       } else if (!handleStaleOrder(error)) {
-        setActionError(message)
+        setFailedSaves((failed) => new Map(failed).set(lineId, kind))
       }
       return null
     } finally {
@@ -397,18 +418,10 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   }
 
   const handlePicked = (lineId: number) =>
-    saveLine(
-      lineId,
-      (id) => recordPicked(id, lineId),
-      "Couldn't record that pick. Try refreshing the page.",
-    )
+    saveLine(lineId, (id) => recordPicked(id, lineId), 'pick')
 
   const handleReportIssue = (lineId: number, request: ReportIssueRequest) =>
-    saveLine(
-      lineId,
-      (id) => reportIssue(id, lineId, request),
-      "Couldn't report that issue. Try refreshing the page.",
-    )
+    saveLine(lineId, (id) => reportIssue(id, lineId, request), 'report')
 
   // Once the pick has ended the claim is gone, whatever this page loaded earlier.
   const isMine =
@@ -471,7 +484,9 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     />
   )
   const failureText = failure && order ? failureMessage(failure, order, isFocused) : null
-  const alertContent = actionError ?? (isFocused ? null : failureText)
+  const lastFailedSave = [...failedSaves.values()].at(-1)
+  const listMessage = lastFailedSave ? failedSaveMessages[lastFailedSave] : failureText
+  const alertContent = actionError ?? (isFocused ? null : listMessage)
   // A computer deletes from the list, where several orders can be ticked (023).
   const canDelete = isPhone && order !== null && employee?.role === 'ManagerAdmin'
   const deletion = useOrderDeletion((result) =>
@@ -591,6 +606,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           // Finishing releases the claim — one claim per employee is enforced server-side, so a
           // picker still holding a finished order could never start another.
           onCompleted={handleFinish}
+          failedSaves={failedSaves}
+          onFailureSeen={forgetFailedSave}
           finishError={failure === 'release' ? null : failureText}
           isReleasing={isReleasing}
           onRelease={handleRelease}

@@ -145,23 +145,22 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
 test('a pick with an unresolved product ends held, and prints a hold label', async ({ page }) => {
   await claim(page, 'e2epickernine', 'E2E-ORDER-00010')
 
-  await page.getByRole('button', { name: 'Pulled all 7' }).click()
-  await expect(page.getByRole('button', { name: 'Pulled all 7' })).toHaveCount(0)
-  await tapsWorkAgain(page)
-
-  // The report is held back so that Finish is tapped while it is still in flight, on every run
+  // The pick is held back so that Finish is tapped while it is still in flight, on every run
   // rather than by chance (BR-002). Finishing used to request the label at once, and under
-  // production's snapshot isolation the label read the order from before the report: this order
-  // ended "Pick complete" with a ready-to-pack label.
-  let releaseReport: () => void = () => {}
-  const reportHeld = new Promise<void>((resolve) => (releaseReport = resolve))
-  await page.route('**/api/orders/*/lines/*/report-issue', async (route) => {
-    await reportHeld
+  // production's snapshot isolation the label read the order from before the save.
+  let releasePick: () => void = () => {}
+  const pickHeld = new Promise<void>((resolve) => (releasePick = resolve))
+  await page.route('**/api/orders/*/lines/*/pick', async (route) => {
+    await pickHeld
     await route.continue()
   })
+  await page.getByRole('button', { name: 'Pulled all 7' }).click()
+  await next(page).click()
+
   await page.getByRole('button', { name: /report issue/i }).click()
   await page.getByLabel('Issue type').selectOption('cardNotFound')
   await page.getByRole('button', { name: /submit issue/i }).click()
+  await expect(page.getByRole('button', { name: 'Card Not Found' })).toBeVisible()
 
   await next(page).click()
   await expect(page.getByText(/count the sleeve/i)).toBeVisible()
@@ -170,13 +169,13 @@ test('a pick with an unresolved product ends held, and prints a hold label', asy
   // the second answered 409 because the first had already given the claim up, and the screen
   // reported "Couldn't finish this order" over a finish that had worked.
   await page.getByRole('button', { name: /finish picking/i }).dblclick()
-  // Nothing may be asked of the label while the report is outstanding.
+  // Nothing may be asked of the label while the pick is outstanding.
   const early = await Promise.race([
     labelRequested.then(() => true),
     new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 500)),
   ])
   expect(early).toBe(false)
-  releaseReport()
+  releasePick()
 
   // ---- The other ending (FR-003) ----
   await expect(page.getByRole('heading', { name: /needs a manager/i })).toBeVisible()

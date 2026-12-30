@@ -335,3 +335,26 @@ it('opens no report form when an order lost while reporting is claimed again', a
   expect(await screen.findByRole('button', { name: 'Picked' })).toBeInTheDocument()
   expect(screen.queryByLabelText('Issue type')).not.toBeInTheDocument()
 })
+
+describe('OrderDetailPage on a computer: a pick that fails while the order is finishing', () => {
+  it('is what the message is about', async () => {
+    installMatchMedia(1280)
+    let fail: () => void = () => {}
+    vi.mocked(ordersApi.recordPicked).mockImplementation(
+      () => new Promise((_, reject) => (fail = () => reject(new Error('offline')))),
+    )
+    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
+    vi.mocked(ordersApi.finishOrder).mockRejectedValue(new ordersApi.OrderNotStartedError())
+    await openOrder()
+    await userEvent.click(row('First Card').getByRole('button', { name: /pick/i }))
+    await userEvent.click(screen.getByRole('button', { name: /finish picking/i }))
+    await act(async () => fail())
+    await waitFor(() => expect(ordersApi.finishOrder).toHaveBeenCalled())
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /finish picking/i })).toBeEnabled(),
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "Couldn't record that pick. Try refreshing the page.",
+    )
+  })
+})

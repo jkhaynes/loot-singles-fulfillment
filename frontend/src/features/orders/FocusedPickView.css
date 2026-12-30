@@ -367,3 +367,17 @@
   overflow-wrap: anywhere;
   text-align: right;
 }
+
+/* Off as one while saving. The panel is the form's frame here. */
+.focused-pick__report {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.focused-pick__report .issue-form {
+  padding: 0;
+  border: 0;
+  background: none;
+}
