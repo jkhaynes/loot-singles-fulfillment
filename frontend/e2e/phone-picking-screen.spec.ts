@@ -114,6 +114,23 @@ for (const [width, height] of [
         await expectNothingCutOffOrOverlapping(page)
       })
 
+    test('nothing overlaps or is cut off: undoing a pick with a long name', async ({ page }) => {
+      await openCard(page, longest)
+      await page.route('**/lines/*/pick', (route) =>
+        route.fulfill({
+          json: { lines: [{ ...longest, pickOutcome: 'picked' }] },
+        }),
+      )
+      await page.route('**/lines/*/undo-pick', (route) => route.abort())
+      await page.getByRole('button', { name: 'Pulled all 2' }).click()
+      await expect(page.getByRole('status')).toContainText('Picked all 2 · Bartholomew')
+      await expectNothingCutOffOrOverlapping(page)
+
+      await page.getByRole('button', { name: 'Undo' }).click()
+      await expect(page.getByRole('alert')).toContainText("Couldn't undo. Bartholomew")
+      await expectNothingCutOffOrOverlapping(page)
+    })
+
     test('nothing overlaps or is cut off: a failed pick with a long name, once moved on', async ({
       page,
     }) => {

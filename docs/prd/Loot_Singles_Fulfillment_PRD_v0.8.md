@@ -11,7 +11,8 @@
 **Added to 0.8:** amendment A22, approved 2026-12-28, arising from
 feature 027 (phone picking screen). On a phone, a new set is announced
 with its number of cards, not products as well (§13). Progress there is
-shown in cards alone (§18).
+shown in cards alone (§18). For 5 seconds a saved pick can be undone
+(§12.2).
 
 **Added to 0.8:** amendment A21, approved 2026-12-27, amending A20. The
 customer's name is the one the order ships to, because that is the name
@@ -580,6 +581,13 @@ that is neither picked nor reported, or to the final review when none is
 left after it. A pick that can't be saved keeps them on the product. The
 order is still finished only by the picker (Product Owner decision,
 2026-12-26).
+
+For 5 seconds after a pick is saved, the picker can undo it, on the next
+product or on the final review (amendment A22). They return to that
+product as it was before the pick. If it had been reported, its newest
+report comes back, with the person and time of that report. If the undo
+can't be saved, the product stays picked and the picker is told. Only the
+focused view offers this, and reports can't be undone.
 
 ------------------------------------------------------------------------
 

@@ -20,6 +20,7 @@ import {
   OrderClosedError,
   NotYourClaimError,
   OrderAlreadyPackedError,
+  undoPick,
 } from './ordersApi'
 import type { OrderClaimUpdate, OrderDetail, ReportIssueRequest } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
@@ -75,6 +76,7 @@ function failureMessage(failure: OrderFailure, order: OrderDetail, isFocused: bo
 const failedSaveMessages: Record<SaveKind, string> = {
   pick: "Couldn't record that pick. Try refreshing the page.",
   report: "Couldn't report that issue. Try refreshing the page.",
+  undo: "Couldn't undo that pick. Try refreshing the page.",
 }
 
 type LoadState = 'loading' | 'loaded' | 'not-found' | 'error'
@@ -137,6 +139,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const [isReleasing, setIsReleasing] = useState(false)
   const [isForceReleasing, setIsForceReleasing] = useState(false)
   const [savingLineIds, setSavingLineIds] = useState<ReadonlySet<number>>(new Set())
+  /** The line whose pick is being taken back. Until then the order can't be finished (027). */
+  const [undoingLineId, setUndoingLineId] = useState<number | null>(null)
   /** The lines whose last save failed, oldest first, until the picker has seen it (027). */
   const [failedSaves, setFailedSaves] = useState<ReadonlyMap<number, SaveKind>>(new Map())
   const [issueFormLineId, setIssueFormLineId] = useState<number | null>(null)
@@ -246,7 +250,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     // isFinishing would still read false for the second. Without this the second release
     // answered 409 — the first had already given the claim up — and the screen reported a
     // failure over a finish that had worked.
-    if (!order || hasFinishBegun.current) return
+    if (!order || hasFinishBegun.current || undoingLineId !== null) return
     hasFinishBegun.current = true
     setIsFinishing(true)
     clearErrors()
@@ -419,6 +423,13 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
 
   const handlePicked = (lineId: number) =>
     saveLine(lineId, (id) => recordPicked(id, lineId), 'pick')
+
+  async function handleUndoPick(lineId: number) {
+    setUndoingLineId(lineId)
+    const saved = await saveLine(lineId, (id) => undoPick(id, lineId), 'undo')
+    setUndoingLineId(null)
+    return saved
+  }
 
   const handleReportIssue = (lineId: number, request: ReportIssueRequest) =>
     saveLine(lineId, (id) => reportIssue(id, lineId, request), 'report')
@@ -602,6 +613,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           savingLineIds={savingLineIds}
           isFinishing={isFinishing}
           onPicked={handlePicked}
+          onUndoPick={handleUndoPick}
+          undoingLineId={undoingLineId}
           onReportIssue={handleReportIssue}
           // Finishing releases the claim — one claim per employee is enforced server-side, so a
           // picker still holding a finished order could never start another.

@@ -169,6 +169,13 @@ public sealed class OrderSoftDeleteSchemaTests
                     world.Picker.PostAsync($"/api/orders/{order.Id}/lines/{line.Id}/pick", null)
                 ),
                 (
+                    "undo-pick",
+                    world.Picker.PostAsync(
+                        $"/api/orders/{order.Id}/lines/{line.Id}/undo-pick",
+                        null
+                    )
+                ),
+                (
                     "report-issue",
                     world.Picker.PostAsJsonAsync(
                         $"/api/orders/{order.Id}/lines/{line.Id}/report-issue",

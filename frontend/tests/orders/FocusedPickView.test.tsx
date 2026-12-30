@@ -17,6 +17,8 @@ function renderView(
     savingLineIds: new Set<number>(),
     isFinishing: false,
     onPicked: vi.fn(),
+    onUndoPick: vi.fn(),
+    undoingLineId: null,
     onReportIssue: vi.fn(),
     onCompleted: vi.fn(),
     initialLineId: null,

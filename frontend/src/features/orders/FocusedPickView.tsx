@@ -43,7 +43,7 @@ import './FocusedPickView.css'
  */
 
 /** What a save was recording. */
-export type SaveKind = 'pick' | 'report'
+export type SaveKind = 'pick' | 'report' | 'undo'
 
 export interface FocusedPickViewProps {
   order: OrderDetail
@@ -56,6 +56,10 @@ export interface FocusedPickViewProps {
   isFinishing: boolean
   /** Resolves to the order as it stands once the pick is saved, or to null when it wasn't. */
   onPicked: (lineId: number) => Promise<OrderDetail | null>
+  /** Resolves as `onPicked` does. */
+  onUndoPick: (lineId: number) => Promise<OrderDetail | null>
+  /** The line whose pick is being taken back. */
+  undoingLineId: number | null
   /** Resolves as `onPicked` does. */
   onReportIssue: (lineId: number, request: ReportIssueRequest) => Promise<OrderDetail | null>
   /** The picker has completed the order from the final review. */
@@ -96,10 +100,13 @@ const noImage = (
 /** Past this length a name takes the smaller of its two sizes. */
 const LONG_NAME = 40
 
-const failedSaveMessages: Record<SaveKind, string> = {
+const failedSaveMessages: Record<Exclude<SaveKind, 'undo'>, string> = {
   pick: "Couldn't save this pick. Try again.",
   report: "Couldn't save this issue. Try again.",
 }
+
+/** How long a saved pick can be taken back. */
+const UNDO_MS = 5000
 
 /** Only some phones can. The rest, every iPhone among them, simply don't. */
 const vibrate = (pattern: number | number[]) => navigator.vibrate?.(pattern)
@@ -112,6 +119,8 @@ export function FocusedPickView({
   savingLineIds,
   isFinishing,
   onPicked,
+  onUndoPick,
+  undoingLineId,
   onReportIssue,
   onCompleted,
   failedSaves,
@@ -139,6 +148,10 @@ export function FocusedPickView({
   const [isShowingIssue, setIsShowingIssue] = useState(false)
   /** Moving to this card changed the set, so its line says so until the picker leaves the card. */
   const [isNewSet, setIsNewSet] = useState(false)
+  /** The line just picked, while its pick can still be taken back (027). */
+  const [undoableLineId, setUndoableLineId] = useState<number | null>(null)
+  /** Lines whose card said "New set" when it was picked, and says so again after an undo. */
+  const pickedInNewSet = useRef(new Set<number>())
   const [touchStartX, setTouchStartX] = useState<number | null>(null)
   /** Counts moves, so a pick that saves late can tell the picker has moved since. */
   const moves = useRef(0)
@@ -153,18 +166,34 @@ export function FocusedPickView({
     [],
   )
 
+  useEffect(() => {
+    if (undoableLineId === null) return
+    const timer = setTimeout(() => setUndoableLineId(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [undoableLineId])
+
   const currentIndex = orderedLines.findIndex((line) => line.id === currentLineId)
   const line = orderedLines[currentIndex] ?? orderedLines[0]
 
   if (!line) return null
 
   const set = setGroupOf(groups, line.id)
+  const failedUndo = orderedLines.find((each) => failedSaves.get(each.id) === 'undo')
+  // One reported since has no pick to take back, and once finishing begins it is too late.
+  const justPicked = isFinishing
+    ? undefined
+    : orderedLines.find(
+        (each) => each.id === (undoingLineId ?? undoableLineId) && each.pickOutcome === 'picked',
+      )
+  /** Said above the main button before anything about this card. */
+  const hasOtherMessage = Boolean(finishError || failedUndo || justPicked)
 
   function leaveCard() {
     moves.current += 1
     movedOnAt.current = -Infinity
-    // Not when the order panel covered the card.
-    if (!isReviewing && !isOrderPanelOpen) onFailureSeen(line.id)
+    // Not when something else covered it.
+    if (!isReviewing && !isOrderPanelOpen && !hasOtherMessage) onFailureSeen(line.id)
+    if (failedUndo) onFailureSeen(failedUndo.id)
     setIsReportingIssue(false)
     setIsShowingIssue(false)
     setIsNewSet(false)
@@ -220,9 +249,13 @@ export function FocusedPickView({
     }
 
     const movesBefore = moves.current
+    setUndoableLineId(null)
     const saved = await onPicked(line.id)
     // Not saved, and the page says so.
     if (!saved) return
+    if (isNewSet) pickedInNewSet.current.add(line.id)
+    else pickedInNewSet.current.delete(line.id)
+    setUndoableLineId(line.id)
     // The picker has gone elsewhere, and stays there.
     if (moves.current !== movesBefore) {
       vibrate(30)
@@ -231,6 +264,23 @@ export function FocusedPickView({
     const advance = nextUnresolvedAfter(groupOrderLines(saved.lines), line.id)
     moveOn(advance)
     vibrate(advance.kind === 'line' && advance.enteringSet ? [30, 60, 30] : 30)
+  }
+
+  /** Takes the pick back, and the picker to its card as it was. */
+  async function undo(lineId: number) {
+    setUndoableLineId(null)
+    const saved = await onUndoPick(lineId)
+    // Not undone, and the page says so.
+    if (!saved) return
+    goTo(lineId, pickedInNewSet.current.has(lineId))
+    movedOnAt.current = performance.now()
+  }
+
+  function finish() {
+    if (hasJustMovedOn() || undoingLineId !== null) return
+    setUndoableLineId(null)
+    if (failedUndo) onFailureSeen(failedUndo.id)
+    onCompleted()
   }
 
   function goPrevious() {
@@ -296,7 +346,8 @@ export function FocusedPickView({
   // takes the sheet away with the report, and one that fails leaves both where they were.
   const issue = isShowingIssue ? currentIssue : null
   const failedSave = failedSaves.get(line.id)
-  const failedSaveMessage = failedSave ? failedSaveMessages[failedSave] : null
+  const failedSaveMessage =
+    failedSave && failedSave !== 'undo' ? failedSaveMessages[failedSave] : null
   // Its panel says it instead, while that is open.
   const isSaidInPanel = failedSave === 'report' ? isReportingIssue : issue !== null
 
@@ -308,6 +359,36 @@ export function FocusedPickView({
   let message: ReactNode = null
   if (finishError) {
     message = <PickStrip error={finishError} />
+  } else if (failedUndo) {
+    message = (
+      <PickStrip error={`Couldn't undo. ${cardName(failedUndo)} is still picked.`}>
+        <button
+          type="button"
+          className="btn btn--quiet btn--small"
+          onClick={() => undo(failedUndo.id)}
+        >
+          Try again
+        </button>
+      </PickStrip>
+    )
+  } else if (justPicked) {
+    message = (
+      <PickStrip isDone>
+        <b>✓</b>
+        <span>
+          Picked {justPicked.quantity > 1 && `all ${justPicked.quantity} · `}
+          {cardName(justPicked)}
+        </span>
+        <button
+          type="button"
+          className="btn btn--quiet btn--small"
+          disabled={undoingLineId !== null}
+          onClick={() => undo(justPicked.id)}
+        >
+          {undoingLineId === null ? 'Undo' : 'Undoing…'}
+        </button>
+      </PickStrip>
+    )
   } else if (!isReviewing && failedSaveMessage && !isSaidInPanel) {
     message = <PickStrip error={failedSaveMessage} />
   } else if (otherFailed) {
@@ -333,9 +414,7 @@ export function FocusedPickView({
           message={message}
           groups={groups}
           onReturnToLine={(lineId) => goTo(lineId)}
-          onComplete={() => {
-            if (!hasJustMovedOn()) onCompleted()
-          }}
+          onComplete={finish}
           onBackToCards={() => goTo(line.id)}
         />
         {orderPanel}
@@ -422,6 +501,7 @@ export function FocusedPickView({
             <button
               type="button"
               className="btn focused-pick__issue"
+              disabled={undoingLineId !== null}
               onClick={() => setIsShowingIssue(true)}
             >
               <span aria-hidden="true">!</span>
@@ -479,7 +559,8 @@ export function FocusedPickView({
               <button
                 type="button"
                 className="btn btn--quiet"
-                disabled={isRecording}
+                // An undo moves the picker away, and would take a half-written report along.
+                disabled={isRecording || undoingLineId !== null}
                 onClick={openReport}
               >
                 Report issue

@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LootSingles.IntegrationTests.Orders;
 
-public sealed class OrdersControllerTests
+public sealed partial class OrdersControllerTests
 {
     [Fact]
     public async Task GetByIdReturnsImageUrlFromRegisteredProviderAndNullForUnsupportedGame()

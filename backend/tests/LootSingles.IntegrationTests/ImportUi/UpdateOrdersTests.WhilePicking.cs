@@ -33,6 +33,9 @@ public sealed partial class UpdateOrdersTests
             await picker.PostAsync($"/api/orders/{id}/lines/{lineId}/pick", content: null)
         );
         await AssertClosedAsync(
+            await picker.PostAsync($"/api/orders/{id}/lines/{lineId}/undo-pick", content: null)
+        );
+        await AssertClosedAsync(
             await picker.PostAsJsonAsync(
                 $"/api/orders/{id}/lines/{lineId}/report-issue",
                 new { issueType = "cardNotFound" }

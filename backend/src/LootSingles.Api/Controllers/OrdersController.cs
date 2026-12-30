@@ -182,6 +182,23 @@ public sealed class OrdersController(
         return ToPickingResponse(result);
     }
 
+    [HttpPost("{orderId:int}/lines/{lineId:int}/undo-pick")]
+    public async Task<IActionResult> UndoPick(
+        int orderId,
+        int lineId,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await pickingService.UndoPickAsync(
+            orderId,
+            lineId,
+            ActorEmployeeId(),
+            cancellationToken
+        );
+
+        return ToPickingResponse(result);
+    }
+
     [HttpPost("{orderId:int}/lines/{lineId:int}/report-issue")]
     public async Task<IActionResult> ReportIssue(
         int orderId,

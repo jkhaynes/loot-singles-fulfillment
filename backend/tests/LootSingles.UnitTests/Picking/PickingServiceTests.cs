@@ -47,6 +47,25 @@ public sealed class PickingServiceTests
         Assert.Null(result.Order);
     }
 
+    // 027-picking-screen: taking a pick back.
+    [Fact]
+    public async Task UndoPickAsync_ClaimHolder_TakesThePickBackAndReturnsDerivedStatus()
+    {
+        var repository = new FakePickingRepository
+        {
+            Result = PickingResult.Success(DetailWithStatus(OrderStatus.InProgress)),
+        };
+
+        var result = await NewService(repository)
+            .UndoPickAsync(orderId: 3, orderLineId: 7, actorEmployeeId: 1, CancellationToken.None);
+
+        Assert.Equal(PickingOutcome.Success, result.Outcome);
+        Assert.Equal(OrderStatus.InProgress, result.Order!.Status);
+        var call = Assert.Single(repository.Calls);
+        Assert.Equal((3, 7, 1), (call.OrderId, call.OrderLineId, call.ActorEmployeeId));
+        Assert.IsType<PickOutcomeChange.PickUndone>(call.Change);
+    }
+
     // 015-pick-completion T027: reporting an issue instead of a false confirmation (US2).
     [Fact]
     public async Task ReportIssueAsync_ClaimHolder_RecordsTheIssueAndReturnsNeedsAttention()

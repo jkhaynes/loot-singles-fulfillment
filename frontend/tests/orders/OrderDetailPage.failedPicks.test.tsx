@@ -152,12 +152,9 @@ describe('OrderDetailPage on a phone: a pick that could not be saved', () => {
     expect(alert()).toHaveTextContent("Couldn't save First Card.")
   })
 
-  it('is still said after another card is picked', async () => {
+  it('is still said while another card is being picked', async () => {
     await failBehind()
     await pick()
-    expect(alert()).toHaveTextContent("Couldn't save First Card.")
-    await picks.saves(2)
-    expectCard('Third Card')
     expect(alert()).toHaveTextContent("Couldn't save First Card.")
   })
 

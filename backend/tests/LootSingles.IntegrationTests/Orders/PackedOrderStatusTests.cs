@@ -114,8 +114,10 @@ public sealed class PackedOrderStatusTests
     /// line: the pack was legitimate, and a picker still holding the claim reported an issue
     /// afterwards. Packed is terminal (FR-031), so the write is refused rather than absorbed.
     /// </summary>
-    [Fact]
-    public async Task RecordingALineOutcomeOnAPackedOrder_IsRefused()
+    [Theory]
+    [InlineData("pick")]
+    [InlineData("undo-pick")]
+    public async Task RecordingALineOutcomeOnAPackedOrder_IsRefused(string action)
     {
         await using var factory = new AuthWebApplicationFactory();
         var (client, employee) = await LoginAsync(factory, "packedpick");
@@ -124,7 +126,7 @@ public sealed class PackedOrderStatusTests
         var lineId = await FirstLineIdAsync(factory, order.Id);
 
         var response = await client.PostAsync(
-            $"/api/orders/{order.Id}/lines/{lineId}/pick",
+            $"/api/orders/{order.Id}/lines/{lineId}/{action}",
             content: null
         );
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

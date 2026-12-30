@@ -278,6 +278,15 @@
   text-decoration: underline;
 }
 
+.pick-strip--done {
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+}
+
+.pick-strip--done b {
+  color: var(--color-success);
+}
+
 .pick-strip--error {
   background: color-mix(in srgb, var(--color-danger) var(--tint), transparent);
   color: var(--color-danger-text);

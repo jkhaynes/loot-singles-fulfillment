@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { tapsWorkAgain } from './support/taps'
+import { doubleTap, tapsWorkAgain } from './support/taps'
 
 // 017-pick-completion-handoff T030 — quickstart.md scenarios 1 and 2.
 //
@@ -34,10 +34,31 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   // Three copies of one card and five of another: eight physical cards across two products.
   // Each pick leads to the next card, and the last to 016's review screen, "count the sleeve",
   // without a tap on Next (025).
-  await page.getByRole('button', { name: 'Pulled all 3' }).click()
-  await expect(page.getByRole('button', { name: 'Pulled all 5' })).toBeVisible()
+  const pulledThree = page.getByRole('button', { name: 'Pulled all 3' })
+  const pulledFive = page.getByRole('button', { name: 'Pulled all 5' })
+  await pulledThree.click()
+  await expect(pulledFive).toBeVisible()
+
+  // The server takes the pick back, and the card can be picked again (027).
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(pulledThree).toBeVisible()
+  await expect(page.getByText('0 of 8')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('0 of 8')).toBeVisible()
+
+  // From here on every tap is a double one. Each records the card it was meant for and no other.
+  await doubleTap(page, (await pulledThree.boundingBox())!, 60)
+  await expect(pulledFive).toBeVisible()
   await tapsWorkAgain(page)
-  await page.getByRole('button', { name: 'Pulled all 5' }).click()
+  await expect(page.getByText('3 of 8')).toBeVisible()
+  await doubleTap(page, (await pulledFive.boundingBox())!, 60)
+  await expect(page.getByText(/count the sleeve/i)).toBeVisible()
+
+  // The last card's pick can be taken back from the review.
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(pulledFive).toBeVisible()
+  await tapsWorkAgain(page)
+  await pulledFive.click()
   await expect(page.getByText(/count the sleeve/i)).toBeVisible()
   await tapsWorkAgain(page)
   await page.getByRole('button', { name: /finish picking/i }).click()
