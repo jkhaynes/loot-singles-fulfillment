@@ -283,41 +283,36 @@ export async function getOrderDetail(orderId: number): Promise<OrderDetail> {
   return (await response.json()) as OrderDetail
 }
 
-async function isOrderClosed(conflict: Response): Promise<boolean> {
-  return ((await conflict.json()) as { error: string }).error === 'order_closed'
+async function conflictReason(conflict: Response): Promise<string> {
+  return ((await conflict.json()) as { error: string }).error
 }
 
-export async function recordPicked(orderId: number, lineId: number): Promise<OrderDetail> {
-  const response = await fetch(`/api/orders/${orderId}/lines/${lineId}/pick`, {
-    method: 'POST',
-    credentials: 'include',
-  })
-
-  if (response.status === 404) {
-    throw new OrderNotFoundError()
+/** Why a pick or a report was refused. */
+async function outcomeRefusal(conflict: Response): Promise<Error> {
+  switch (await conflictReason(conflict)) {
+    case 'order_closed':
+      return new OrderClosedError()
+    case 'order_already_packed':
+      return new OrderAlreadyPackedError()
+    default:
+      return new NotYourClaimError()
   }
-
-  if (response.status === 409) {
-    throw (await isOrderClosed(response)) ? new OrderClosedError() : new NotYourClaimError()
-  }
-
-  if (!response.ok) {
-    throw new Error(`Failed to record pick (status ${response.status})`)
-  }
-
-  return (await response.json()) as OrderDetail
 }
 
-export async function reportIssue(
+/** Changes one line's outcome, and answers with the order as saved. */
+async function postOutcome(
   orderId: number,
   lineId: number,
-  request: ReportIssueRequest,
+  action: 'pick' | 'undo-pick' | 'report-issue',
+  request?: ReportIssueRequest,
 ): Promise<OrderDetail> {
-  const response = await fetch(`/api/orders/${orderId}/lines/${lineId}/report-issue`, {
+  const response = await fetch(`/api/orders/${orderId}/lines/${lineId}/${action}`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(request),
+    ...(request && {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+    }),
   })
 
   if (response.status === 404) {
@@ -325,15 +320,25 @@ export async function reportIssue(
   }
 
   if (response.status === 409) {
-    throw (await isOrderClosed(response)) ? new OrderClosedError() : new NotYourClaimError()
+    throw await outcomeRefusal(response)
   }
 
   if (!response.ok) {
-    throw new Error(`Failed to report issue (status ${response.status})`)
+    throw new Error(`Failed to save ${action} (status ${response.status})`)
   }
 
   return (await response.json()) as OrderDetail
 }
+
+export const recordPicked = (orderId: number, lineId: number) =>
+  postOutcome(orderId, lineId, 'pick')
+
+/** Takes a pick back (027). The server decides what the line goes back to. */
+export const undoPick = (orderId: number, lineId: number) =>
+  postOutcome(orderId, lineId, 'undo-pick')
+
+export const reportIssue = (orderId: number, lineId: number, request: ReportIssueRequest) =>
+  postOutcome(orderId, lineId, 'report-issue', request)
 
 interface ClaimConflictBody {
   error: string
@@ -375,7 +380,9 @@ export async function getOrderLabel(orderId: number): Promise<LabelContent> {
   }
 
   if (response.status === 409) {
-    throw (await isOrderClosed(response)) ? new OrderClosedError() : new OrderNotStartedError()
+    throw (await conflictReason(response)) === 'order_closed'
+      ? new OrderClosedError()
+      : new OrderNotStartedError()
   }
 
   if (!response.ok) {

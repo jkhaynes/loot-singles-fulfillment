@@ -27,7 +27,7 @@ vi.mock('../../src/features/auth/authApi', async (original) => ({
 const card = (name: string) => screen.findByRole('heading', { name, level: 2 })
 const review = () => screen.findByRole('region', { name: 'Final review' })
 const picked = () => screen.getByRole('button', { name: /^picked|^pulled all/i })
-const next = () => screen.getByRole('button', { name: 'Next card', exact: true })
+const next = () => screen.getByRole('button', { name: /^(Skip|Next|Review)$/ })
 /** After the app moves the picker on, the record and finish buttons ignore taps for a moment. */
 const tapsWorkAgain = () => act(() => new Promise((resolve) => setTimeout(resolve, 550)))
 
@@ -94,7 +94,7 @@ describe('OrderDetailPage on a phone — moving on after a pick', () => {
 
     await userEvent.click(picked())
     await card('Second Card')
-    expect(screen.queryByText(/new set/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^new set ·/i)).not.toBeInTheDocument()
 
     await tapsWorkAgain()
     await userEvent.click(screen.getByRole('button', { name: 'Pulled all 3' }))
@@ -163,19 +163,9 @@ describe('OrderDetailPage on a phone — moving on after a pick', () => {
 
     await userEvent.click(picked())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't record that pick.")
-    expect(await card('First Card')).toBeInTheDocument()
-  })
-
-  it('stays on a reported card when resolving it cannot be saved', async () => {
-    const reported = buildIssueLine({ id: 1, set: 'Alpha', productName: 'First Card' })
-    await openOrder([reported, ...threeCards().slice(1)])
-    vi.mocked(ordersApi.recordPicked).mockRejectedValueOnce(new Error('offline'))
-
-    await userEvent.click(screen.getByRole('button', { name: /Card Not Found/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Resolved' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't record that pick.")
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't save this pick. Try again.",
+    )
     expect(await card('First Card')).toBeInTheDocument()
   })
 
@@ -192,7 +182,7 @@ describe('OrderDetailPage on a phone — moving on after a pick', () => {
 
     await waitFor(() => expect(ordersApi.recordPicked).toHaveBeenCalledTimes(1))
     if (name) expect(await card(name)).toBeInTheDocument()
-    else expect(await review()).toHaveTextContent('1 product pulled')
+    else expect(await review()).toHaveTextContent('1 different card pulled')
   })
 
   it('ignores the second half of a double tap, then works again', async () => {
@@ -209,6 +199,64 @@ describe('OrderDetailPage on a phone — moving on after a pick', () => {
     expect(ordersApi.recordPicked).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    ['a card already picked', { pickOutcome: 'picked' as const }, 'Picked ✓'],
+    ['a reported card', buildIssueLine({ id: 1 }), 'Next card'],
+  ])('ignores the second half of a double tap on %s', async (_, change, button) => {
+    const [first, ...rest] = threeCards()
+    await openOrder([{ ...first, ...change, set: 'Alpha', productName: 'First Card' }, ...rest])
+
+    await userEvent.click(screen.getByRole('button', { name: button }))
+    await card('Second Card')
+    fireEvent.click(picked())
+
+    expect(ordersApi.recordPicked).not.toHaveBeenCalled()
+  })
+
+  it('does not pass a second reported card on a double tap', async () => {
+    await openOrder([
+      buildIssueLine({ id: 1, productName: 'First Card' }),
+      buildIssueLine({ id: 2, productName: 'Second Card' }),
+      buildLine({ id: 3, productName: 'Third Card' }),
+    ])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next card' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next card' }))
+
+    expect(await card('Second Card')).toBeInTheDocument()
+  })
+
+  describe('on a phone that can vibrate', () => {
+    const vibrate = vi.fn()
+    beforeEach(() => void Object.assign(navigator, { vibrate }))
+    afterEach(() => void Reflect.deleteProperty(navigator, 'vibrate'))
+
+    it('vibrates once a pick is saved, longer into a new set, and not for a card already picked', async () => {
+      await openOrder([
+        buildLine({ id: 1, set: 'Alpha', productName: 'First Card' }),
+        buildLine({ id: 2, set: 'Alpha', productName: 'Second Card' }),
+        buildLine({ id: 3, set: 'Beta', productName: 'Third Card' }),
+      ])
+      const letItSave = holdNextPick()
+      await userEvent.click(picked())
+      expect(vibrate).not.toHaveBeenCalled()
+
+      await letItSave()
+      await card('Second Card')
+      expect(vibrate).toHaveBeenLastCalledWith(30)
+
+      await tapsWorkAgain()
+      await userEvent.click(picked())
+      await card('Third Card')
+      expect(vibrate).toHaveBeenLastCalledWith([30, 60, 30])
+
+      await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Picked ✓' }))
+      await card('Third Card')
+      expect(vibrate).toHaveBeenCalledTimes(2)
+    })
+  })
+
   it('does not finish the order on a double tap of the last card', async () => {
     vi.mocked(ordersApi.getOrderLabel).mockReturnValue(new Promise(() => {}))
     await openOrder([buildLine({ id: 1, productName: 'Only Card' })])
@@ -222,21 +270,6 @@ describe('OrderDetailPage on a phone — moving on after a pick', () => {
     await tapsWorkAgain()
     fireEvent.click(finish())
     await waitFor(() => expect(ordersApi.getOrderLabel).toHaveBeenCalledTimes(1))
-  })
-
-  it('chooses the next card from the order as the save left it', async () => {
-    await openOrder(threeCards())
-    vi.mocked(ordersApi.recordPicked).mockResolvedValueOnce(
-      buildOrder({
-        lines: threeCards().map((line) =>
-          line.id === 3 ? line : { ...line, pickOutcome: 'picked' },
-        ),
-      }),
-    )
-
-    await userEvent.click(picked())
-
-    expect(await card('Third Card')).toBeInTheDocument()
   })
 
   it('leaves a picker who turned the phone during the save where they went', async () => {

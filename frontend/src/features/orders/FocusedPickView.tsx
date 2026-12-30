@@ -1,18 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { countOf } from '../../components/countOf'
+import { Sheet } from '../../components/Sheet'
 import {
   advanceFrom,
   computeProgress,
   groupOrderLines,
   nextUnresolvedAfter,
+  pulledCardCount,
   setGroupOf,
 } from './orderGrouping'
 import type { Advance, SetGroup } from './orderGrouping'
 import { OrderFinish } from './OrderFinish'
 import { ReportIssueForm } from './ReportIssueForm'
+import { startReport } from './reportDraft'
+import type { OpenReport } from './reportDraft'
 import { ReportedIssueDetails } from './ReportedIssueDetails'
 import { nonEnglishLanguage, pickingIssueTypeLabel, pullLabel } from './ordersApi'
 import type { OrderDetail, PickingIssueDetail, ReportIssueRequest } from './ordersApi'
 import { LineCardImage } from './LineCardImage'
+import { cardName } from './cardName'
+import { orderName } from './orderName'
+import { OrderPanel } from './OrderPanel'
+import { PickStrip } from './PickStrip'
+import { PickTopLine } from './PickTopLine'
+import './FocusedPickView.css'
 
 /**
  * Picking one card at a time (016-mobile-picking, PRD §8, §12, §18).
@@ -27,23 +39,50 @@ import { LineCardImage } from './LineCardImage'
  *
  * A saved pick does move the picker on, since nothing is left to do on that card (025).
  *
- * One card, one action, one way out. A box change is a band on the card rather than a screen of
- * its own, because most boxes hold a single card and an interstitial between every card is all
- * ceremony and no content.
+ * One card, one action, one way out. A new set highlights the set's own line rather than taking a
+ * screen of its own, because most sets hold a single card and an interstitial between every card is
+ * all ceremony and no content.
  */
 
+/** What a save was recording. */
+export type SaveKind = 'pick' | 'report' | 'undo'
+
 export interface FocusedPickViewProps {
+  order: OrderDetail
   groups: SetGroup[]
   /** The card to start on, for a phone turned away from this view and back; null is the first. */
   initialLineId: number | null
   onLineChange: (lineId: number) => void
-  recordingLineId: number | null
+  /** The cards being saved right now. Only these say so. */
+  savingLineIds: ReadonlySet<number>
   isFinishing: boolean
-  /** Resolves to the order once the pick is saved, or to null when it wasn't. */
+  /** Resolves to the order as it stands once the pick is saved, or to null when it wasn't. */
   onPicked: (lineId: number) => Promise<OrderDetail | null>
-  onReportIssue: (lineId: number, request: ReportIssueRequest) => void
-  /** The picker has completed the order from the final review. */
-  onCompleted: () => void
+  /** Resolves as `onPicked` does. */
+  onUndoPick: (lineId: number) => Promise<OrderDetail | null>
+  /** The line whose pick is being taken back. */
+  undoingLineId: number | null
+  /** Resolves as `onPicked` does. */
+  onReportIssue: (lineId: number, request: ReportIssueRequest) => Promise<OrderDetail | null>
+  /** The report being written. The page keeps it, so it outlives turning the phone, and clears it
+   * once saved. */
+  openReport: OpenReport | null
+  onReportChange: (report: OpenReport | null) => void
+  /** The picker has completed the order from the final review. Resolves once that is over. */
+  onCompleted: () => Promise<void>
+  /** The lines whose last save failed. */
+  failedSaves: ReadonlyMap<number, SaveKind>
+  /** The picker has seen that this line's save failed, and gone on. */
+  onFailureSeen: (lineId: number) => void
+  /** Why the last try to finish, or to release, failed. */
+  finishError: string | null
+  releaseError: string | null
+  /** The picker has left the place where one of those was shown. */
+  onErrorLeft: (action: 'finish' | 'release') => void
+  isReleasing: boolean
+  onRelease: () => void
+  /** Prints the order's label, once there is one to print. */
+  labelButton: ReactNode
   onOpenImage: (lineId: number, shownSrc: string) => void
 }
 
@@ -51,31 +90,55 @@ export interface FocusedPickViewProps {
 const SWIPE_THRESHOLD_PX = 50
 
 /**
- * How long the record and finish buttons ignore taps after a pick moves the picker on. They sit
- * where the first tap landed, so the second half of a double tap would record a card nobody has
- * seen, or finish the order (025).
+ * How long the main button ignores taps after it moves the picker on. The next card's button, or
+ * Finish, sits where the first tap landed, so the second half of a double tap would record a card
+ * nobody has seen, or finish the order (025).
  */
 const DOUBLE_TAP_MS = 500
 
 /* Shown when a line has no image, or none of its sources loads (PRD §17). */
 const noImage = (
-  <div className="focused-pick__placeholder small muted">
+  <div className="focused-pick__placeholder">
     <span>No image</span>
   </div>
 )
 
-const newSetLabel = (set: SetGroup) =>
-  `New set · ${set.cardCount} ${set.cardCount === 1 ? 'card' : 'cards'}`
+/** Past this length a name takes the smaller of its two sizes. */
+const LONG_NAME = 40
+
+const failedSaveMessages: Record<Exclude<SaveKind, 'undo'>, string> = {
+  pick: "Couldn't save this pick. Try again.",
+  report: "Couldn't save this issue. Try again.",
+}
+
+/** How long a saved pick can be taken back. */
+const UNDO_MS = 5000
+
+/** Only some phones can. The rest, every iPhone among them, simply don't. */
+const vibrate = (pattern: number | number[]) => navigator.vibrate?.(pattern)
 
 export function FocusedPickView({
+  order,
   groups,
   initialLineId,
   onLineChange,
-  recordingLineId,
+  savingLineIds,
   isFinishing,
   onPicked,
+  onUndoPick,
+  undoingLineId,
   onReportIssue,
+  openReport,
+  onReportChange,
   onCompleted,
+  failedSaves,
+  onFailureSeen,
+  finishError,
+  releaseError,
+  onErrorLeft,
+  isReleasing,
+  onRelease,
+  labelButton,
   onOpenImage,
 }: FocusedPickViewProps) {
   const orderedLines = useMemo(() => groups.flatMap((group) => group.lines), [groups])
@@ -84,14 +147,22 @@ export function FocusedPickView({
     () => initialLineId ?? orderedLines[0]?.id ?? null,
   )
   const [isReviewing, setIsReviewing] = useState(false)
-  const [isReportingIssue, setIsReportingIssue] = useState(false)
-  /** The reported-issue sheet, opened only from the chip (018 FR-009). */
+  const [isOrderPanelOpen, setIsOrderPanelOpen] = useState(
+    // The phone was turned away and back while a release was running or had failed.
+    isReleasing || releaseError !== null,
+  )
+  /** The reported-issue sheet, opened only from the issue's name (018 FR-009). */
   const [isShowingIssue, setIsShowingIssue] = useState(false)
-  const [enteredSet, setEnteredSet] = useState<SetGroup | null>(null)
+  /** Moving to this card changed the set, so its line says so until the picker leaves the card. */
+  const [isNewSet, setIsNewSet] = useState(false)
+  /** The line just picked, while its pick can still be taken back (027). */
+  const [undoableLineId, setUndoableLineId] = useState<number | null>(null)
+  /** Lines whose card said "New set" when it was picked, and says so again after an undo. */
+  const pickedInNewSet = useRef(new Set<number>())
   const [touchStartX, setTouchStartX] = useState<number | null>(null)
   /** Counts moves, so a pick that saves late can tell the picker has moved since. */
   const moves = useRef(0)
-  /** When a pick last moved the picker on; long ago once they move by hand. */
+  /** When the main button last moved the picker on; long ago once they move by hand. */
   const movedOnAt = useRef(-Infinity)
 
   // Turning the phone takes this view away. A pick still saving then has no one to move.
@@ -102,46 +173,74 @@ export function FocusedPickView({
     [],
   )
 
+  useEffect(() => {
+    if (undoableLineId === null) return
+    const timer = setTimeout(() => setUndoableLineId(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [undoableLineId])
+
   const currentIndex = orderedLines.findIndex((line) => line.id === currentLineId)
   const line = orderedLines[currentIndex] ?? orderedLines[0]
 
   if (!line) return null
 
-  const progress = computeProgress(groups, line.id)
-  const box = setGroupOf(groups, line.id)
+  const set = setGroupOf(groups, line.id)
+  const failedUndo = orderedLines.find((each) => failedSaves.get(each.id) === 'undo')
+  // One reported since has no pick to take back, and once finishing begins it is too late.
+  const justPicked = isFinishing
+    ? undefined
+    : orderedLines.find(
+        (each) => each.id === (undoingLineId ?? undoableLineId) && each.pickOutcome === 'picked',
+      )
+  /** Said above the main button before anything about this card. */
+  const hasOtherMessage = Boolean(finishError || failedUndo || justPicked)
 
   function leaveCard() {
     moves.current += 1
     movedOnAt.current = -Infinity
-    setIsReportingIssue(false)
+    // Not when something else covered it.
+    if (!isReviewing && !isOrderPanelOpen && !hasOtherMessage) onFailureSeen(line.id)
+    if (failedUndo) onFailureSeen(failedUndo.id)
     setIsShowingIssue(false)
+    setIsNewSet(false)
   }
 
-  function goTo(lineId: number, entering: SetGroup | null = null) {
+  function goTo(lineId: number, entersSet = false) {
+    onErrorLeft('finish')
     leaveCard()
     setCurrentLineId(lineId)
     onLineChange(lineId)
-    setEnteredSet(entering)
+    setIsNewSet(entersSet)
     setIsReviewing(false)
+  }
+
+  function openReview() {
+    leaveCard()
+    setIsReviewing(true)
   }
 
   function follow(advance: Advance) {
     // Past the last card: the review, which is the only screen that interrupts.
     if (advance.kind === 'order-end') {
-      leaveCard()
-      setIsReviewing(true)
+      openReview()
       return
     }
 
-    goTo(advance.line.id, advance.enteringSet)
+    goTo(advance.line.id, advance.enteringSet !== null)
   }
+
+  // Reported with no report to show can't happen, but would leave nothing to press (018 BR-001).
+  const currentIssue = line.pickOutcome === 'hasIssue' ? line.currentIssue : null
+  /** Where the main button leads. A reported card leads to the very next one, as Next does. */
+  const ahead = currentIssue ? advanceFrom(groups, line.id) : nextUnresolvedAfter(groups, line.id)
 
   function goNext() {
     follow(advanceFrom(groups, line.id))
   }
 
-  function moveOn(from: SetGroup[]) {
-    follow(nextUnresolvedAfter(from, line.id))
+  /** The main button's own moves, which a second tap must not act on. */
+  function moveOn(advance: Advance) {
+    follow(advance)
     movedOnAt.current = performance.now()
   }
 
@@ -151,224 +250,377 @@ export function FocusedPickView({
   async function pick() {
     if (hasJustMovedOn()) return
     if (line.pickOutcome === 'picked') {
-      moveOn(groups)
+      moveOn(ahead)
       return
     }
 
     const movesBefore = moves.current
+    setUndoableLineId(null)
     const saved = await onPicked(line.id)
-    // Not saved, and the page says so; or the picker has gone elsewhere, and stays there.
-    if (!saved || moves.current !== movesBefore) return
-    moveOn(groupOrderLines(saved.lines))
+    // Not saved, and the page says so.
+    if (!saved) return
+    if (isNewSet) pickedInNewSet.current.add(line.id)
+    else pickedInNewSet.current.delete(line.id)
+    setUndoableLineId(line.id)
+    // The picker has gone elsewhere, and stays there.
+    if (moves.current !== movesBefore) {
+      vibrate(30)
+      return
+    }
+    const advance = nextUnresolvedAfter(groupOrderLines(saved.lines), line.id)
+    moveOn(advance)
+    vibrate(advance.kind === 'line' && advance.enteringSet ? [30, 60, 30] : 30)
+  }
+
+  /** Takes the pick back, and the picker to its card as it was. */
+  async function undo(lineId: number) {
+    setUndoableLineId(null)
+    const saved = await onUndoPick(lineId)
+    // Not undone, and the page says so.
+    if (!saved) return
+    goTo(lineId, pickedInNewSet.current.has(lineId))
+    movedOnAt.current = performance.now()
+  }
+
+  async function finish() {
+    if (hasJustMovedOn() || undoingLineId !== null) return
+    setUndoableLineId(null)
+    if (failedUndo) onFailureSeen(failedUndo.id)
+    await onCompleted()
+    // One saved meanwhile must not cover why finishing stopped.
+    setUndoableLineId(null)
   }
 
   function goPrevious() {
     const previous = orderedLines[currentIndex - 1]
-    if (previous) goTo(previous.id)
+    if (previous) goTo(previous.id, setGroupOf(groups, previous.id) !== set)
+  }
+
+  const pulled = pulledCardCount(groups)
+  const total = computeProgress(groups).totalCards
+
+  function closeOrderPanel() {
+    onErrorLeft('release')
+    setIsOrderPanelOpen(false)
+  }
+
+  // On a card and on the review alike.
+  const topLine = (
+    <PickTopLine
+      name={orderName(order)}
+      progress={isReviewing ? null : { lines: orderedLines, currentLineId: line.id, pulled, total }}
+      onOpenPanel={() => setIsOrderPanelOpen(true)}
+    />
+  )
+  const orderPanel = isOrderPanelOpen && (
+    <OrderPanel
+      order={order}
+      pulled={pulled}
+      total={total}
+      labelButton={labelButton}
+      isReleasing={isReleasing}
+      isFinishing={isFinishing}
+      releaseError={releaseError}
+      onSeeWholeOrder={() => {
+        closeOrderPanel()
+        if (!isReviewing) openReview()
+      }}
+      onRelease={onRelease}
+      onClose={closeOrderPanel}
+    />
+  )
+
+  function closeIssue() {
+    onFailureSeen(line.id)
+    setIsShowingIssue(false)
+  }
+
+  const beginReport = () => onReportChange(startReport(line.id, currentIssue))
+
+  // Shown only while the product is still reported (018 research §2): a correction that saves
+  // takes the sheet away with the report, and one that fails leaves both where they were.
+  const issue = isShowingIssue ? currentIssue : null
+  const report = openReport?.lineId === line.id ? openReport : null
+  const failedSave = failedSaves.get(line.id)
+  const failedSaveMessage =
+    failedSave && failedSave !== 'undo' ? failedSaveMessages[failedSave] : null
+  // Its panel says it instead, while that is open.
+  const isSaidInPanel = failedSave === 'report' ? report !== null : issue !== null
+
+  /** Another card that wasn't saved, the oldest first. */
+  const otherFailedId = [...failedSaves.keys()].find((id) => isReviewing || id !== line.id)
+  const otherFailed = orderedLines.find((each) => each.id === otherFailedId)
+
+  /** The one thing to say above the main button, when that isn't what comes next. */
+  let message: ReactNode = null
+  if (finishError && !report) {
+    message = <PickStrip error={finishError} />
+  } else if (failedUndo) {
+    message = (
+      <PickStrip error={`Couldn't undo. ${cardName(failedUndo)} is still picked.`}>
+        <button
+          type="button"
+          className="btn btn--quiet btn--small"
+          onClick={() => undo(failedUndo.id)}
+        >
+          Try again
+        </button>
+      </PickStrip>
+    )
+  } else if (justPicked) {
+    message = (
+      <PickStrip isDone>
+        <b>✓</b>
+        <span>
+          Picked {justPicked.quantity > 1 && `all ${justPicked.quantity} · `}
+          {cardName(justPicked)}
+        </span>
+        <button
+          type="button"
+          className="btn btn--quiet btn--small"
+          disabled={undoingLineId !== null}
+          onClick={() => undo(justPicked.id)}
+        >
+          {undoingLineId === null ? 'Undo' : 'Undoing…'}
+        </button>
+      </PickStrip>
+    )
+  } else if (!isReviewing && failedSaveMessage && !isSaidInPanel) {
+    message = <PickStrip error={failedSaveMessage} />
+  } else if (otherFailed) {
+    message = (
+      <PickStrip error={`Couldn't save ${cardName(otherFailed)}.`}>
+        <button
+          type="button"
+          className="btn btn--quiet btn--small"
+          onClick={() => goTo(otherFailed.id)}
+        >
+          Go to it
+        </button>
+      </PickStrip>
+    )
   }
 
   if (isReviewing) {
     return (
-      <OrderFinish
-        isFinishing={isFinishing}
-        groups={groups}
-        onReturnToLine={(lineId) => goTo(lineId)}
-        onComplete={() => {
-          if (!hasJustMovedOn()) onCompleted()
-        }}
-        onBackToCards={() => setIsReviewing(false)}
-      />
+      <div className="focused-pick">
+        {topLine}
+        <OrderFinish
+          isFinishing={isFinishing}
+          message={message}
+          groups={groups}
+          onReturnToLine={(lineId) => goTo(lineId)}
+          onComplete={finish}
+          onBackToCards={() => goTo(line.id)}
+        />
+        {orderPanel}
+      </div>
     )
   }
 
-  const isRecording = recordingLineId === line.id
+  const isRecording = savingLineIds.has(line.id)
   const isPicked = line.pickOutcome === 'picked'
-  const isReported = line.pickOutcome === 'hasIssue'
-  // Shown only while the product is still reported (018 research §2): a correction that saves
-  // takes the sheet away with the report, and one that fails leaves both where they were.
-  const issue = isShowingIssue && isReported ? line.currentIssue : null
-  // Mirrors the "2 of 3" beside it, so the bar and the number never disagree. It shows where
-  // the picker is, not what has been pulled — the review screen is where that gets checked.
-  const boxFill = progress.currentSetSize
-    ? Math.round((progress.currentSetPosition / progress.currentSetSize) * 100)
-    : 0
+  const [number, setSize] = (line.collectorNumber ?? 'No number').split('/')
+  const name = cardName(line)
 
   return (
-    <div
-      className="focused-pick"
-      onTouchStart={(event) => setTouchStartX(event.touches[0]?.clientX ?? null)}
-      onTouchEnd={(event) => {
-        if (touchStartX === null) return
-        const travel = (event.changedTouches[0]?.clientX ?? touchStartX) - touchStartX
-        setTouchStartX(null)
-        // Swipe moves between cards and nothing else — it can never record an outcome.
-        if (travel <= -SWIPE_THRESHOLD_PX) goNext()
-        else if (travel >= SWIPE_THRESHOLD_PX && currentIndex > 0) goPrevious()
-      }}
-    >
-      {/* Where the picker is standing, answered before anything else. */}
-      <div className="focused-pick__box">
-        <div className="focused-pick__boxRow">
-          <h1 className="focused-pick__boxName">{box?.setName}</h1>
-          {/* "Product", not "Card": this walks order lines, and a line of three is one product
-              but three cards to pull. Calling it a card count understated the pile in exactly
-              the orders where quantity matters most (FR-021, PRD §5.3). */}
-          <span className="focused-pick__counter secondary">
-            {`Product ${currentIndex + 1} of ${orderedLines.length}`}
-          </span>
-        </div>
-        <div className="progress">
-          <div className="progress__fill" style={{ width: `${boxFill}%` }} />
-        </div>
-        <p className="focused-pick__boxFacts small secondary">
-          <span>{enteredSet ? newSetLabel(enteredSet) : 'In this set'}</span>
-          <span>{`${progress.currentSetPosition} of ${progress.currentSetSize}`}</span>
-        </p>
-      </div>
-
-      <article
-        className={`card focused-pick__card${isPicked ? ' focused-pick__card--picked' : ''}`}
-        aria-label={`Product ${line.productName}`}
+    <div className="focused-pick">
+      {topLine}
+      <div
+        className="focused-pick__screen"
+        onTouchStart={(event) => setTouchStartX(event.touches[0]?.clientX ?? null)}
+        onTouchEnd={(event) => {
+          if (touchStartX === null) return
+          const travel = (event.changedTouches[0]?.clientX ?? touchStartX) - touchStartX
+          setTouchStartX(null)
+          // Swipe moves between cards and nothing else — it can never record an outcome.
+          if (travel <= -SWIPE_THRESHOLD_PX) goNext()
+          else if (travel >= SWIPE_THRESHOLD_PX && currentIndex > 0) goPrevious()
+        }}
       >
-        {line.imageUrl !== null ? (
-          <LineCardImage
-            className="focused-pick__image"
-            imageUrl={line.imageUrl}
-            sizes="31vh"
-            alt={line.productName}
-            placeholder={noImage}
-            hasMark
-            onOpen={(shownSrc) => onOpenImage(line.id, shownSrc)}
-          />
-        ) : (
-          noImage
-        )}
+        {/* Where the picker is standing, answered before anything else. */}
+        <div className={`focused-pick__set${isNewSet ? ' focused-pick__set--new' : ''}`}>
+          <h1>{set?.setName}</h1>
+          <span>{`${isNewSet ? 'New set · ' : ''}${countOf(set?.cardCount ?? 0, 'card')}`}</span>
+        </div>
 
-        <h2 className="focused-pick__name">{line.productName}</h2>
-
-        {/* The number is how you find it in the box. The variant is the one thing the picture
-            cannot tell you — holofoil and non-holo are different cards that look identical. */}
-        <p className="focused-pick__chips">
-          <span className="focused-pick__number">{line.collectorNumber ?? 'No number'}</span>
-          {line.variant !== null && (
-            <span className="focused-pick__variant">{line.variant.toUpperCase()}</span>
-          )}
-        </p>
-        <p className="small secondary">
-          {[line.rarity, line.condition, nonEnglishLanguage(line.language)]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
-
-        {/* The costliest picking error in the shop (PRD §5.3, §15, and the §2 example). */}
-        {line.quantity > 1 && (
-          <p className="qty-pull focused-pick__quantity">
-            <strong data-emphasis="high">{line.quantity}</strong>
-            <span>copies to pull</span>
-          </p>
-        )}
-
-        {/* A reported product names its issue here, always by type: the counts belong in the
-            detail, and a number on the card beside the quantity would be read as the quantity
-            (018 FR-001, FR-002). */}
-        {isReported && line.currentIssue && (
-          <button
-            type="button"
-            className="focused-pick__issue"
-            onClick={() => setIsShowingIssue(true)}
+        <article
+          // A new element for each card, so it arrives as one and starts at its top.
+          key={line.id}
+          className="focused-pick__card"
+          aria-label={`Product ${line.productName}`}
+        >
+          <div className="focused-pick__identity">
+            <div className="focused-pick__picture">
+              {line.imageUrl !== null ? (
+                <LineCardImage
+                  className="focused-pick__image"
+                  imageUrl={line.imageUrl}
+                  sizes="45vw"
+                  alt={line.productName}
+                  placeholder={noImage}
+                  hasMark
+                  onOpen={(shownSrc) => onOpenImage(line.id, shownSrc)}
+                />
+              ) : (
+                noImage
+              )}
+            </div>
+            {/* The number is how you find it in the box. The variant is the one thing the picture
+                cannot tell you — holofoil and non-holo are different cards that look identical. */}
+            <div className="focused-pick__facts">
+              <p
+                className="focused-pick__number"
+                style={{ '--length': number.length } as CSSProperties}
+              >
+                {number}
+                {setSize && <small>{`of ${setSize}`}</small>}
+              </p>
+              {line.variant !== null && <p className="focused-pick__variant">{line.variant}</p>}
+              <p>
+                {[line.condition, nonEnglishLanguage(line.language)].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+          </div>
+          <h2
+            className={`focused-pick__name${name.length > LONG_NAME ? ' focused-pick__name--long' : ''}`}
           >
-            <span className="focused-pick__issueMark" aria-hidden="true">
-              !
-            </span>
-            {pickingIssueTypeLabel(line.currentIssue.issueType)}
-            <span aria-hidden="true">›</span>
-          </button>
-        )}
-      </article>
+            {name}
+          </h2>
+        </article>
 
-      {isReportingIssue && (
-        <ReportIssueForm
-          lineId={line.id}
-          isSubmitting={isRecording}
-          // On a reported product the form is only reachable from Edit report, so it starts
-          // from the report being changed (018 FR-016).
-          initial={isReported ? line.currentIssue : null}
-          onCancel={() => setIsReportingIssue(false)}
-          onSubmit={(request) => {
-            setIsReportingIssue(false)
-            onReportIssue(line.id, request)
-          }}
-        />
-      )}
-
-      {/* Pinned in thumb reach: the record action is never scrolled past. */}
-      <div className="dock">
-        {isReported && line.currentIssue && !isReportingIssue ? (
-          // A reported product offers only moving on. The Picked button used to stay, reading
-          // "Pulled all 4" on a product reported as 3 of 4, and one tap on it replaced the report
-          // (018 FR-005, FR-006). Corrections live behind the chip, not in the dock.
-          <button
-            type="button"
-            className="btn btn--primary btn--large btn--block focused-pick__picked"
-            onClick={goNext}
-          >
-            Next card ›
-          </button>
-        ) : (
-          !isReportingIssue && (
+        <div className="focused-pick__callouts">
+          {/* A reported product names its issue here, always by type: the counts belong in the
+              detail, and a number on the card beside the quantity would be read as the quantity
+              (018 FR-001, FR-002). */}
+          {currentIssue && (
             <button
               type="button"
-              className="btn btn--primary btn--large btn--block focused-pick__picked"
+              className="btn focused-pick__issue"
+              disabled={undoingLineId !== null}
+              onClick={() => setIsShowingIssue(true)}
+            >
+              <span aria-hidden="true">!</span>
+              {pickingIssueTypeLabel(currentIssue.issueType)}
+              <span aria-hidden="true">›</span>
+            </button>
+          )}
+          {/* The costliest picking error in the shop (PRD §5.3, §15, and the §2 example). */}
+          {line.quantity > 1 && (
+            <p className="qty-pull focused-pick__pull" data-emphasis="high">
+              {`Pull ${line.quantity} copies`}
+            </p>
+          )}
+        </div>
+
+        {message ?? <NextUp advance={ahead} />}
+
+        {/* Pinned in thumb reach: the record action is never scrolled past. */}
+        <div className="dock focused-pick__dock">
+          {currentIssue ? (
+            // A reported product offers only moving on. The Picked button used to stay, reading
+            // "Pulled all 4" on a product reported as 3 of 4, and one tap on it replaced the report
+            // (018 FR-005, FR-006). Corrections live behind the issue, not in the dock.
+            <button
+              type="button"
+              className="btn btn--primary btn--large btn--block focused-pick__main"
+              onClick={() => {
+                if (!hasJustMovedOn()) moveOn(ahead)
+              }}
+            >
+              Next card
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn--primary btn--large btn--block focused-pick__main"
               aria-pressed={isPicked}
               disabled={isRecording}
               onClick={pick}
             >
-              {isRecording ? 'Recording…' : isPicked ? 'Picked ✓' : pullLabel(line.quantity)}
+              {isRecording ? 'Saving…' : isPicked ? 'Picked ✓' : pullLabel(line.quantity)}
             </button>
-          )
-        )}
+          )}
 
-        <nav className="focused-pick__navigation" aria-label="Move between cards">
-          <button
-            type="button"
-            className="btn btn--quiet"
-            aria-label="Previous card"
-            onClick={goPrevious}
-            disabled={currentIndex <= 0}
-          >
-            Back
-          </button>
-          {!(isReported && line.currentIssue) && !isReportingIssue ? (
+          <nav className="focused-pick__navigation" aria-label="Move between cards">
             <button
               type="button"
               className="btn btn--quiet"
-              disabled={isRecording}
-              onClick={() => setIsReportingIssue(true)}
+              onClick={goPrevious}
+              disabled={currentIndex <= 0}
             >
-              Report issue
+              Back
             </button>
-          ) : (
-            <span />
-          )}
-          <button type="button" className="btn btn--quiet" aria-label="Next card" onClick={goNext}>
-            {currentIndex === orderedLines.length - 1 ? 'Review' : isPicked ? 'Next' : 'Skip'}
-          </button>
-        </nav>
+            {!currentIssue && (
+              <button
+                type="button"
+                className="btn btn--quiet"
+                // An undo moves the picker away, and would take a half-written report along.
+                disabled={isRecording || undoingLineId !== null}
+                onClick={beginReport}
+              >
+                Report issue
+              </button>
+            )}
+            <button type="button" className="btn btn--quiet" onClick={goNext}>
+              {currentIndex === orderedLines.length - 1
+                ? 'Review'
+                : line.pickOutcome !== null
+                  ? 'Next'
+                  : 'Skip'}
+            </button>
+          </nav>
+        </div>
       </div>
 
       {issue && (
         <ReportedIssueSheet
           issue={issue}
           isSaving={isRecording}
+          error={failedSaveMessage}
           onResolved={pick}
           onEdit={() => {
-            setIsShowingIssue(false)
-            setIsReportingIssue(true)
+            closeIssue()
+            beginReport()
           }}
-          onClose={() => setIsShowingIssue(false)}
+          onClose={closeIssue}
         />
       )}
+      {report && (
+        // No tap beside it: that would throw away what was typed.
+        <Sheet
+          title="Report issue"
+          error={failedSave === 'report' ? failedSaveMessage : finishError}
+        >
+          <p className="secondary">{name}</p>
+          <div className="focused-pick__report">
+            <ReportIssueForm
+              report={report}
+              isInPanel
+              isSubmitting={isRecording || isFinishing}
+              onChange={onReportChange}
+              onCancel={() => onReportChange(null)}
+              onSubmit={(request) => onReportIssue(line.id, request)}
+            />
+          </div>
+        </Sheet>
+      )}
+      {orderPanel}
     </div>
+  )
+}
+
+/** Where the main button leads, so a change of set is known before it is pressed (027). */
+function NextUp({ advance }: { advance: Advance }) {
+  return (
+    <PickStrip>
+      <b>Next</b>
+      <span>
+        {advance.kind === 'order-end'
+          ? 'Review the order'
+          : `${advance.enteringSet ? `New set: ${advance.enteringSet.setName}` : 'Same set'} · ${cardName(advance.line)}`}
+      </span>
+    </PickStrip>
   )
 }
 
@@ -379,36 +631,33 @@ export function FocusedPickView({
 function ReportedIssueSheet({
   issue,
   isSaving,
+  error,
   onResolved,
   onEdit,
   onClose,
 }: {
   issue: PickingIssueDetail
   isSaving: boolean
+  error: string | null
   onResolved: () => void
   onEdit: () => void
   onClose: () => void
 }) {
   return (
-    <div className="overlay overlay--sheet">
-      <section role="dialog" aria-label="Reported issue" className="dialog focused-pick__sheet">
-        <h2>Reported issue</h2>
-        <ReportedIssueDetails issue={issue} className="focused-pick__sheetFacts" />
-        <div className="focused-pick__sheetActions">
-          {/* Records the product as picked, replacing the report as any later outcome does
-                  (015), whatever the issue was (018 FR-015). The sheet stays up until that lands,
-                  so a failed save changes nothing. */}
-          <button type="button" className="btn btn--large" disabled={isSaving} onClick={onResolved}>
-            Resolved
-          </button>
-          <button type="button" className="btn btn--large" disabled={isSaving} onClick={onEdit}>
-            Edit report
-          </button>
-          <button type="button" className="btn btn--quiet" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </section>
-    </div>
+    <Sheet title="Reported issue" error={error} onTapBeside={isSaving ? undefined : onClose}>
+      <ReportedIssueDetails issue={issue} className="order-facts-list" />
+      {/* Records the product as picked, replacing the report as any later outcome does (015),
+          whatever the issue was (018 FR-015). The sheet stays up until that lands, so a failed
+          save changes nothing. */}
+      <button type="button" className="btn btn--large" disabled={isSaving} onClick={onResolved}>
+        Resolved
+      </button>
+      <button type="button" className="btn btn--large" disabled={isSaving} onClick={onEdit}>
+        Edit report
+      </button>
+      <button type="button" className="btn btn--quiet" disabled={isSaving} onClick={onClose}>
+        Close
+      </button>
+    </Sheet>
   )
 }

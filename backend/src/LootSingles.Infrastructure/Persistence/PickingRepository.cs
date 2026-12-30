@@ -21,14 +21,6 @@ public sealed class PickingRepository(LootSinglesDbContext context) : IPickingRe
         CancellationToken cancellationToken
     )
     {
-        var pickOutcome = change switch
-        {
-            PickOutcomeChange.Picked => PickOutcome.Picked,
-            PickOutcomeChange.IssueReport => PickOutcome.HasIssue,
-            _ => throw new ArgumentOutOfRangeException(nameof(change), change, null),
-        };
-        var recordedAt = DateTimeOffset.UtcNow;
-
         await using var transaction = await context.Database.BeginTransactionAsync(
             cancellationToken
         );
@@ -56,39 +48,32 @@ public sealed class PickingRepository(LootSinglesDbContext context) : IPickingRe
             return await ClassifyRejectionAsync(orderId, orderLineId, cancellationToken);
         }
 
-        int? currentPickingIssueId = null;
-        if (change is PickOutcomeChange.IssueReport report)
+        var recorded = change switch
         {
-            // Load-bearing, not duplication of the rows-affected check below (branch review
-            // BR-009): PickingIssue.OrderLineId is a foreign key, so inserting against a line id
-            // that does not exist raises a constraint violation — a 500 — before the later check
-            // can reject it as LineNotFound. A line belonging to a *different* order passes this
-            // guard and is caught below, which is why removing this looked safe.
-            if (
-                !await context.OrderLines.AnyAsync(
-                    line => line.Id == orderLineId && line.OrderId == orderId,
-                    cancellationToken
-                )
-            )
-            {
-                await transaction.RollbackAsync(cancellationToken);
-                return PickingResult.LineNotFound;
-            }
-
-            var issue = new PickingIssue
-            {
-                OrderLineId = orderLineId,
-                IssueType = report.IssueType,
-                RequiredQuantity = report.RequiredQuantity,
-                FoundQuantity = report.FoundQuantity,
-                Note = report.Note,
-                ReportedByEmployeeId = actorEmployeeId,
-                ReportedAt = recordedAt,
-            };
-            context.PickingIssues.Add(issue);
-            await context.SaveChangesAsync(cancellationToken);
-            context.Entry(issue).State = EntityState.Detached;
-            currentPickingIssueId = issue.Id;
+            PickOutcomeChange.Picked => new RecordedOutcome(
+                PickOutcome.Picked,
+                actorEmployeeId,
+                DateTimeOffset.UtcNow,
+                PickingIssueId: null
+            ),
+            PickOutcomeChange.IssueReport report => await AddReportAsync(
+                orderId,
+                orderLineId,
+                actorEmployeeId,
+                report,
+                cancellationToken
+            ),
+            PickOutcomeChange.PickUndone => await OutcomeBeforePickAsync(
+                orderId,
+                orderLineId,
+                cancellationToken
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(change), change, null),
+        };
+        if (recorded is null)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return PickingResult.LineNotFound;
         }
 
         var linesUpdated = await context
@@ -96,16 +81,13 @@ public sealed class PickingRepository(LootSinglesDbContext context) : IPickingRe
             .ExecuteUpdateAsync(
                 setters =>
                     setters
-                        .SetProperty(line => line.PickOutcome, (PickOutcome?)pickOutcome)
+                        .SetProperty(line => line.PickOutcome, recorded.Outcome)
                         .SetProperty(
                             line => line.PickOutcomeRecordedByEmployeeId,
-                            (int?)actorEmployeeId
+                            recorded.EmployeeId
                         )
-                        .SetProperty(
-                            line => line.PickOutcomeRecordedAt,
-                            (DateTimeOffset?)recordedAt
-                        )
-                        .SetProperty(line => line.CurrentPickingIssueId, currentPickingIssueId),
+                        .SetProperty(line => line.PickOutcomeRecordedAt, recorded.RecordedAt)
+                        .SetProperty(line => line.CurrentPickingIssueId, recorded.PickingIssueId),
                 cancellationToken
             );
 
@@ -139,6 +121,92 @@ public sealed class PickingRepository(LootSinglesDbContext context) : IPickingRe
 
         return PickingResult.Success(updatedOrder);
     }
+
+    /// <summary>What a line holds once the change is made.</summary>
+    private sealed record RecordedOutcome(
+        PickOutcome? Outcome,
+        int? EmployeeId,
+        DateTimeOffset? RecordedAt,
+        int? PickingIssueId
+    );
+
+    /// <summary>Adds the report. Null when the order has no such line.</summary>
+    private async Task<RecordedOutcome?> AddReportAsync(
+        int orderId,
+        int orderLineId,
+        int actorEmployeeId,
+        PickOutcomeChange.IssueReport report,
+        CancellationToken cancellationToken
+    )
+    {
+        // Load-bearing, not duplication of the caller's rows-affected check (branch review
+        // BR-009): PickingIssue.OrderLineId is a foreign key, so inserting against a line id
+        // that does not exist raises a constraint violation — a 500 — before the later check
+        // can reject it as LineNotFound.
+        if (
+            !await context.OrderLines.AnyAsync(
+                line => line.Id == orderLineId && line.OrderId == orderId,
+                cancellationToken
+            )
+        )
+        {
+            return null;
+        }
+
+        var issue = new PickingIssue
+        {
+            OrderLineId = orderLineId,
+            IssueType = report.IssueType,
+            RequiredQuantity = report.RequiredQuantity,
+            FoundQuantity = report.FoundQuantity,
+            Note = report.Note,
+            ReportedByEmployeeId = actorEmployeeId,
+            ReportedAt = DateTimeOffset.UtcNow,
+        };
+        context.PickingIssues.Add(issue);
+        await context.SaveChangesAsync(cancellationToken);
+        context.Entry(issue).State = EntityState.Detached;
+
+        return FromReport(issue);
+    }
+
+    /// <summary>
+    /// What the line held before it was picked, or what it holds now if it isn't picked (027).
+    /// Null when the order has no such line.
+    /// </summary>
+    private async Task<RecordedOutcome?> OutcomeBeforePickAsync(
+        int orderId,
+        int orderLineId,
+        CancellationToken cancellationToken
+    )
+    {
+        var current = await context
+            .OrderLines.Where(line => line.Id == orderLineId && line.OrderId == orderId)
+            .Select(line => new RecordedOutcome(
+                line.PickOutcome,
+                line.PickOutcomeRecordedByEmployeeId,
+                line.PickOutcomeRecordedAt,
+                line.CurrentPickingIssueId
+            ))
+            .SingleOrDefaultAsync(cancellationToken);
+        if (current is null || current.Outcome != PickOutcome.Picked)
+        {
+            return current;
+        }
+
+        var newestReport = await context
+            .PickingIssues.AsNoTracking()
+            .Where(issue => issue.OrderLineId == orderLineId)
+            .OrderByDescending(issue => issue.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return newestReport is null
+            ? new RecordedOutcome(null, null, null, null)
+            : FromReport(newestReport);
+    }
+
+    private static RecordedOutcome FromReport(PickingIssue report) =>
+        new(PickOutcome.HasIssue, report.ReportedByEmployeeId, report.ReportedAt, report.Id);
 
     private async Task<PickingResult> ClassifyRejectionAsync(
         int orderId,

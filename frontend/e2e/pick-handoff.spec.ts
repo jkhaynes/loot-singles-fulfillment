@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
+import { servedLine, signInAsHolder } from './support/servedOrder'
 import type { Page } from '@playwright/test'
-import { tapsWorkAgain } from './support/taps'
+import { doubleTap, tapsWorkAgain } from './support/taps'
 
 // 017-pick-completion-handoff T030 — quickstart.md scenarios 1 and 2.
 //
@@ -24,7 +25,7 @@ async function claim(page: Page, username: string, order: string) {
   await expect(page).toHaveURL(/\/orders\/\d+$/)
 }
 
-const next = (page: Page) => page.getByRole('button', { name: 'Next card', exact: true })
+const next = (page: Page) => page.getByRole('button', { name: /^(Skip|Next|Review)$/ })
 
 test('a completed pick ends on a screen stating the card count, and prints a label', async ({
   page,
@@ -34,10 +35,31 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
   // Three copies of one card and five of another: eight physical cards across two products.
   // Each pick leads to the next card, and the last to 016's review screen, "count the sleeve",
   // without a tap on Next (025).
-  await page.getByRole('button', { name: 'Pulled all 3' }).click()
-  await expect(page.getByRole('button', { name: 'Pulled all 5' })).toBeVisible()
+  const pulledThree = page.getByRole('button', { name: 'Pulled all 3' })
+  const pulledFive = page.getByRole('button', { name: 'Pulled all 5' })
+  await pulledThree.click()
+  await expect(pulledFive).toBeVisible()
+
+  // The server takes the pick back, and the card can be picked again (027).
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(pulledThree).toBeVisible()
+  await expect(page.getByText('0 of 8')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('0 of 8')).toBeVisible()
+
+  // From here on every tap is a double one. Each records the card it was meant for and no other.
+  await doubleTap(page, (await pulledThree.boundingBox())!, 60)
+  await expect(pulledFive).toBeVisible()
   await tapsWorkAgain(page)
-  await page.getByRole('button', { name: 'Pulled all 5' }).click()
+  await expect(page.getByText('3 of 8')).toBeVisible()
+  await doubleTap(page, (await pulledFive.boundingBox())!, 60)
+  await expect(page.getByText(/count the sleeve/i)).toBeVisible()
+
+  // The last card's pick can be taken back from the review.
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(pulledFive).toBeVisible()
+  await tapsWorkAgain(page)
+  await pulledFive.click()
   await expect(page.getByText(/count the sleeve/i)).toBeVisible()
   await tapsWorkAgain(page)
   await page.getByRole('button', { name: /finish picking/i }).click()
@@ -145,23 +167,22 @@ test('a completed pick ends on a screen stating the card count, and prints a lab
 test('a pick with an unresolved product ends held, and prints a hold label', async ({ page }) => {
   await claim(page, 'e2epickernine', 'E2E-ORDER-00010')
 
-  await page.getByRole('button', { name: 'Pulled all 7' }).click()
-  await expect(page.getByRole('button', { name: 'Pulled all 7' })).toHaveCount(0)
-  await tapsWorkAgain(page)
-
-  // The report is held back so that Finish is tapped while it is still in flight, on every run
+  // The pick is held back so that Finish is tapped while it is still in flight, on every run
   // rather than by chance (BR-002). Finishing used to request the label at once, and under
-  // production's snapshot isolation the label read the order from before the report: this order
-  // ended "Pick complete" with a ready-to-pack label.
-  let releaseReport: () => void = () => {}
-  const reportHeld = new Promise<void>((resolve) => (releaseReport = resolve))
-  await page.route('**/api/orders/*/lines/*/report-issue', async (route) => {
-    await reportHeld
+  // production's snapshot isolation the label read the order from before the save.
+  let releasePick: () => void = () => {}
+  const pickHeld = new Promise<void>((resolve) => (releasePick = resolve))
+  await page.route('**/api/orders/*/lines/*/pick', async (route) => {
+    await pickHeld
     await route.continue()
   })
+  await page.getByRole('button', { name: 'Pulled all 7' }).click()
+  await next(page).click()
+
   await page.getByRole('button', { name: /report issue/i }).click()
   await page.getByLabel('Issue type').selectOption('cardNotFound')
   await page.getByRole('button', { name: /submit issue/i }).click()
+  await expect(page.getByRole('button', { name: 'Card Not Found' })).toBeVisible()
 
   await next(page).click()
   await expect(page.getByText(/count the sleeve/i)).toBeVisible()
@@ -170,13 +191,13 @@ test('a pick with an unresolved product ends held, and prints a hold label', asy
   // the second answered 409 because the first had already given the claim up, and the screen
   // reported "Couldn't finish this order" over a finish that had worked.
   await page.getByRole('button', { name: /finish picking/i }).dblclick()
-  // Nothing may be asked of the label while the report is outstanding.
+  // Nothing may be asked of the label while the pick is outstanding.
   const early = await Promise.race([
     labelRequested.then(() => true),
     new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 500)),
   ])
   expect(early).toBe(false)
-  releaseReport()
+  releasePick()
 
   // ---- The other ending (FR-003) ----
   await expect(page.getByRole('heading', { name: /needs a manager/i })).toBeVisible()
@@ -230,4 +251,38 @@ test('finishing with a product never looked at ends held, not complete', async (
   await expect(page.getByRole('article', { name: /E2E-ORDER-00015/ })).toContainText(
     'Needs Attention',
   )
+})
+
+test('a save that fails while finishing is seen from the bottom of a long list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const held = await signInAsHolder(page)
+  const lines = Array.from({ length: 20 }, (_, index) =>
+    servedLine({ id: index + 1, productName: `Served Card ${index + 1}` }),
+  )
+  await page.route('**/api/orders/999028', (route) =>
+    route.fulfill({
+      json: { ...held, orderId: 999028, tcgplayerOrderId: 'E2E-SCREEN-LONG1', lines },
+    }),
+  )
+  let fail: () => void = () => {}
+  const failed = new Promise<void>((resolve) => (fail = resolve))
+  await page.route('**/api/orders/999028/lines/*/pick', async (route) => {
+    await failed
+    await route.abort()
+  })
+  await page.goto('/orders/999028')
+
+  await page
+    .getByRole('article', { name: 'Product Served Card 20', exact: true })
+    .getByRole('button', { name: 'Picked' })
+    .click()
+  await page.getByRole('button', { name: /finish picking/i }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  fail()
+
+  await expect(page.getByRole('alert')).toContainText("Couldn't record that pick. Try again.")
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: /finish picking/i })).toBeEnabled()
 })

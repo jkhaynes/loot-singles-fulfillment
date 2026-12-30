@@ -10,6 +10,10 @@ interface ServedLine {
   pickOutcome?: 'picked' | null
   quantity?: number
   variant?: string
+  set?: string
+  collectorNumber?: string
+  condition?: string
+  language?: string
 }
 
 export const servedLine = (line: ServedLine) => ({

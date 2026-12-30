@@ -47,6 +47,45 @@ public sealed class PickingService(IPickingRepository repository, ILogger<Pickin
         return result;
     }
 
+    public async Task<PickingResult> UndoPickAsync(
+        int orderId,
+        int orderLineId,
+        int actorEmployeeId,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await repository.RecordOutcomeAsync(
+            orderId,
+            orderLineId,
+            actorEmployeeId,
+            new PickOutcomeChange.PickUndone(),
+            cancellationToken
+        );
+
+        if (result.Outcome == PickingOutcome.Success)
+        {
+            logger.LogInformation(
+                "Employee {EmployeeId} undid the pick of line {OrderLineId} of order {OrderId}; order is now {OrderStatus}.",
+                actorEmployeeId,
+                orderLineId,
+                orderId,
+                result.Order?.Status
+            );
+        }
+        else
+        {
+            logger.LogInformation(
+                "Employee {EmployeeId} could not undo the pick of line {OrderLineId} of order {OrderId}: {Outcome}.",
+                actorEmployeeId,
+                orderLineId,
+                orderId,
+                result.Outcome
+            );
+        }
+
+        return result;
+    }
+
     public async Task<PickingResult> ReportIssueAsync(
         int orderId,
         int orderLineId,

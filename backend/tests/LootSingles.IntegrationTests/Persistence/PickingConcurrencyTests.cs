@@ -236,6 +236,67 @@ public sealed class PickingConcurrencyTests(SqlServerContainerFixture fixture)
         }
     }
 
+    // 027: the last pick is taken back while the order is released. The undo reopens a fully picked
+    // order, so whichever commits first, an order nobody holds must never be left In Progress.
+    [Fact]
+    public async Task Concurrent_undo_and_release_never_leave_an_unclaimed_order_in_progress()
+    {
+        await using var lease = await fixture.CreateDatabaseLeaseAsync();
+        await using var setupContext = lease.CreateDbContext();
+        var picker = NewEmployee("undoracer");
+        setupContext.Employees.Add(picker);
+        await setupContext.SaveChangesAsync();
+
+        for (var round = 0; round < 25; round++)
+        {
+            var order = NewOrder($"UNDO-RELEASE-RACE-{round}");
+            order.OrderLines.Add(NewLine("Being Undone", PickOutcome.Picked));
+            setupContext.Orders.Add(order);
+            await setupContext.SaveChangesAsync();
+            order.ClaimedByEmployeeId = picker.Id;
+            order.ClaimedAt = DateTimeOffset.UtcNow;
+            order.Status = OrderStatus.Picked;
+            await setupContext.SaveChangesAsync();
+
+            await using var undoContext = lease.CreateDbContext();
+            await using var releaseContext = lease.CreateDbContext();
+            var undoTask = NewService(undoContext)
+                .UndoPickAsync(
+                    order.Id,
+                    order.OrderLines.Single().Id,
+                    picker.Id,
+                    CancellationToken.None
+                );
+            var releaseTask = new OrderRepository(releaseContext).ReleaseAsync(
+                order.Id,
+                picker.Id,
+                isFinished: false,
+                CancellationToken.None
+            );
+            await Task.WhenAll(undoTask, releaseTask);
+
+            await using var verifyContext = lease.CreateDbContext();
+            var finalOrder = await verifyContext
+                .Orders.AsNoTracking()
+                .Include(o => o.OrderLines)
+                .SingleAsync(o => o.Id == order.Id);
+
+            Assert.True((await releaseTask).Succeeded);
+            Assert.Null(finalOrder.ClaimedByEmployeeId);
+            if ((await undoTask).Outcome == PickingOutcome.Success)
+            {
+                Assert.Null(finalOrder.OrderLines.Single().PickOutcome);
+                Assert.Equal(OrderStatus.Ready, finalOrder.Status);
+            }
+            else
+            {
+                Assert.Equal(PickingOutcome.NotYourClaim, (await undoTask).Outcome);
+                Assert.Equal(PickOutcome.Picked, finalOrder.OrderLines.Single().PickOutcome);
+                Assert.Equal(OrderStatus.Picked, finalOrder.Status);
+            }
+        }
+    }
+
     private static OrderLineDetail LineIn(OrderDetail detail, int lineId) =>
         detail.Lines.Single(line => line.Id == lineId);
 

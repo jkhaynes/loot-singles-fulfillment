@@ -18,6 +18,7 @@ function renderFinish(
   const props = {
     groups: groupOrderLines(lines),
     isFinishing: false,
+    message: null,
     onReturnToLine: vi.fn(),
     onComplete: vi.fn(),
     onBackToCards: vi.fn(),

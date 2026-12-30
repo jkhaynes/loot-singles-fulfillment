@@ -20,8 +20,8 @@ async function claimTheOrder(page: Page) {
   await expect(page).toHaveURL(/\/orders\/\d+$/)
 }
 
-const next = (page: Page) => page.getByRole('button', { name: 'Next card', exact: true })
-const previous = (page: Page) => page.getByRole('button', { name: /previous card/i })
+const next = (page: Page) => page.getByRole('button', { name: /^(Skip|Next|Review)$/ })
+const previous = (page: Page) => page.getByRole('button', { name: 'Back', exact: true })
 const recordButton = (page: Page) => page.getByRole('button', { name: /^picked|^pulled all/i })
 
 test('picks through an order one card at a time, and never records by moving', async ({ page }) => {
@@ -31,7 +31,8 @@ test('picks through an order one card at a time, and never records by moving', a
   // are gone and the record action is on screen without scrolling (FR-029).
   await expect(page.getByRole('heading', { name: 'First Card', level: 2 })).toBeVisible()
   await expect(page.getByText('Aaa Set')).toBeVisible()
-  await expect(page.getByText('1 of 2')).toBeVisible()
+  // Every copy of the set's cards counts: one of the first, two of the second.
+  await expect(page.getByText('3 cards', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: /E2E-/ })).toHaveCount(0)
   await expect(recordButton(page)).toBeInViewport()
 
@@ -45,10 +46,10 @@ test('picks through an order one card at a time, and never records by moving', a
 
   // Quantity is loud, carries into the button label, and survives a monochrome screen.
   await next(page).click()
-  await expect(page.getByText('copies to pull')).toBeVisible()
+  await expect(page.getByText('Pull 2 copies')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pulled all 2' })).toBeVisible()
   await page.addStyleTag({ content: 'html { filter: grayscale(1) }' })
-  await expect(page.getByText('2', { exact: true })).toHaveCSS('font-weight', '800')
+  await expect(page.getByText('Pull 2 copies')).toHaveCSS('font-weight', '800')
 
   // ---- Recording is explicit, and moves on to the next card (025) ----
   // First Card was skipped, yet crossing into the next box does not stop the picker (FR-019a). An
@@ -56,7 +57,7 @@ test('picks through an order one card at a time, and never records by moving', a
   // card.
   await recordButton(page).click()
   await expect(page.getByRole('heading', { name: 'Third Card', level: 2 })).toBeVisible()
-  await expect(page.getByText(/new set/i)).toBeVisible()
+  await expect(page.getByText(/^New set ·/)).toBeVisible()
 
   // ---- The one interruption: the final review (PRD §22) ----
   await next(page).click()

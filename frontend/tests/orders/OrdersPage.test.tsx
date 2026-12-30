@@ -248,7 +248,7 @@ describe('OrdersPage', () => {
     it('closes the phone panel without choosing when pressed outside it', async () => {
       await renderPage(mixed(), PHONE)
       await userEvent.click(screen.getByRole('button', { name: /^Any status/ }))
-      await userEvent.click(screen.getByRole('dialog'))
+      await userEvent.click(screen.getByRole('dialog').parentElement!)
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(shownOrders()).toHaveLength(4)
     })

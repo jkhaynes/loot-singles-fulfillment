@@ -1,0 +1,387 @@
+/* Picking one card at a time, on a phone (027). Sizes that follow the screen are in its width (vw),
+   so the picture, the number and the text keep their balance on any phone. */
+
+.focused-pick,
+.focused-pick__screen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.focused-pick__screen {
+  touch-action: pan-y;
+}
+
+/* ---- Whose order, and how much of it is pulled -------------- */
+
+.pick-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+
+.pick-top .btn {
+  font-size: var(--font-size-h1);
+}
+
+.pick-top__who {
+  flex: 1;
+  min-width: 0;
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.pick-top__count {
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+  font-weight: var(--font-weight-regular);
+}
+
+.pick-top__count b {
+  color: var(--color-text-primary);
+}
+
+.focused-pick .progress {
+  margin: 0 var(--space-4) var(--space-2);
+}
+
+/* One segment for each different card. */
+.pick-segments {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0 var(--space-4) var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.pick-segments li {
+  flex: 1;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+
+.pick-segments [data-outcome='picked'] {
+  background: var(--color-success);
+}
+
+.pick-segments [data-outcome='hasIssue'] {
+  background: var(--color-warning);
+}
+
+.pick-segments [aria-current] {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 1px;
+}
+
+/* ---- The set ---------------------------------------------- */
+
+.focused-pick__set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-small);
+}
+
+.focused-pick__set h1 {
+  min-width: 0;
+  font-size: var(--font-size-h1);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.focused-pick__set span {
+  flex: none;
+  font-size: var(--font-size-body-small);
+}
+
+.focused-pick__set--new {
+  background: color-mix(in srgb, var(--color-brand-primary) var(--tint), transparent);
+}
+
+.focused-pick__set--new span {
+  color: var(--color-brand-primary);
+  font-weight: var(--font-weight-bold);
+}
+
+/* ---- The card --------------------------------------------- */
+
+/* The auto margins center the card and its facts. The picture gives way first; past its smallest
+   size the card scrolls, so nothing is ever cut off. */
+.focused-pick__card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  padding: var(--space-2) var(--space-4);
+  overflow: hidden auto;
+  animation: focused-pick-arrive var(--duration-fast) var(--ease-standard);
+}
+
+@keyframes focused-pick-arrive {
+  from {
+    opacity: 0.3;
+    translate: var(--space-5) 0;
+  }
+}
+
+/* As tall as the picture, and never shorter than the facts. */
+.focused-pick__identity {
+  --picture-width: 44.4vw;
+  display: flex;
+  flex: 0 1 62vw;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: auto;
+}
+
+/* The picture sits in a card-shaped box (63:88) sized by height, so any source fills it at the
+   same size. It is out of the flow so that it never holds the row open. */
+.focused-pick__picture {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: var(--picture-width);
+  min-height: 25vw;
+}
+
+.focused-pick__picture > .focused-pick__image,
+.focused-pick__picture > .focused-pick__placeholder {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: min(100%, 62vw);
+  margin-block: auto;
+  aspect-ratio: 63 / 88;
+  border-radius: var(--radius-medium);
+}
+
+.focused-pick__picture .zoomable__mark {
+  right: var(--space-1);
+  bottom: var(--space-1);
+}
+
+.focused-pick__placeholder {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--color-border-strong);
+  color: var(--color-text-muted);
+}
+
+.focused-pick__facts {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-size-body-large);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* The largest thing on the screen: it is how the card is found in the box. A long number is sized to
+   stay on one line, since "#SWSH2" over "84" would be read as another card. A bold character is about
+   0.68 of its size wide. */
+.focused-pick__number {
+  --room: calc(100vw - var(--picture-width) - 3 * var(--space-4));
+  font-size: min(var(--font-size-count), 15vw, var(--room) / (var(--length) * 0.68));
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: var(--letter-spacing-title);
+  line-height: 1;
+}
+
+.focused-pick__number small {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-h1);
+}
+
+/* The one fact the artwork cannot carry: holofoil and non-holo look the same (PRD §16). */
+.focused-pick__variant {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  background: var(--color-info);
+  color: var(--color-on-brand);
+  font-weight: var(--font-weight-heavy);
+  text-transform: uppercase;
+}
+
+.focused-pick__name {
+  flex: none;
+  margin-bottom: auto;
+  font-size: var(--font-size-h1);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.focused-pick__name--long {
+  font-size: var(--font-size-body-large);
+}
+
+/* Outside the part that can scroll: neither may ever be out of sight. */
+.focused-pick__callouts {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-2);
+}
+
+.focused-pick__callouts:empty {
+  display: none;
+}
+
+.focused-pick__pull {
+  justify-content: center;
+  text-transform: uppercase;
+}
+
+.focused-pick__issue {
+  border: 2px solid var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) var(--tint), transparent);
+  color: var(--color-warning);
+  font-weight: var(--font-weight-heavy);
+}
+
+/* ---- What comes next, and the buttons ---------------------- */
+
+.pick-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-target);
+  padding: var(--space-1) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-small);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.pick-strip b {
+  flex: none;
+}
+
+.pick-strip .btn {
+  color: var(--color-text-primary);
+  flex: none;
+  margin-left: auto;
+  text-decoration: underline;
+}
+
+.pick-strip--done {
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+}
+
+.pick-strip--done b {
+  color: var(--color-success);
+}
+
+.pick-strip--error {
+  background: color-mix(in srgb, var(--color-danger) var(--tint), transparent);
+  color: var(--color-danger-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.focused-pick__dock {
+  padding-top: var(--space-2);
+  border-top: 0;
+  background: transparent;
+}
+
+.focused-pick__main {
+  border-radius: var(--radius-large);
+}
+
+.focused-pick__navigation {
+  display: flex;
+  justify-content: space-between;
+}
+
+.focused-pick__navigation .btn {
+  min-width: var(--space-8);
+  min-height: var(--space-7);
+}
+
+/* A short phone, or one showing the browser's own bars. */
+@media (max-height: 640px) {
+  .focused-pick__card {
+    gap: var(--space-2);
+    padding-block: var(--space-1);
+  }
+
+  .focused-pick__number small {
+    margin-top: 0;
+    font-size: var(--font-size-body-large);
+  }
+
+  .focused-pick__facts {
+    gap: var(--space-1);
+    font-size: var(--font-size-body);
+  }
+
+  .focused-pick__variant {
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .focused-pick__set h1,
+  .focused-pick__name {
+    font-size: var(--font-size-h2);
+  }
+
+  .focused-pick__name--long {
+    font-size: var(--font-size-body);
+  }
+
+  .focused-pick__navigation .btn {
+    min-height: var(--size-target);
+  }
+}
+
+/* ---- Panels over the card ---------------------------------- */
+
+.order-facts-list {
+  margin: 0;
+}
+
+.order-facts-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.order-facts-list dt {
+  color: var(--color-text-secondary);
+}
+
+.order-facts-list dd {
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+/* Off as one while saving. The panel is the form's frame here. */
+.focused-pick__report .issue-form {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.focused-pick__report .issue-form__actions {
+  display: grid;
+  gap: var(--space-3);
+}

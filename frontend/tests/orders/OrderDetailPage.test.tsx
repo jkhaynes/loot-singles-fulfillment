@@ -320,7 +320,7 @@ describe('OrderDetailPage', () => {
 
   it('shows an error and keeps the line unconfirmed when recording a pick fails', async () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(claimedOrder([line(1, 'Pikachu', null)]))
-    vi.mocked(ordersApi.recordPicked).mockRejectedValue(new ordersApi.NotYourClaimError())
+    vi.mocked(ordersApi.recordPicked).mockRejectedValue(new Error('network'))
 
     renderPage()
 
@@ -449,7 +449,7 @@ describe('OrderDetailPage', () => {
 
   it('stays on the order and shows an error when releasing fails', async () => {
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(claimedOrder([line(1, 'Pikachu', null)]))
-    vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new ordersApi.NotYourClaimError())
+    vi.mocked(ordersApi.releaseOrder).mockRejectedValue(new Error('network'))
 
     renderPage()
 
@@ -760,7 +760,7 @@ describe('OrderDetailPage on a phone', () => {
     renderPage()
 
     await screen.findByRole('article')
-    expect(screen.queryByText(/cards? pulled/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'ORDER-DETAIL-42' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /browse orders/i })).not.toBeInTheDocument()
   })
 
@@ -773,6 +773,7 @@ describe('OrderDetailPage on a phone', () => {
     renderPage()
 
     await screen.findByRole('article')
+    await userEvent.click(screen.getByRole('button', { name: 'Order details' }))
     expect(screen.getByText('In-store pickup')).toBeInTheDocument()
   })
 
@@ -816,7 +817,7 @@ describe('OrderDetailPage on a phone', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Claim' }))
 
-    expect(await screen.findByRole('button', { name: 'Next card' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^(Skip|Next|Review)$/ })).toBeInTheDocument()
     expect(screen.getAllByRole('article')).toHaveLength(1)
   })
 
@@ -973,7 +974,8 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     renderPage()
 
     await screen.findByRole('article')
-    expect(screen.getByRole('button', { name: /^release$/i })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Order details' }))
+    expect(screen.getByRole('button', { name: 'Release order' })).toBeInTheDocument()
   })
 
   it('offers no Release on an order it does not hold', async () => {
@@ -986,7 +988,9 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     renderPage()
 
     await screen.findByRole('article')
-    expect(screen.queryByRole('button', { name: /^release$/i })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^(release|order details)/i }),
+    ).not.toBeInTheDocument()
   })
 
   it('releases the claim when the picker completes the order', async () => {
@@ -1001,7 +1005,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     await screen.findByRole('article')
 
     // Past the last card is the review screen.
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     // Completing without releasing leaves the picker holding an order they have finished, and
@@ -1041,13 +1045,13 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     renderPage()
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
     await screen.findByText('Pick complete')
 
     await user.click(screen.getByRole('button', { name: 'Next shipping order' }))
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     expect(await screen.findByText('Pick complete')).toBeInTheDocument()
@@ -1059,6 +1063,8 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
   // snapshot isolation production runs, read the order from before the report: "Pick complete"
   // and a ready-to-pack label for an order with an unresolved issue.
   it('waits for an in-flight issue report before finishing, and ends held', async () => {
+    // On a phone the report's panel stays until it is saved, so only the list can do this (027).
+    installMatchMedia(1280)
     const user = userEvent.setup()
     const order = claimedOrder([buildLine({ id: 7, productName: 'Only Card' })])
     vi.mocked(ordersApi.getOrderDetail).mockResolvedValue(order)
@@ -1091,9 +1097,8 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
     await user.selectOptions(screen.getByLabelText('Issue type'), 'cardNotFound')
     await user.click(screen.getByRole('button', { name: /submit issue/i }))
 
-    // The report is still in flight: move on and finish anyway, as a quick thumb does.
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
-    await user.click(await screen.findByRole('button', { name: /finish picking/i }))
+    // The report is still in flight: finish anyway, as a quick hand does.
+    await user.click(screen.getByRole('button', { name: /finish picking/i }))
 
     expect(ordersApi.getOrderLabel).not.toHaveBeenCalled()
 
@@ -1112,7 +1117,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     renderPage()
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -1130,7 +1135,7 @@ describe('OrderDetailPage on a phone — letting go of an order', () => {
 
     renderPage()
     await screen.findByRole('article')
-    await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+    await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
     await user.click(await screen.findByRole('button', { name: /finish picking/i }))
 
     // Navigating away on a failed release would report work as handed off when it was not.
@@ -1808,6 +1813,7 @@ describe('OrderDetailPage — API-imported lines', () => {
 
         renderPage()
         await screen.findByRole('article')
+        await userEvent.click(screen.getByRole('button', { name: 'Order details' }))
         await userEvent.click(screen.getByRole('button', { name: /print label/i }))
 
         expect(await screen.findByText(NOT_FOUND)).toBeInTheDocument()
@@ -1818,7 +1824,7 @@ describe('OrderDetailPage — API-imported lines', () => {
         const user = userEvent.setup()
         renderPage()
         await screen.findByRole('article')
-        await user.click(screen.getByRole('button', { name: 'Next card', exact: true }))
+        await user.click(screen.getByRole('button', { name: /^(Skip|Next|Review)$/ }))
         await user.click(await screen.findByRole('button', { name: /finish picking/i }))
       }
 

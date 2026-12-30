@@ -8,6 +8,12 @@
 **Primary Business:** Loot Card Shop\
 **Product Owner:** Loot Card Shop Owner
 
+**Added to 0.8:** amendment A22, approved 2026-12-28, arising from
+feature 027 (phone picking screen). On a phone, a new set is announced
+with its number of cards, not products as well (§13). Progress there is
+shown in cards alone (§18). For 5 seconds a saved pick can be undone
+(§12.2).
+
 **Added to 0.8:** amendment A21, approved 2026-12-27, amending A20. The
 customer's name is the one the order ships to, because that is the name
 at the top of the packing slip pickers match against. The buyer's name is
@@ -576,6 +582,13 @@ left after it. A pick that can't be saved keeps them on the product. The
 order is still finished only by the picker (Product Owner decision,
 2026-12-26).
 
+For 5 seconds after a pick is saved, the picker can undo it, on the next
+product or on the final review (amendment A22). They return to that
+product as it was before the pick. If it had been reported, its newest
+report comes back, with the person and time of that report. If the undo
+can't be saved, the product stays picked and the picker is told. Only the
+focused view offers this, and reports can't be undone.
+
 ------------------------------------------------------------------------
 
 # 13. Set-Aware Picking
@@ -601,12 +614,15 @@ Card D
 Card E
 ```
 
-When every product in a set is resolved, the application **must**
-present the transition explicitly, naming the next set and its size:
+When the picker moves into another set, the application **must** present
+the transition explicitly, naming the set and how many cards to pull from
+it, counting every copy (amendment A22):
 
-> **Surging Sparks complete**\
-> Next set: **Destined Rivals**\
-> 2 products · 5 cards
+> **Destined Rivals**\
+> New set · 5 cards
+
+On a phone, the set stays highlighted until the picker leaves its first
+card, and the card before it already says that a new set comes next.
 
 The goal is to reduce unnecessary movement between storage boxes.
 
@@ -806,6 +822,15 @@ and must include the picker's position within the current set:
 > Product 3 of 5\
 > 6 of 9 physical cards accounted for\
 > Surging Sparks --- 2 of 3
+
+A phone shows progress in cards alone (amendment A22): how many are
+pulled, counting every copy of the picked cards, and one segment for each
+different card, colored by its outcome with the current one outlined. An
+order with more than 12 different cards shows one plain bar instead. A
+phone shows no product number and no position in the set, because both
+were read as the number of sets.
+
+> **5 of 9** cards pulled
 
 The picker should be able to navigate backward or review the order
 rather than being permanently committed by an accidental swipe/action.

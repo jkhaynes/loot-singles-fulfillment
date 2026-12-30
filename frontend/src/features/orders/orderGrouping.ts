@@ -33,9 +33,6 @@ export interface OrderProgress {
   resolvedProducts: number
   totalProducts: number
   totalCards: number
-  currentSetName: string
-  currentSetPosition: number
-  currentSetSize: number
 }
 
 /** Shown in place of a set name when the import recorded none. */
@@ -191,18 +188,18 @@ export function unresolvedAcrossOrder(groups: SetGroup[]): OrderLineDetail[] {
   return groups.flatMap((group) => group.unresolvedLines)
 }
 
-/** The box a product belongs to, for the band shown on its card. */
+/** The box a product belongs to, for the line above its card. */
 export function setGroupOf(groups: SetGroup[], lineId: number): SetGroup | null {
   return groups.find((group) => group.lines.some((line) => line.id === lineId)) ?? null
 }
 
 /**
- * Progress for the picker: how much of the order is done, and where they are standing.
+ * How much of the order is done.
  *
  * "Accounted for" means resolved, not successfully found — a picker who could not find two of
  * three copies has still dealt with that product.
  */
-export function computeProgress(groups: SetGroup[], currentLineId: number | null): OrderProgress {
+export function computeProgress(groups: SetGroup[]): OrderProgress {
   let resolvedProducts = 0
   let totalProducts = 0
   let totalCards = 0
@@ -213,23 +210,7 @@ export function computeProgress(groups: SetGroup[], currentLineId: number | null
     resolvedProducts += group.resolvedProductCount
   }
 
-  // No current line means no position to report. The whole-order view calls it that way, and an
-  // earlier version floored the answer at 1, so it claimed the picker stood at the first card of
-  // the first box. Nothing rendered it, which is exactly why it went unnoticed.
-  const currentGroup =
-    groups.find((group) => group.lines.some((line) => line.id === currentLineId)) ?? null
-  const indexInSet = currentGroup?.lines.findIndex((line) => line.id === currentLineId) ?? -1
-
-  return {
-    resolvedProducts,
-    totalProducts,
-    totalCards,
-    currentSetName: currentGroup?.setName ?? '',
-    // Position is reported within the set, not the order (FR-022) — it answers "how much of
-    // this box is left?", which is the question the picker standing at it actually has.
-    currentSetPosition: indexInSet + 1,
-    currentSetSize: currentGroup?.lines.length ?? 0,
-  }
+  return { resolvedProducts, totalProducts, totalCards }
 }
 
 /** Physical cards the picker should be holding: what was pulled, not what was ordered. */

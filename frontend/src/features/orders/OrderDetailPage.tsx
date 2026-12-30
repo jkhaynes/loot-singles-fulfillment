@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -18,6 +18,9 @@ import {
   pullLabel,
   OrderNotFoundError,
   OrderClosedError,
+  NotYourClaimError,
+  OrderAlreadyPackedError,
+  undoPick,
 } from './ordersApi'
 import type { OrderClaimUpdate, OrderDetail, ReportIssueRequest } from './ordersApi'
 import { useAuth } from '../auth/AuthContext'
@@ -30,14 +33,16 @@ import { ClosedOrderAlert } from './ClosedOrderAlert'
 import { FinishButton } from './FinishButton'
 import { orderName, orderNameAndNumber } from './orderName'
 import { FocusedPickView } from './FocusedPickView'
+import type { SaveKind } from './FocusedPickView'
 import { formatOrderTime } from './orderTime'
 import { useOrderDeletion } from './useOrderDeletion'
 import { FulfillmentTypeTag } from './FulfillmentTypeTag'
-import { PhoneTypeIcon } from './OrderFacts'
 import { PickEnding } from './PickEnding'
 import { PrintLabelButton } from '../labels/PrintLabelButton'
 import type { LabelContent } from './ordersApi'
 import { ReportIssueForm } from './ReportIssueForm'
+import { startReport } from './reportDraft'
+import type { OpenReport } from './reportDraft'
 import { ReportedIssueDetails } from './ReportedIssueDetails'
 import { LineCardImage } from './LineCardImage'
 import { CardViewer } from './CardViewer'
@@ -51,6 +56,29 @@ import './OrderDetailPage.css'
 interface OpenCard {
   lineId: number
   shownSrc: string
+}
+
+/** What couldn't be done to the order as a whole. A phone says it beside the button to try again. */
+type OrderFailure = 'release' | 'finish' | 'finish-nothing-picked'
+
+function failureMessage(failure: OrderFailure, order: OrderDetail, isFocused: boolean): string {
+  switch (failure) {
+    case 'release':
+      return isFocused
+        ? "Couldn't release this order. Try again."
+        : `Couldn't release ${orderNameAndNumber(order)}. Try refreshing the page.`
+    case 'finish':
+      return `Couldn't finish this order. ${isFocused ? 'Try again.' : 'Try refreshing the page.'}`
+    case 'finish-nothing-picked':
+      return 'Nothing has been picked on this order yet. To give it up, release it.'
+  }
+}
+
+/** How the list says so. A phone's card and panels have their own words. */
+const failedSaveMessages: Record<SaveKind, string> = {
+  pick: "Couldn't record that pick. Try again.",
+  report: "Couldn't report that issue. Try again.",
+  undo: "Couldn't undo that pick. Try refreshing the page.",
 }
 
 type LoadState = 'loading' | 'loaded' | 'not-found' | 'error'
@@ -89,10 +117,18 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const navigate = useNavigate()
   const { employee } = useAuth()
   const [order, setOrder] = useState<OrderDetail | null>(null)
+  /** The order as it now stands, for a reply that arrives after other changes to it. */
+  const latestOrder = useRef<OrderDetail | null>(null)
   const [loadState, setLoadState] = useState<LoadState>('loading')
   const [attempt, setAttempt] = useState(0)
+  /**
+   * How often the order was read again. A save begun before the last time has nothing left to say:
+   * the page already shows what became of the order (027).
+   */
+  const rereads = useRef(0)
   /** A message, or a whole alert. */
   const [actionError, setActionError] = useState<ReactNode | null>(null)
+  const [failure, setFailure] = useState<OrderFailure | null>(null)
   const [isClaiming, setIsClaiming] = useState(false)
   /** Non-null once the pick has ended; the ending screen replaces the picking view. */
   const [ending, setEnding] = useState<LabelContent | null>(null)
@@ -104,8 +140,20 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const pendingWrites = useRef(new Set<Promise<unknown>>())
   const [isReleasing, setIsReleasing] = useState(false)
   const [isForceReleasing, setIsForceReleasing] = useState(false)
-  const [recordingLineId, setRecordingLineId] = useState<number | null>(null)
-  const [issueFormLineId, setIssueFormLineId] = useState<number | null>(null)
+  const [savingLineIds, setSavingLineIds] = useState<ReadonlySet<number>>(new Set())
+  /** The line whose pick is being taken back. Until then the order can't be finished (027). */
+  const [undoingLineId, setUndoingLineId] = useState<number | null>(null)
+  /** The lines whose last save failed, oldest first, until the picker has seen it (027). */
+  const [failedSaves, setFailedSaves] = useState<ReadonlyMap<number, SaveKind>>(new Map())
+  /** Those whose failure the list still has to say. Hiding it there doesn't forget it (027). */
+  const [unsaidOnList, setUnsaidOnList] = useState<ReadonlySet<number>>(new Set())
+  /** Kept here, as typed, because turning a phone swaps its panel for the row's form and back. */
+  const [openReport, setOpenReport] = useState<OpenReport | null>(null)
+
+  const showOrder = useCallback((shown: OrderDetail | null) => {
+    latestOrder.current = shown
+    setOrder(shown)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -113,14 +161,14 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     getOrderDetail(orderId)
       .then((result) => {
         if (!cancelled) {
-          setOrder(result)
+          showOrder(result)
           setLoadState('loaded')
         }
       })
       .catch((error: unknown) => {
         if (!cancelled) {
           // Also after a second read: nothing of the first one may stay beside the message.
-          setOrder(null)
+          showOrder(null)
           setLoadState(error instanceof OrderNotFoundError ? 'not-found' : 'error')
         }
       })
@@ -128,9 +176,24 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     return () => {
       cancelled = true
     }
-  }, [orderId, attempt])
+  }, [orderId, attempt, showOrder])
+
+  function clearErrors() {
+    setActionError(null)
+    setFailure(null)
+    // The list has one message at a time. On a phone each waits until the picker has seen it.
+    if (!isFocused) setUnsaidOnList(new Set())
+  }
+
+  function forgetFailedSave(lineId: number) {
+    setFailedSaves((failed) =>
+      failed.has(lineId) ? new Map([...failed].filter(([id]) => id !== lineId)) : failed,
+    )
+  }
 
   function retry() {
+    rereads.current += 1
+    setFailedSaves(new Map())
     setLoadState('loading')
     setAttempt((count) => count + 1)
   }
@@ -138,15 +201,19 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   /**
    * The order changed while this page was open, and what it shows is no longer true. Returns
    * whether the error was that. A deleted order is gone for good (FR-018): the stale lines make
-   * way for the not-found state. A closed one is read again, to say why it was closed (023).
+   * way for the not-found state. A closed one is read again, to say why it was closed (023), and
+   * so is one whose claim was lost, to show who has it: trying again could never work (027).
    */
-  function showIfGoneOrClosed(error: unknown): boolean {
-    if (error instanceof OrderClosedError) {
+  function handleStaleOrder(error: unknown): boolean {
+    if (error instanceof OrderClosedError || error instanceof NotYourClaimError) {
+      // Whatever went wrong before is about the order as it was.
+      clearErrors()
       retry()
       return true
     }
     if (!(error instanceof OrderNotFoundError)) return false
-    setOrder(null)
+    setFailedSaves(new Map())
+    showOrder(null)
     setLoadState('not-found')
     return true
   }
@@ -163,13 +230,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     if (!order) return
 
     setIsReleasing(true)
-    setActionError(null)
+    clearErrors()
     try {
       // Back to the list so the picker can claim the next order (PO decision 2026-09-19).
       openList(order, await releaseOrder(order.orderId))
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return
-      setActionError(`Couldn't release ${orderNameAndNumber(order)}. Try refreshing the page.`)
+      if (!handleStaleOrder(error)) setFailure('release')
     } finally {
       setIsReleasing(false)
     }
@@ -189,15 +255,21 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     // isFinishing would still read false for the second. Without this the second release
     // answered 409 — the first had already given the claim up — and the screen reported a
     // failure over a finish that had worked.
-    if (!order || hasFinishBegun.current) return
+    if (!order || hasFinishBegun.current || undoingLineId !== null) return
     hasFinishBegun.current = true
     setIsFinishing(true)
-    setActionError(null)
+    clearErrors()
 
     // The label must describe every outcome the picker recorded, including one still being saved.
-    // Settled, not resolved: a write that failed has already said so, and the label then reports
-    // what the server actually holds.
-    await Promise.allSettled(pendingWrites.current)
+    const writes = await Promise.allSettled(pendingWrites.current)
+    if (writes.some((write) => write.status === 'rejected')) {
+      // It says so itself. The order stays open, so that it can be tried again (027).
+      hasFinishBegun.current = false
+      setIsFinishing(false)
+      // The list says it at the top, which a long order has scrolled out of view.
+      window.scrollTo(0, 0)
+      return
+    }
 
     try {
       const label = await getOrderLabel(order.orderId)
@@ -208,16 +280,13 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         return
       }
       setEnding(label)
+      setFailedSaves(new Map())
       // Left set on success: the picking view is gone, and nothing should finish it again.
     } catch (error) {
       hasFinishBegun.current = false
       setIsFinishing(false)
-      if (showIfGoneOrClosed(error)) return
-      setActionError(
-        error instanceof OrderNotStartedError
-          ? 'Nothing has been picked on this order yet. To give it up, release it.'
-          : "Couldn't finish this order. Try refreshing the page.",
-      )
+      if (handleStaleOrder(error)) return
+      setFailure(error instanceof OrderNotStartedError ? 'finish-nothing-picked' : 'finish')
     }
   }
 
@@ -230,19 +299,21 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     if (!order) return
 
     setIsClaiming(true)
-    setActionError(null)
+    clearErrors()
     try {
       const claimed = await claimOrder(order.orderId)
       // Cards looked at before claiming don't move where picking starts.
       setPickingLineId(null)
-      setOrder({
+      // Nor does a report left open when the order was lost.
+      setOpenReport(null)
+      showOrder({
         ...order,
         status: claimed.status,
         claimedByEmployeeId: claimed.claimedByEmployeeId,
         claimedByEmployeeName: claimed.claimedByEmployeeName,
       })
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return
+      if (handleStaleOrder(error)) return
       if (error instanceof OrderAlreadyClaimedError) {
         setActionError(
           `${error.claimedByEmployeeName ?? 'Someone else'} claimed ${orderNameAndNumber(order)} first.`,
@@ -267,21 +338,21 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     if (!order) return
 
     setIsForceReleasing(true)
-    setActionError(null)
+    clearErrors()
     try {
       const updated = await forceReleaseOrder(order.orderId)
       if (updated.closeReason) {
         openList(order, updated)
         return
       }
-      setOrder({
+      showOrder({
         ...order,
         status: updated.status,
         claimedByEmployeeId: updated.claimedByEmployeeId,
         claimedByEmployeeName: updated.claimedByEmployeeName,
       })
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return
+      if (handleStaleOrder(error)) return
       setActionError(
         `Couldn't force-release ${orderNameAndNumber(order)}. Try refreshing the page.`,
       )
@@ -291,19 +362,25 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   }
 
   /**
-   * Card images are resolved only when the order is opened — a recorded outcome cannot change
-   * them, so the server leaves `imageUrl` null on these responses rather than re-resolving every
-   * line against the catalog providers on every tap. Carry over the ones already loaded.
+   * Shows one saved line, and answers with the order as it now stands. Only that line: another
+   * save may have finished since the server wrote this reply (027).
+   *
+   * Card images are resolved only when the order is opened. A recorded outcome cannot change
+   * them, so the server leaves `imageUrl` null here, and the one already loaded is kept.
    */
-  function withLoadedImages(updated: OrderDetail, previous: OrderDetail): OrderDetail {
-    const imageUrlsByLineId = new Map(previous.lines.map((line) => [line.id, line.imageUrl]))
-    return {
-      ...updated,
-      lines: updated.lines.map((line) => ({
-        ...line,
-        imageUrl: line.imageUrl ?? imageUrlsByLineId.get(line.id) ?? null,
-      })),
+  function showSavedLine(reply: OrderDetail, lineId: number): OrderDetail | null {
+    const current = latestOrder.current
+    const saved = reply.lines.find((line) => line.id === lineId)
+    if (!current || !saved) return current
+
+    const updated = {
+      ...current,
+      lines: current.lines.map((line) =>
+        line.id === lineId ? { ...saved, imageUrl: saved.imageUrl ?? line.imageUrl } : line,
+      ),
     }
+    showOrder(updated)
+    return updated
   }
 
   function tracked<T>(write: Promise<T>): Promise<T> {
@@ -313,44 +390,54 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     return write
   }
 
-  // Neither handlePicked nor handleReportIssue records anything once Finish has begun: it would be
-  // saved without the label knowing.
-
-  /** Answers with the order once the pick is saved, or null when it wasn't (025). */
-  async function handlePicked(lineId: number): Promise<OrderDetail | null> {
+  /**
+   * Saves one line's outcome. Answers with the order as it then stands, or null when it wasn't
+   * saved. Nothing is recorded once Finish has begun: it would be saved without the label knowing.
+   */
+  async function saveLine(
+    lineId: number,
+    send: (orderId: number) => Promise<OrderDetail>,
+    kind: SaveKind,
+  ): Promise<OrderDetail | null> {
     if (!order || hasFinishBegun.current) return null
 
-    setRecordingLineId(lineId)
-    setActionError(null)
+    const rereadsBefore = rereads.current
+    setSavingLineIds((ids) => new Set(ids).add(lineId))
+    clearErrors()
+    forgetFailedSave(lineId)
     try {
-      const saved = withLoadedImages(await tracked(recordPicked(order.orderId, lineId)), order)
-      setOrder(saved)
-      setIssueFormLineId(null)
-      return saved
+      const updated = showSavedLine(await tracked(send(order.orderId)), lineId)
+      // Another line's form may be open by now, with a report half written.
+      setOpenReport((open) => (open?.lineId === lineId ? null : open))
+      return updated
     } catch (error) {
-      if (showIfGoneOrClosed(error)) return null
-      setActionError("Couldn't record that pick. Try refreshing the page.")
+      if (rereads.current !== rereadsBefore) return null
+      if (error instanceof OrderAlreadyPackedError) {
+        // Its picker may still hold it, and would otherwise see no difference.
+        setActionError(`${orderNameAndNumber(order)} can no longer be picked.`)
+        retry()
+      } else if (!handleStaleOrder(error)) {
+        setFailedSaves((failed) => new Map(failed).set(lineId, kind))
+        setUnsaidOnList((ids) => new Set(ids).add(lineId))
+      }
       return null
     } finally {
-      setRecordingLineId(null)
+      setSavingLineIds((ids) => new Set([...ids].filter((id) => id !== lineId)))
     }
   }
 
-  async function handleReportIssue(lineId: number, request: ReportIssueRequest) {
-    if (!order || hasFinishBegun.current) return
+  const handlePicked = (lineId: number) =>
+    saveLine(lineId, (id) => recordPicked(id, lineId), 'pick')
 
-    setRecordingLineId(lineId)
-    setActionError(null)
-    try {
-      setOrder(withLoadedImages(await tracked(reportIssue(order.orderId, lineId, request)), order))
-      setIssueFormLineId(null)
-    } catch (error) {
-      if (showIfGoneOrClosed(error)) return
-      setActionError("Couldn't report that issue. Try refreshing the page.")
-    } finally {
-      setRecordingLineId(null)
-    }
+  async function handleUndoPick(lineId: number) {
+    setUndoingLineId(lineId)
+    const saved = await saveLine(lineId, (id) => undoPick(id, lineId), 'undo')
+    setUndoingLineId(null)
+    return saved
   }
+
+  const handleReportIssue = (lineId: number, request: ReportIssueRequest) =>
+    saveLine(lineId, (id) => reportIssue(id, lineId, request), 'report')
 
   // Once the pick has ended the claim is gone, whatever this page loaded earlier.
   const isMine =
@@ -384,7 +471,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     order.status !== 'packed'
   // Set-aware picking (PRD §13): one group per storage box, ordered for the walk.
   const setGroups = useMemo(() => groupOrderLines(order?.lines ?? []), [order?.lines])
-  const progress = useMemo(() => computeProgress(setGroups, null), [setGroups])
+  const progress = useMemo(() => computeProgress(setGroups), [setGroups])
   const pulledCards = pulledCardCount(setGroups)
   const untouchedProducts = progress.totalProducts - progress.resolvedProducts
   const openCard = (useLocation().state as { openCard?: OpenCard } | null)?.openCard
@@ -395,15 +482,42 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   }
   /** Kept here because turning a phone swaps the picking view for the list and back. */
   const [pickingLineId, setPickingLineId] = useState(openCard?.lineId ?? null)
+  /** The report was opened, typed in, or closed. */
+  function changeReport(report: OpenReport | null) {
+    if (report?.lineId !== openReport?.lineId) {
+      // A failure to save says nothing about a new report, or about one given up. A pick that
+      // failed is still to be tried again.
+      const lineIds = [report?.lineId, openReport?.lineId]
+      setFailedSaves(
+        (failed) =>
+          new Map([...failed].filter(([id, kind]) => kind !== 'report' || !lineIds.includes(id))),
+      )
+    }
+    // The phone comes back to the card it was about.
+    if (report) setPickingLineId(report.lineId)
+    setOpenReport(report)
+  }
   const isPhone = useIsPhone()
-  // Picking on a phone is one card and one action (FR-029): the order's own title and status
-  // pushed the record button below the fold. Until the order is this
-  // person's to pick, a phone shows the whole of it, as a computer always does (023).
+  // Picking on a phone is one card and one action (FR-029), and has a top line of its own (027).
+  // Until the order is this person's to pick, a phone shows the whole of it, as a computer always
+  // does (023).
   const isFocused = isPhone && loadState === 'loaded' && canRecordOutcome
   // A label that jammed, misprinted or fell off needs replacing without re-picking the order.
   // Offered once picking has produced something to print, held orders included: theirs is the
   // label most likely to be needed twice (FR-016).
   const canReprint = isPhone && hasStartedPicking && ending === null && !order.closeReason
+  const labelButton = canReprint && (
+    <PrintLabelButton
+      orderId={order.orderId}
+      className={isFocused ? 'btn btn--large' : 'btn btn--quiet btn--small'}
+      onOrderGone={() => handleStaleOrder(new OrderNotFoundError())}
+      onOrderClosed={retry}
+    />
+  )
+  const failureText = failure && order ? failureMessage(failure, order, isFocused) : null
+  const lastFailedSave = [...failedSaves].filter(([id]) => unsaidOnList.has(id)).at(-1)?.[1]
+  const listMessage = lastFailedSave ? failedSaveMessages[lastFailedSave] : failureText
+  const alertContent = actionError ?? (isFocused ? null : listMessage)
   // A computer deletes from the list, where several orders can be ticked (023).
   const canDelete = isPhone && order !== null && employee?.role === 'ManagerAdmin'
   const deletion = useOrderDeletion((result) =>
@@ -412,58 +526,39 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
 
   return (
     <main className={`page order-page${isFocused ? ' order-page--focused' : ''}`}>
-      <div className="appbar">
-        {/* The one way out, on every card and in every state. */}
-        <Link to="/" className="btn btn--quiet btn--small">
-          <span>
-            <span aria-hidden="true">‹</span> Home
-          </span>
-        </Link>
-        {/* With Release and Print label both in the bar there is no room for the type's name. */}
-        {order &&
-          (isFocused && canReprint ? (
-            <PhoneTypeIcon type={order.fulfillmentType} />
-          ) : (
-            <FulfillmentTypeTag type={order.fulfillmentType} />
-          ))}
-        {/* Claiming is THE action on an unclaimed order, so it lives in the dock. Releasing is
+      {!isFocused && (
+        <div className="appbar">
+          {/* The one way out, in every state. */}
+          <Link to="/" className="btn btn--quiet btn--small">
+            <span>
+              <span aria-hidden="true">‹</span> Home
+            </span>
+          </Link>
+          {order && <FulfillmentTypeTag type={order.fulfillmentType} />}
+          {/* Claiming is THE action on an unclaimed order, so it lives in the dock. Releasing is
               rare and deliberate, so a small control up here is the right weight. */}
-        {canRecordOutcome && (
-          <button
-            type="button"
-            className="btn btn--quiet btn--small"
-            onClick={handleRelease}
-            disabled={isReleasing || isFinishing}
-          >
-            {isReleasing ? 'Releasing…' : 'Release'}
-          </button>
-        )}
-        {canForceRelease && !isPhone && (
-          <button
-            type="button"
-            className="btn btn--quiet btn--small"
-            onClick={handleForceRelease}
-            disabled={isForceReleasing}
-          >
-            {isForceReleasing ? 'Force-releasing…' : 'Force-Release'}
-          </button>
-        )}
-        {canReprint && (
-          <PrintLabelButton
-            orderId={order.orderId}
-            className="btn btn--quiet btn--small"
-            onOrderGone={() => showIfGoneOrClosed(new OrderNotFoundError())}
-            onOrderClosed={retry}
-          />
-        )}
-      </div>
-
-      {/* On a phone the card is the page, so this line says which order it belongs to. */}
-      {isFocused && order && (
-        <p className="order-page__which">
-          <strong>{orderName(order)}</strong>
-          {order.customerName && <span className="small muted">{order.tcgplayerOrderId}</span>}
-        </p>
+          {canRecordOutcome && (
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              onClick={handleRelease}
+              disabled={isReleasing || isFinishing}
+            >
+              {isReleasing ? 'Releasing…' : 'Release'}
+            </button>
+          )}
+          {canForceRelease && !isPhone && (
+            <button
+              type="button"
+              className="btn btn--quiet btn--small"
+              onClick={handleForceRelease}
+              disabled={isForceReleasing}
+            >
+              {isForceReleasing ? 'Force-releasing…' : 'Force-Release'}
+            </button>
+          )}
+          {labelButton}
+        </div>
       )}
 
       {ending === null && !isFocused && (
@@ -490,12 +585,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         </header>
       )}
 
-      {typeof actionError === 'string' ? (
+      {typeof alertContent === 'string' ? (
         <div role="alert" className="alert alert--danger">
-          <p>{actionError}</p>
+          <p>{alertContent}</p>
         </div>
       ) : (
-        actionError
+        alertContent
       )}
 
       {deletion.problem}
@@ -531,16 +626,35 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         <LoadError what="this order" onRetry={retry} />
       ) : isFocused ? (
         <FocusedPickView
+          order={order}
           groups={setGroups}
-          initialLineId={pickingLineId}
+          initialLineId={openReport?.lineId ?? pickingLineId}
           onLineChange={setPickingLineId}
-          recordingLineId={recordingLineId}
+          savingLineIds={savingLineIds}
           isFinishing={isFinishing}
           onPicked={handlePicked}
+          onUndoPick={handleUndoPick}
+          undoingLineId={undoingLineId}
           onReportIssue={handleReportIssue}
+          openReport={openReport}
+          onReportChange={changeReport}
           // Finishing releases the claim — one claim per employee is enforced server-side, so a
           // picker still holding a finished order could never start another.
           onCompleted={handleFinish}
+          failedSaves={failedSaves}
+          onFailureSeen={forgetFailedSave}
+          finishError={failure === 'release' ? null : failureText}
+          isReleasing={isReleasing}
+          onRelease={handleRelease}
+          releaseError={failure === 'release' ? failureText : null}
+          onErrorLeft={(action) =>
+            setFailure((current) =>
+              current !== null && (current === 'release') === (action === 'release')
+                ? null
+                : current,
+            )
+          }
+          labelButton={labelButton}
           onOpenImage={openImage}
         />
       ) : (
@@ -621,12 +735,12 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                           issue={line.currentIssue}
                           className="order-line__issueFacts"
                         />
-                        {canRecordOutcome && issueFormLineId !== line.id && (
+                        {canRecordOutcome && openReport?.lineId !== line.id && (
                           <div className="order-line__actions">
                             <button
                               type="button"
                               className="btn"
-                              disabled={recordingLineId === line.id}
+                              disabled={savingLineIds.has(line.id)}
                               onClick={() => handlePicked(line.id)}
                             >
                               Resolved
@@ -634,8 +748,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                             <button
                               type="button"
                               className="btn btn--quiet"
-                              disabled={recordingLineId === line.id}
-                              onClick={() => setIssueFormLineId(line.id)}
+                              disabled={savingLineIds.has(line.id)}
+                              onClick={() => changeReport(startReport(line.id, line.currentIssue))}
                             >
                               Edit report
                             </button>
@@ -652,7 +766,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                           type="button"
                           className="btn"
                           aria-pressed={line.pickOutcome === 'picked'}
-                          disabled={recordingLineId === line.id}
+                          disabled={savingLineIds.has(line.id)}
                           onClick={() => handlePicked(line.id)}
                         >
                           {line.pickOutcome === 'picked' ? (
@@ -663,26 +777,24 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                             pullLabel(line.quantity)
                           )}
                         </button>
-                        {issueFormLineId !== line.id && (
+                        {openReport?.lineId !== line.id && (
                           <button
                             type="button"
                             className="btn btn--quiet"
-                            disabled={recordingLineId === line.id}
-                            onClick={() => setIssueFormLineId(line.id)}
+                            disabled={savingLineIds.has(line.id)}
+                            onClick={() => changeReport(startReport(line.id, null))}
                           >
                             Report issue
                           </button>
                         )}
                       </div>
                     )}
-                    {canRecordOutcome && issueFormLineId === line.id && (
+                    {canRecordOutcome && openReport?.lineId === line.id && (
                       <ReportIssueForm
-                        lineId={line.id}
-                        isSubmitting={recordingLineId === line.id}
-                        // Edit report starts from the report being changed; a first report starts
-                        // blank, as it always has (018 FR-023).
-                        initial={line.pickOutcome === 'hasIssue' ? line.currentIssue : null}
-                        onCancel={() => setIssueFormLineId(null)}
+                        report={openReport}
+                        isSubmitting={savingLineIds.has(line.id)}
+                        onChange={changeReport}
+                        onCancel={() => changeReport(null)}
                         onSubmit={(request) => handleReportIssue(line.id, request)}
                       />
                     )}
