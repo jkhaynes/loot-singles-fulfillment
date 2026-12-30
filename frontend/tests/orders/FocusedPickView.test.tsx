@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -6,6 +7,12 @@ import { FocusedPickView } from '../../src/features/orders/FocusedPickView'
 import { groupOrderLines } from '../../src/features/orders/orderGrouping'
 import type { OrderLineDetail, PickingIssueDetail } from '../../src/features/orders/ordersApi'
 import { buildIssueLine, buildLine, buildOrder } from '../support/orderBuilders'
+
+/** Keeps the report being written, as the order page does. */
+function View(props: Parameters<typeof FocusedPickView>[0]) {
+  const [openReport, setOpenReport] = useState(props.openReport)
+  return <FocusedPickView {...props} openReport={openReport} onReportChange={setOpenReport} />
+}
 
 function renderView(
   lines: OrderLineDetail[],
@@ -20,6 +27,8 @@ function renderView(
     onUndoPick: vi.fn(),
     undoingLineId: null,
     onReportIssue: vi.fn(),
+    openReport: null,
+    onReportChange: vi.fn(),
     onCompleted: vi.fn(),
     initialLineId: null,
     onLineChange: vi.fn(),
@@ -35,7 +44,7 @@ function renderView(
     ...overrides,
   }
 
-  return { props, ...render(<FocusedPickView {...props} />, { wrapper: MemoryRouter }) }
+  return { props, ...render(<View {...props} />, { wrapper: MemoryRouter }) }
 }
 
 /** Three cards in one box, so navigation can be exercised without crossing a boundary. */
@@ -735,7 +744,7 @@ describe('FocusedPickView — correcting a report (018 US3)', () => {
     const { rerender, props } = renderView(lines)
 
     await openSheet(user)
-    rerender(<FocusedPickView {...props} savingLineIds={new Set([lines[0].id])} />)
+    rerender(<View {...props} savingLineIds={new Set([lines[0].id])} />)
 
     expect(within(sheet()).getByRole('button', { name: 'Resolved' })).toBeDisabled()
     expect(within(sheet()).getByRole('button', { name: 'Edit report' })).toBeDisabled()
@@ -749,7 +758,7 @@ describe('FocusedPickView — correcting a report (018 US3)', () => {
 
     await openSheet(user)
     await user.click(within(sheet()).getByRole('button', { name: 'Resolved' }))
-    rerender(<FocusedPickView {...props} savingLineIds={new Set()} />)
+    rerender(<View {...props} savingLineIds={new Set()} />)
 
     expect(sheet()).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Card Not Found' })).toBeInTheDocument()

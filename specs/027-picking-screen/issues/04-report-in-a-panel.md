@@ -15,12 +15,13 @@
 - [x] Neither panel can be closed while it is saving
 - [x] Edit report starts from the current report
 - [x] Swiping doesn't change cards while a panel is open
+- [x] Turning the phone keeps an open report with everything typed, also while it saves or after it failed. Covered by the order page tests on turning with a report open, and by one browser test
 - [x] The computer's list uses the same form, in place as today
 
 
 ## Comments
 
-- 2026-12-28: If the phone is turned sideways while a report is saving and it then fails, the list says so in its usual message. What was typed is lost, because the panel is not there any more.
-- 2026-12-29: Turned back upright, the card says a report that failed meanwhile, until the picker leaves it or opens a new report.
+- 2026-12-29: The owner decided that turning the phone must not lose anything (spec story 39). Before that, a report being written was lost.
+- 2026-12-29: The list's form can't be typed in while it saves either, on a computer too: that text would be lost. Cancelling a report that failed also takes its message off the list.
 - 2026-12-29: With the report in a panel, nobody on a phone can finish while a report is still saving. The browser test for finishing during a save now holds back a pick instead, and the page test does it on the list.
 - 2026-12-29: A failed report replaces an earlier failed pick on the same card. The card still shows as not picked.

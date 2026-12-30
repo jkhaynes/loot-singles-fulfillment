@@ -41,6 +41,8 @@ import { PickEnding } from './PickEnding'
 import { PrintLabelButton } from '../labels/PrintLabelButton'
 import type { LabelContent } from './ordersApi'
 import { ReportIssueForm } from './ReportIssueForm'
+import { startReport } from './reportDraft'
+import type { OpenReport } from './reportDraft'
 import { ReportedIssueDetails } from './ReportedIssueDetails'
 import { LineCardImage } from './LineCardImage'
 import { CardViewer } from './CardViewer'
@@ -143,7 +145,10 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   const [undoingLineId, setUndoingLineId] = useState<number | null>(null)
   /** The lines whose last save failed, oldest first, until the picker has seen it (027). */
   const [failedSaves, setFailedSaves] = useState<ReadonlyMap<number, SaveKind>>(new Map())
-  const [issueFormLineId, setIssueFormLineId] = useState<number | null>(null)
+  /** Those whose failure the list still has to say. Hiding it there doesn't forget it (027). */
+  const [unsaidOnList, setUnsaidOnList] = useState<ReadonlySet<number>>(new Set())
+  /** Kept here, as typed, because turning a phone swaps its panel for the row's form and back. */
+  const [openReport, setOpenReport] = useState<OpenReport | null>(null)
 
   const showOrder = useCallback((shown: OrderDetail | null) => {
     latestOrder.current = shown
@@ -177,7 +182,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     setActionError(null)
     setFailure(null)
     // The list has one message at a time. On a phone each waits until the picker has seen it.
-    if (!isFocused) setFailedSaves(new Map())
+    if (!isFocused) setUnsaidOnList(new Set())
   }
 
   function forgetFailedSave(lineId: number) {
@@ -301,7 +306,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
       // Cards looked at before claiming don't move where picking starts.
       setPickingLineId(null)
       // Nor does a report left open when the order was lost.
-      setIssueFormLineId(null)
+      setOpenReport(null)
       showOrder({
         ...order,
         status: claimed.status,
@@ -404,7 +409,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     try {
       const updated = showSavedLine(await tracked(send(order.orderId)), lineId)
       // Another line's form may be open by now, with a report half written.
-      setIssueFormLineId((openLineId) => (openLineId === lineId ? null : openLineId))
+      setOpenReport((open) => (open?.lineId === lineId ? null : open))
       return updated
     } catch (error) {
       if (rereads.current !== rereadsBefore) return null
@@ -414,6 +419,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         retry()
       } else if (!handleStaleOrder(error)) {
         setFailedSaves((failed) => new Map(failed).set(lineId, kind))
+        setUnsaidOnList((ids) => new Set(ids).add(lineId))
       }
       return null
     } finally {
@@ -477,6 +483,21 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
   }
   /** Kept here because turning a phone swaps the picking view for the list and back. */
   const [pickingLineId, setPickingLineId] = useState(openCard?.lineId ?? null)
+  /** The report was opened, typed in, or closed. */
+  function changeReport(report: OpenReport | null) {
+    if (report?.lineId !== openReport?.lineId) {
+      // A failure to save says nothing about a new report, or about one given up. A pick that
+      // failed is still to be tried again.
+      const lineIds = [report?.lineId, openReport?.lineId]
+      setFailedSaves(
+        (failed) =>
+          new Map([...failed].filter(([id, kind]) => kind !== 'report' || !lineIds.includes(id))),
+      )
+    }
+    // The phone comes back to the card it was about.
+    if (report) setPickingLineId(report.lineId)
+    setOpenReport(report)
+  }
   const isPhone = useIsPhone()
   // Picking on a phone is one card and one action (FR-029), and has a top line of its own (027).
   // Until the order is this person's to pick, a phone shows the whole of it, as a computer always
@@ -495,7 +516,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     />
   )
   const failureText = failure && order ? failureMessage(failure, order, isFocused) : null
-  const lastFailedSave = [...failedSaves.values()].at(-1)
+  const lastFailedSave = [...failedSaves].filter(([id]) => unsaidOnList.has(id)).at(-1)?.[1]
   const listMessage = lastFailedSave ? failedSaveMessages[lastFailedSave] : failureText
   const alertContent = actionError ?? (isFocused ? null : listMessage)
   // A computer deletes from the list, where several orders can be ticked (023).
@@ -608,7 +629,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         <FocusedPickView
           order={order}
           groups={setGroups}
-          initialLineId={pickingLineId}
+          initialLineId={openReport?.lineId ?? pickingLineId}
           onLineChange={setPickingLineId}
           savingLineIds={savingLineIds}
           isFinishing={isFinishing}
@@ -616,6 +637,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
           onUndoPick={handleUndoPick}
           undoingLineId={undoingLineId}
           onReportIssue={handleReportIssue}
+          openReport={openReport}
+          onReportChange={changeReport}
           // Finishing releases the claim — one claim per employee is enforced server-side, so a
           // picker still holding a finished order could never start another.
           onCompleted={handleFinish}
@@ -713,7 +736,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                           issue={line.currentIssue}
                           className="order-line__issueFacts"
                         />
-                        {canRecordOutcome && issueFormLineId !== line.id && (
+                        {canRecordOutcome && openReport?.lineId !== line.id && (
                           <div className="order-line__actions">
                             <button
                               type="button"
@@ -727,7 +750,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                               type="button"
                               className="btn btn--quiet"
                               disabled={savingLineIds.has(line.id)}
-                              onClick={() => setIssueFormLineId(line.id)}
+                              onClick={() => changeReport(startReport(line.id, line.currentIssue))}
                             >
                               Edit report
                             </button>
@@ -755,26 +778,24 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
                             pullLabel(line.quantity)
                           )}
                         </button>
-                        {issueFormLineId !== line.id && (
+                        {openReport?.lineId !== line.id && (
                           <button
                             type="button"
                             className="btn btn--quiet"
                             disabled={savingLineIds.has(line.id)}
-                            onClick={() => setIssueFormLineId(line.id)}
+                            onClick={() => changeReport(startReport(line.id, null))}
                           >
                             Report issue
                           </button>
                         )}
                       </div>
                     )}
-                    {canRecordOutcome && issueFormLineId === line.id && (
+                    {canRecordOutcome && openReport?.lineId === line.id && (
                       <ReportIssueForm
-                        lineId={line.id}
+                        report={openReport}
                         isSubmitting={savingLineIds.has(line.id)}
-                        // Edit report starts from the report being changed; a first report starts
-                        // blank, as it always has (018 FR-023).
-                        initial={line.pickOutcome === 'hasIssue' ? line.currentIssue : null}
-                        onCancel={() => setIssueFormLineId(null)}
+                        onChange={changeReport}
+                        onCancel={() => changeReport(null)}
                         onSubmit={(request) => handleReportIssue(line.id, request)}
                       />
                     )}

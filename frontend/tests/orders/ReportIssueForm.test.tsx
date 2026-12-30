@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { ReportIssueForm } from '../../src/features/orders/ReportIssueForm'
+import { startReport } from '../../src/features/orders/reportDraft'
 import type { PickingIssueDetail } from '../../src/features/orders/ordersApi'
 
 const current: PickingIssueDetail = {
@@ -21,9 +22,9 @@ describe('ReportIssueForm', () => {
     const onSubmit = vi.fn()
     render(
       <ReportIssueForm
-        lineId={7}
+        report={startReport(7, current)}
         isSubmitting={false}
-        initial={current}
+        onChange={vi.fn()}
         onCancel={vi.fn()}
         onSubmit={onSubmit}
       />,
@@ -44,10 +45,15 @@ describe('ReportIssueForm', () => {
     })
   })
 
-  // The desktop list passes no report, and its form must stay exactly as it was.
-  it('starts blank without one', () => {
+  it('starts blank for a first report', () => {
     render(
-      <ReportIssueForm lineId={7} isSubmitting={false} onCancel={vi.fn()} onSubmit={vi.fn()} />,
+      <ReportIssueForm
+        report={startReport(7, null)}
+        isSubmitting={false}
+        onChange={vi.fn()}
+        onCancel={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
     )
 
     expect(screen.getByLabelText('Issue type')).toHaveValue('cardNotFound')

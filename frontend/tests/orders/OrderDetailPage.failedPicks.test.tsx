@@ -178,4 +178,36 @@ describe('OrderDetailPage on a phone: a pick that could not be saved', () => {
     act(() => media.setWidth(390))
     expect(alert()).toHaveTextContent("Couldn't save First Card.")
   })
+
+  it('is still said upright after something else is done on the list', async () => {
+    await pick()
+    await next()
+    await pick()
+    await next()
+    await picks.fails(1)
+    await picks.fails(2)
+
+    act(() => media.setWidth(844))
+    const third = within(screen.getByRole('article', { name: /Third Card/ }))
+    await userEvent.click(third.getByRole('button', { name: 'Picked' }))
+    noAlert()
+    await picks.saves(3)
+    noAlert()
+
+    act(() => media.setWidth(390))
+    expect(alert()).toHaveTextContent("Couldn't save First Card.")
+    await tap('Go to it')
+    await next()
+    expect(alert()).toHaveTextContent(THIS_CARD)
+  })
+
+  it('is not said upright about a card since picked on the list', async () => {
+    await failBehind()
+    act(() => media.setWidth(844))
+    const first = within(screen.getByRole('article', { name: /First Card/ }))
+    await userEvent.click(first.getByRole('button', { name: 'Picked' }))
+    await picks.saves(1)
+    act(() => media.setWidth(390))
+    noAlert()
+  })
 })

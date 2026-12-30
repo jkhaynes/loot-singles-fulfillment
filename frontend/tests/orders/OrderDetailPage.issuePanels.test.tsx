@@ -150,40 +150,152 @@ describe('OrderDetailPage on a phone: the report form in its panel', () => {
     fireEvent.touchEnd(form(), { changedTouches: [{ clientX: 20 }] })
     expect(note()).toHaveValue('Corner is bent.')
   })
+})
 
-  it('says a report failed on the list, when the phone was turned meanwhile', async () => {
+// Spec story 39: turning the phone swaps the panel for the form in its row, and back.
+describe('OrderDetailPage: turning the phone while a report is open', () => {
+  const turnSideways = () => act(() => media.setWidth(844))
+  const turnUpright = () => act(() => media.setWidth(390))
+  const row = (name: RegExp) => within(screen.getByRole('article', { name }))
+
+  async function writeReport() {
+    await tap('Report issue')
+    await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'damaged')
+    await userEvent.type(screen.getByLabelText('Quantity required'), '4')
+    await userEvent.type(screen.getByLabelText('Quantity found'), '3')
+    await userEvent.type(note(), 'Corner is bent.')
+  }
+
+  function expectEverythingTyped() {
+    expect(screen.getByLabelText('Issue type')).toHaveValue('damaged')
+    expect(screen.getByLabelText('Quantity required')).toHaveValue(4)
+    expect(screen.getByLabelText('Quantity found')).toHaveValue(3)
+    expect(note()).toHaveValue('Corner is bent.')
+  }
+
+  it('keeps everything typed, there and back', async () => {
+    await openOrder()
+    await tap('Skip')
+    await writeReport()
+
+    turnSideways()
+    expect(row(/Second Card/).getByLabelText('Note (optional)')).toBeInTheDocument()
+    expectEverythingTyped()
+
+    await userEvent.type(note(), ' Badly.')
+    turnUpright()
+    expect(form()).toHaveTextContent('Second Card')
+    expect(note()).toHaveValue('Corner is bent. Badly.')
+  })
+
+  it('opens the card whose report was started sideways, and stays on it', async () => {
+    media.setWidth(844)
+    await openOrder()
+    await userEvent.click(row(/Second Card/).getByRole('button', { name: 'Report issue' }))
+    await userEvent.type(note(), 'Corner is bent.')
+    turnUpright()
+    expect(form()).toHaveTextContent('Second Card')
+    expect(note()).toHaveValue('Corner is bent.')
+
+    await tap('Cancel')
+    turnSideways()
+    turnUpright()
+    expect(screen.getByRole('heading', { name: 'Second Card' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps changes to an existing report', async () => {
+    await openOrder(reported)
+    await tap(/Card Not Found/)
+    await tap('Edit report')
+    await userEvent.selectOptions(screen.getByLabelText('Issue type'), 'damaged')
+    turnSideways()
+    expect(screen.getByLabelText('Issue type')).toHaveValue('damaged')
+    turnUpright()
+    expect(screen.getByLabelText('Issue type')).toHaveValue('damaged')
+  })
+
+  it('keeps a report that fails while the phone is sideways, and says so in both places', async () => {
+    await openOrder()
     await writeReport()
     const report = hold(ordersApi.reportIssue)
     await tap('Submit Issue')
-    act(() => media.setWidth(844))
+    turnSideways()
+    // Typed now, it would be lost once the report saves.
+    for (const field of ['Issue type', 'Quantity required', 'Quantity found', 'Note (optional)'])
+      expect(screen.getByLabelText(field)).toBeDisabled()
     await report.fails()
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't report that issue.")
-  })
-})
+    expect(note()).toBeEnabled()
+    expectEverythingTyped()
 
-describe('OrderDetailPage on a phone: a report that fails once its panel is gone', () => {
-  async function reportAndTurnBack() {
+    turnUpright()
+    expect(within(form()).getByRole('alert')).toHaveTextContent(REPORT_FAILED)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expectEverythingTyped()
+  })
+
+  it('closes a report that saves after turning there and back', async () => {
     await openOrder()
-    await tap('Report issue')
+    await writeReport()
     const report = hold(ordersApi.reportIssue)
     await tap('Submit Issue')
-    act(() => media.setWidth(844))
-    act(() => media.setWidth(390))
-    await report.fails()
-  }
-
-  it('says so on the card, and not in a new report', async () => {
-    await reportAndTurnBack()
-    expect(screen.getByRole('alert')).toHaveTextContent(REPORT_FAILED)
-    await tap('Report issue')
-    expect(form()).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    turnSideways()
+    turnUpright()
+    expect(note()).toBeDisabled()
+    await report.saves(reported)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(button(/Card Not Found/)).toBeInTheDocument()
   })
 
-  it('stops saying so once the picker leaves the card', async () => {
-    await reportAndTurnBack()
-    await tap('Skip')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  it('cannot be changed upright while the order is finishing, and can again if that fails', async () => {
+    let fail: (error: Error) => void
+    vi.mocked(ordersApi.getOrderLabel).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+    await openOrder({ ...plain, pickOutcome: 'picked' })
+    await tap('Next')
+    await writeReport()
+    turnSideways()
+    await tap(/^finish picking/i)
+    turnUpright()
+    expect(note()).toBeDisabled()
+
+    await act(async () => fail(new Error('offline')))
+    const failed = "Couldn't finish this order. Try again."
+    expect(within(form()).getByRole('alert')).toHaveTextContent(failed)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(note()).toBeEnabled()
+    expectEverythingTyped()
+
+    await tap('Cancel')
+    expect(screen.getByRole('alert')).toHaveTextContent(failed)
+  })
+
+  it.each(['only cancelled', 'cancelled and started again'])(
+    'forgets that a report failed once it is %s on the list',
+    async (how) => {
+      await openOrder()
+      await writeReport()
+      const report = hold(ordersApi.reportIssue)
+      await tap('Submit Issue')
+      turnSideways()
+      await report.fails()
+      await tap('Cancel')
+      if (how !== 'only cancelled')
+        await userEvent.click(row(/First Card/).getByRole('button', { name: 'Report issue' }))
+      turnUpright()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    },
+  )
+
+  it('starts the next report blank once one is cancelled', async () => {
+    await openOrder()
+    await writeReport()
+    turnSideways()
+    await tap('Cancel')
+    turnUpright()
+    await tap('Report issue')
+    expect(screen.getByLabelText('Issue type')).toHaveValue('cardNotFound')
+    expect(note()).toHaveValue('')
   })
 })
 

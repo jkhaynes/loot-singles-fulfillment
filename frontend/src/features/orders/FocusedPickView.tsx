@@ -13,6 +13,8 @@ import {
 import type { Advance, SetGroup } from './orderGrouping'
 import { OrderFinish } from './OrderFinish'
 import { ReportIssueForm } from './ReportIssueForm'
+import { startReport } from './reportDraft'
+import type { OpenReport } from './reportDraft'
 import { ReportedIssueDetails } from './ReportedIssueDetails'
 import { nonEnglishLanguage, pickingIssueTypeLabel, pullLabel } from './ordersApi'
 import type { OrderDetail, PickingIssueDetail, ReportIssueRequest } from './ordersApi'
@@ -62,6 +64,10 @@ export interface FocusedPickViewProps {
   undoingLineId: number | null
   /** Resolves as `onPicked` does. */
   onReportIssue: (lineId: number, request: ReportIssueRequest) => Promise<OrderDetail | null>
+  /** The report being written. The page keeps it, so it outlives turning the phone, and clears it
+   * once saved. */
+  openReport: OpenReport | null
+  onReportChange: (report: OpenReport | null) => void
   /** The picker has completed the order from the final review. */
   onCompleted: () => void
   /** The lines whose last save failed. */
@@ -122,6 +128,8 @@ export function FocusedPickView({
   onUndoPick,
   undoingLineId,
   onReportIssue,
+  openReport,
+  onReportChange,
   onCompleted,
   failedSaves,
   onFailureSeen,
@@ -143,7 +151,6 @@ export function FocusedPickView({
     // The phone was turned away and back while a release was running or had failed.
     isReleasing || releaseError !== null,
   )
-  const [isReportingIssue, setIsReportingIssue] = useState(false)
   /** The reported-issue sheet, opened only from the issue's name (018 FR-009). */
   const [isShowingIssue, setIsShowingIssue] = useState(false)
   /** Moving to this card changed the set, so its line says so until the picker leaves the card. */
@@ -194,7 +201,6 @@ export function FocusedPickView({
     // Not when something else covered it.
     if (!isReviewing && !isOrderPanelOpen && !hasOtherMessage) onFailureSeen(line.id)
     if (failedUndo) onFailureSeen(failedUndo.id)
-    setIsReportingIssue(false)
     setIsShowingIssue(false)
     setIsNewSet(false)
   }
@@ -327,29 +333,17 @@ export function FocusedPickView({
     setIsShowingIssue(false)
   }
 
-  /** A pick that failed is still to be tried again, whether or not the card is reported. */
-  function forgetFailedReport() {
-    if (failedSaves.get(line.id) === 'report') onFailureSeen(line.id)
-  }
-
-  function openReport() {
-    forgetFailedReport()
-    setIsReportingIssue(true)
-  }
-
-  function closeReport() {
-    forgetFailedReport()
-    setIsReportingIssue(false)
-  }
+  const beginReport = () => onReportChange(startReport(line.id, currentIssue))
 
   // Shown only while the product is still reported (018 research §2): a correction that saves
   // takes the sheet away with the report, and one that fails leaves both where they were.
   const issue = isShowingIssue ? currentIssue : null
+  const report = openReport?.lineId === line.id ? openReport : null
   const failedSave = failedSaves.get(line.id)
   const failedSaveMessage =
     failedSave && failedSave !== 'undo' ? failedSaveMessages[failedSave] : null
   // Its panel says it instead, while that is open.
-  const isSaidInPanel = failedSave === 'report' ? isReportingIssue : issue !== null
+  const isSaidInPanel = failedSave === 'report' ? report !== null : issue !== null
 
   /** Another card that wasn't saved, the oldest first. */
   const otherFailedId = [...failedSaves.keys()].find((id) => isReviewing || id !== line.id)
@@ -357,7 +351,7 @@ export function FocusedPickView({
 
   /** The one thing to say above the main button, when that isn't what comes next. */
   let message: ReactNode = null
-  if (finishError) {
+  if (finishError && !report) {
     message = <PickStrip error={finishError} />
   } else if (failedUndo) {
     message = (
@@ -561,7 +555,7 @@ export function FocusedPickView({
                 className="btn btn--quiet"
                 // An undo moves the picker away, and would take a half-written report along.
                 disabled={isRecording || undoingLineId !== null}
-                onClick={openReport}
+                onClick={beginReport}
               >
                 Report issue
               </button>
@@ -585,28 +579,27 @@ export function FocusedPickView({
           onResolved={pick}
           onEdit={() => {
             closeIssue()
-            setIsReportingIssue(true)
+            beginReport()
           }}
           onClose={closeIssue}
         />
       )}
-      {isReportingIssue && (
+      {report && (
         // No tap beside it: that would throw away what was typed.
-        <Sheet title="Report issue" error={failedSave === 'report' ? failedSaveMessage : null}>
+        <Sheet
+          title="Report issue"
+          error={failedSave === 'report' ? failedSaveMessage : finishError}
+        >
           <p className="secondary">{name}</p>
-          <fieldset className="focused-pick__report" disabled={isRecording}>
+          <div className="focused-pick__report">
             <ReportIssueForm
-              lineId={line.id}
-              isSubmitting={isRecording}
-              // On a reported product the form is only reachable from Edit report, so it starts
-              // from the report being changed (018 FR-016).
-              initial={currentIssue}
-              onCancel={closeReport}
-              onSubmit={async (request) => {
-                if (await onReportIssue(line.id, request)) setIsReportingIssue(false)
-              }}
+              report={report}
+              isSubmitting={isRecording || isFinishing}
+              onChange={onReportChange}
+              onCancel={() => onReportChange(null)}
+              onSubmit={(request) => onReportIssue(line.id, request)}
             />
-          </fieldset>
+          </div>
         </Sheet>
       )}
       {orderPanel}

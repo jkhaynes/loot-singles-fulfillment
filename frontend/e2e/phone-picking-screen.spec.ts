@@ -157,6 +157,28 @@ for (const [width, height] of [
     })
   })
 
+test('turning the phone keeps a report being written', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openCard(page, servedLine({ id: 1, productName: 'Hollow Wurm', quantity: 4 }))
+  await page.getByRole('button', { name: 'Report issue' }).click()
+  await page.getByLabel('Issue type').selectOption('damaged')
+  await page.getByLabel('Quantity found').fill('3')
+  const note = page.getByLabel('Note (optional)')
+  await note.fill('Corner is bent.')
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('article', { name: /Hollow Wurm/ }).getByLabel('Note')).toHaveValue(
+    'Corner is bent.',
+  )
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('dialog', { name: 'Report issue' })).toContainText('Hollow Wurm')
+  await expect(note).toHaveValue('Corner is bent.')
+  await expect(page.getByLabel('Issue type')).toHaveValue('damaged')
+  await expect(page.getByLabel('Quantity found')).toHaveValue('3')
+})
+
 test('the number is the largest text on the screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openCard(page, servedLine({ id: 1, productName: 'Hollow Wurm', quantity: 4 }))

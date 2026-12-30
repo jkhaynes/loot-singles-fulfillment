@@ -18,4 +18,4 @@
 
 ## Comments
 
-- 2026-12-29: The list has one message line, so with several failures it shows the newest, and the next action there clears them, as before. On a phone each waits for its card.
+- 2026-12-29: The list has one message line, so with several failures it shows the newest, and the next action there takes that message away, as before. Turned upright, each still waits for its card (spec story 39).

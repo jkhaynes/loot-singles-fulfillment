@@ -62,6 +62,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 29. As a picker, I want a report or a "Resolved" that couldn't be saved to keep its panel open, with everything I typed, and the panel not to close while it saves.
 30. As a picker, I want to be told when releasing or finishing the order fails, and to be able to try again.
 31. As a picker, I want the loading and can't-load messages to work as today.
+39. As a picker, I want turning the phone never to lose a report I'm writing or a message about a card that wasn't saved, so that I don't type it again or miss a card. (Added by the owner 2026-12-29.)
 
 ### Reporting an issue
 
@@ -97,7 +98,8 @@ The screens, wording and states are those in the approved prototype. Where this 
 
 ### Who owns what in the web app
 
-- **The order page** still owns saving. Picks, reports, undos and releases go through it, and each tells its caller whether it was saved. It also keeps which lines are saving and which failed, so turning the phone doesn't lose a failure. On the list, a failed pick shows in the page's usual error message.
+- **The order page** still owns saving. Picks, reports, undos and releases go through it, and each tells its caller whether it was saved. It also keeps which lines are saving and which failed, so turning the phone doesn't lose a failure. On the list, a failed pick shows in the page's usual error message. The next action there takes that message away, as today, but the card's own message is still waiting when the phone is turned back.
+- **The order page also owns the report being written**, one at a time, for the list and the single-card view alike. Turning the phone moves it between its row and the panel with everything typed, also while it is saving or after it failed. Turned upright, the phone shows the card being reported.
 - **The single-card view** owns what is on screen: the current card, the review, the open panel, the Undo offer and the double-tap guard.
 - **Order grouping** stays a set of pure functions and gains what the new screen counts, such as each set's cards.
 - **The report form** stays one form, shared with the computer's list. Only the phone puts it in a panel.
@@ -153,7 +155,7 @@ Good tests here do what a picker does and check what they then see and what was 
 
 Every test uses a place where the app is already tested. No new one is added.
 
-- **Order page tests at phone size** are the main place, since they cover saving and moving together. They cover every state in `mockup.md`: undo from the next card and from the review, undo bringing back a report, a failed undo, the offer ending after 5 seconds, a failed save on the card and after moving on, two saves finishing out of order, a failed report keeping its text, a lost claim, the double-tap guard, and "Print label" in the panel. The move-on tests from 025 are the model.
+- **Order page tests at phone size** are the main place, since they cover saving and moving together. They cover every state in `mockup.md`: undo from the next card and from the review, undo bringing back a report, a failed undo, the offer ending after 5 seconds, a failed save on the card and after moving on, two saves finishing out of order, a failed report keeping its text, turning the phone with a report open, a lost claim, the double-tap guard, and "Print label" in the panel. The move-on tests from 025 are the model.
 - **Order grouping tests** cover the new counts.
 - **Orders API tests** against a real database are the main place for the server: undo of a first pick, undo of a resolved report, the person and time restored, a line that isn't picked, someone else's order, a packed and a closed order, a missing line, and the order's status after each. The existing pick and report tests are the model.
 - **The picking concurrency tests** gain an undo racing a release: an unclaimed order is never left in progress.
