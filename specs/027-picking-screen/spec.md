@@ -109,7 +109,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 - Today only one line at a time can be marked as saving. That becomes one mark per line, so "Saving…" shows only on the card being saved.
 - A reply updates only the line it was for. Two saves can then finish in either order without one hiding the other.
 - After a saved pick the view moves on only if that card is still showing (025).
-- Finishing still waits for saves in progress, as today. While an undo is saving, Finish does nothing, and once finishing starts, Undo is gone.
+- Finishing still waits for saves in progress, as today. If one of them fails and the order then finishes, the ending screen says so, as before. While an undo is saving, Finish does nothing, and once finishing starts, Undo is gone.
 - If the claim was lost, for example because a manager released the order, trying again can never work. The page then reads the order again and shows who has it, as it already does for an order closed on TCGplayer.
 
 ### The line above the button

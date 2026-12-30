@@ -259,6 +259,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     hasFinishBegun.current = true
     setIsFinishing(true)
     clearErrors()
+    const failedBefore = failedSaves
 
     // The label must describe every outcome the picker recorded, including one still being saved.
     // Settled, not resolved: a write that failed has already said so, and the label then reports
@@ -281,7 +282,8 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         return
       }
       setEnding(label)
-      setFailedSaves(new Map())
+      // One that failed while this was finishing has not been seen, and the ending screen says so.
+      setFailedSaves((failed) => new Map([...failed].filter(([id]) => !failedBefore.has(id))))
       // Left set on success: the picking view is gone, and nothing should finish it again.
     } catch (error) {
       hasFinishBegun.current = false

@@ -24,6 +24,11 @@ vi.mock('../../src/features/auth/authApi', async (original) => ({
   ...(await original<typeof import('../../src/features/auth/authApi')>()),
   me: vi.fn(),
 }))
+// jsdom has no canvas to draw them on.
+vi.mock('jsbarcode', () => ({ default: vi.fn() }))
+vi.mock('qrcode-generator', () => ({
+  default: () => ({ addData: vi.fn(), make: vi.fn(), createSvgTag: () => '<svg />' }),
+}))
 
 const card = (name: string) => screen.findByRole('heading', { name, level: 2 })
 const review = () => screen.findByRole('region', { name: 'Final review' })
@@ -356,5 +361,58 @@ describe('OrderDetailPage on a computer: a pick that fails while the order is fi
     expect(screen.getByRole('alert')).toHaveTextContent(
       "Couldn't record that pick. Try refreshing the page.",
     )
+  })
+})
+
+// 027: the picking screen is gone by then, so the ending screen is the last chance to say it.
+describe('OrderDetailPage: a save that fails while the order is finishing, which then finishes', () => {
+  let fail: () => void
+  const held = () => new Promise<never>((_, reject) => (fail = () => reject(new Error('offline'))))
+  const finish = () => userEvent.click(screen.getByRole('button', { name: /^finish picking/i }))
+
+  beforeEach(() => {
+    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
+    vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
+  })
+
+  it('says on the ending screen that a pick was not saved, on a phone', async () => {
+    installMatchMedia(390)
+    vi.mocked(ordersApi.recordPicked).mockImplementation(held)
+    await openOrder()
+    await userEvent.click(picked())
+    for (let step = 0; step < 3; step += 1) await userEvent.click(next())
+    await finish()
+    await act(async () => fail())
+
+    await screen.findByRole('heading', { name: 'Pick complete' })
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't record that pick.")
+  })
+
+  it('says on the ending screen that a report was not saved, on a computer', async () => {
+    installMatchMedia(1280)
+    vi.mocked(ordersApi.reportIssue).mockImplementation(held)
+    await openOrder()
+    await userEvent.click(row('First Card').getByRole('button', { name: 'Report issue' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
+    await finish()
+    await act(async () => fail())
+
+    await screen.findByRole('heading', { name: 'Pick complete' })
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't report that issue.")
+  })
+
+  it('leaves out a failure the picker had already seen', async () => {
+    installMatchMedia(390)
+    vi.mocked(ordersApi.recordPicked).mockRejectedValue(new Error('offline'))
+    await openOrder()
+    await userEvent.click(picked())
+    await screen.findByRole('alert')
+    // Straight to the review: leaving the card would forget its failure before finishing does.
+    await userEvent.click(screen.getByRole('button', { name: 'Order details' }))
+    await userEvent.click(screen.getByRole('button', { name: 'See the whole order' }))
+    await finish()
+
+    await screen.findByRole('heading', { name: 'Pick complete' })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

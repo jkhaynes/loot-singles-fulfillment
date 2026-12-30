@@ -19,3 +19,4 @@
 ## Comments
 
 - 2026-12-29: The list has one message line, so with several failures it shows the newest, and the next action there takes that message away, as before. Turned upright, each still waits for its card (spec story 39).
+- 2026-12-29: A pick or report that fails while the order is finishing is said on the ending screen, in the list's words. A failure from before Finish was tapped is not repeated there.
