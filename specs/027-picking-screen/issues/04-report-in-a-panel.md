@@ -21,7 +21,7 @@
 
 ## Comments
 
-- 2026-12-29: The owner decided that turning the phone must not lose anything (spec story 39). Before that, a report being written was lost.
+- 2026-12-29: The owner decided that turning the phone must not lose a report being written or a failed-save message (spec story 39). Before that, a report being written was lost.
 - 2026-12-29: The list's form can't be typed in while it saves either, on a computer too: that text would be lost. Cancelling a report that failed also takes its message off the list.
 - 2026-12-29: With the report in a panel, nobody on a phone can finish while a report is still saving. The browser test for finishing during a save now holds back a pick instead, and the page test does it on the list.
 - 2026-12-29: A failed report replaces an earlier failed pick on the same card. The card still shows as not picked.

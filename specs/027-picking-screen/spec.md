@@ -93,12 +93,12 @@ The screens, wording and states are those in the approved prototype. Where this 
 - This needs no stored history. Reports are never deleted, and a line with no outcome has never been reported, because only reporting or picking changes a line and neither can clear it. Undo keeps that true.
 - **Nothing to undo:** if the line isn't picked, the server changes nothing and answers with the order as it is. "Try again" is then safe when the first undo was saved but its reply was lost.
 - The order's status is worked out again as after any outcome: a fully picked order goes back to in progress, or to needs attention when a report returns or it was finished before.
-- The 5 seconds are only how long the button shows. The server doesn't enforce them.
+- The 5 seconds are only how long the button shows. The server doesn't enforce them. Turning the phone takes the button away; the pick stays saved (owner, 2026-12-29).
 - An undo is logged like a pick: employee, line, order and resulting status. No names. A refused undo is logged as a refused pick is.
 
 ### Who owns what in the web app
 
-- **The order page** still owns saving. Picks, reports, undos and releases go through it, and each tells its caller whether it was saved. It also keeps which lines are saving and which failed, so turning the phone doesn't lose a failure. On the list, a failed pick shows in the page's usual error message. The next action there takes that message away, as today, but the card's own message is still waiting when the phone is turned back.
+- **The order page** still owns saving. Picks, reports, undos and releases go through it, and each tells its caller whether it was saved. It also keeps which lines are saving and which failed, so turning the phone doesn't lose a failure. On the list, a failed pick shows in the page's usual error message. It says "Try again" for a pick or a report, on a computer too, because refreshing would lose a report being written (owner, 2026-12-29). The next action there takes that message away, as today, but the card's own message is still waiting when the phone is turned back.
 - **The order page also owns the report being written**, one at a time, for the list and the single-card view alike. Turning the phone moves it between its row and the panel with everything typed, also while it is saving or after it failed. Turned upright, the phone shows the card being reported.
 - **The single-card view** owns what is on screen: the current card, the review, the open panel, the Undo offer and the double-tap guard.
 - **Order grouping** stays a set of pure functions and gains what the new screen counts, such as each set's cards.
@@ -109,7 +109,7 @@ The screens, wording and states are those in the approved prototype. Where this 
 - Today only one line at a time can be marked as saving. That becomes one mark per line, so "Saving…" shows only on the card being saved.
 - A reply updates only the line it was for. Two saves can then finish in either order without one hiding the other.
 - After a saved pick the view moves on only if that card is still showing (025).
-- Finishing still waits for saves in progress, as today. If one of them fails and the order then finishes, the ending screen says so, as before. While an undo is saving, Finish does nothing, and once finishing starts, Undo is gone.
+- Finishing still waits for saves in progress, as today. If one of them fails, finishing stops: the order stays open, the failure is said where the picker is, and a report keeps everything typed (owner, 2026-12-29). While an undo is saving, Finish does nothing, and once finishing starts, Undo is gone.
 - If the claim was lost, for example because a manager released the order, trying again can never work. The page then reads the order again and shows who has it, as it already does for an order closed on TCGplayer.
 
 ### The line above the button

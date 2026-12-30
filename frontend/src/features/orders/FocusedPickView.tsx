@@ -68,8 +68,8 @@ export interface FocusedPickViewProps {
    * once saved. */
   openReport: OpenReport | null
   onReportChange: (report: OpenReport | null) => void
-  /** The picker has completed the order from the final review. */
-  onCompleted: () => void
+  /** The picker has completed the order from the final review. Resolves once that is over. */
+  onCompleted: () => Promise<void>
   /** The lines whose last save failed. */
   failedSaves: ReadonlyMap<number, SaveKind>
   /** The picker has seen that this line's save failed, and gone on. */
@@ -282,11 +282,13 @@ export function FocusedPickView({
     movedOnAt.current = performance.now()
   }
 
-  function finish() {
+  async function finish() {
     if (hasJustMovedOn() || undoingLineId !== null) return
     setUndoableLineId(null)
     if (failedUndo) onFailureSeen(failedUndo.id)
-    onCompleted()
+    await onCompleted()
+    // One saved meanwhile must not cover why finishing stopped.
+    setUndoableLineId(null)
   }
 
   function goPrevious() {

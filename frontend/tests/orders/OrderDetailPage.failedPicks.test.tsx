@@ -174,7 +174,7 @@ describe('OrderDetailPage on a phone: a pick that could not be saved', () => {
   it('outlives turning the phone, and is said on the list meanwhile', async () => {
     await failBehind()
     act(() => media.setWidth(844))
-    expect(alert()).toHaveTextContent("Couldn't record that pick. Try refreshing the page.")
+    expect(alert()).toHaveTextContent("Couldn't record that pick. Try again.")
     act(() => media.setWidth(390))
     expect(alert()).toHaveTextContent("Couldn't save First Card.")
   })

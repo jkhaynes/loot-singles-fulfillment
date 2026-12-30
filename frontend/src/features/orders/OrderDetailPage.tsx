@@ -76,8 +76,8 @@ function failureMessage(failure: OrderFailure, order: OrderDetail, isFocused: bo
 
 /** How the list says so. A phone's card and panels have their own words. */
 const failedSaveMessages: Record<SaveKind, string> = {
-  pick: "Couldn't record that pick. Try refreshing the page.",
-  report: "Couldn't report that issue. Try refreshing the page.",
+  pick: "Couldn't record that pick. Try again.",
+  report: "Couldn't report that issue. Try again.",
   undo: "Couldn't undo that pick. Try refreshing the page.",
 }
 
@@ -259,17 +259,15 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
     hasFinishBegun.current = true
     setIsFinishing(true)
     clearErrors()
-    const failedBefore = failedSaves
 
     // The label must describe every outcome the picker recorded, including one still being saved.
-    // Settled, not resolved: a write that failed has already said so, and the label then reports
-    // what the server actually holds.
-    const rereadsBefore = rereads.current
-    await Promise.allSettled(pendingWrites.current)
-    if (rereads.current !== rereadsBefore) {
-      // One of them was refused for good, so there is nothing left to finish.
+    const writes = await Promise.allSettled(pendingWrites.current)
+    if (writes.some((write) => write.status === 'rejected')) {
+      // It says so itself. The order stays open, so that it can be tried again (027).
       hasFinishBegun.current = false
       setIsFinishing(false)
+      // The list says it at the top, which a long order has scrolled out of view.
+      window.scrollTo(0, 0)
       return
     }
 
@@ -282,8 +280,7 @@ function OrderPage({ orderId, onStarted }: OrderPageProps) {
         return
       }
       setEnding(label)
-      // One that failed while this was finishing has not been seen, and the ending screen says so.
-      setFailedSaves((failed) => new Map([...failed].filter(([id]) => !failedBefore.has(id))))
+      setFailedSaves(new Map())
       // Left set on success: the picking view is gone, and nothing should finish it again.
     } catch (error) {
       hasFinishBegun.current = false

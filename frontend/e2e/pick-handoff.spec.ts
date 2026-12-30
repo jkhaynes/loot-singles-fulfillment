@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { servedLine, signInAsHolder } from './support/servedOrder'
 import type { Page } from '@playwright/test'
 import { doubleTap, tapsWorkAgain } from './support/taps'
 
@@ -250,4 +251,38 @@ test('finishing with a product never looked at ends held, not complete', async (
   await expect(page.getByRole('article', { name: /E2E-ORDER-00015/ })).toContainText(
     'Needs Attention',
   )
+})
+
+test('a save that fails while finishing is seen from the bottom of a long list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const held = await signInAsHolder(page)
+  const lines = Array.from({ length: 20 }, (_, index) =>
+    servedLine({ id: index + 1, productName: `Served Card ${index + 1}` }),
+  )
+  await page.route('**/api/orders/999028', (route) =>
+    route.fulfill({
+      json: { ...held, orderId: 999028, tcgplayerOrderId: 'E2E-SCREEN-LONG1', lines },
+    }),
+  )
+  let fail: () => void = () => {}
+  const failed = new Promise<void>((resolve) => (fail = resolve))
+  await page.route('**/api/orders/999028/lines/*/pick', async (route) => {
+    await failed
+    await route.abort()
+  })
+  await page.goto('/orders/999028')
+
+  await page
+    .getByRole('article', { name: 'Product Served Card 20', exact: true })
+    .getByRole('button', { name: 'Picked' })
+    .click()
+  await page.getByRole('button', { name: /finish picking/i }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  fail()
+
+  await expect(page.getByRole('alert')).toContainText("Couldn't record that pick. Try again.")
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('button', { name: /finish picking/i })).toBeEnabled()
 })

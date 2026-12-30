@@ -341,67 +341,96 @@ it('opens no report form when an order lost while reporting is claimed again', a
   expect(screen.queryByLabelText('Issue type')).not.toBeInTheDocument()
 })
 
-describe('OrderDetailPage on a computer: a pick that fails while the order is finishing', () => {
-  it('is what the message is about', async () => {
-    installMatchMedia(1280)
-    let fail: () => void = () => {}
-    vi.mocked(ordersApi.recordPicked).mockImplementation(
-      () => new Promise((_, reject) => (fail = () => reject(new Error('offline')))),
-    )
-    vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
-    vi.mocked(ordersApi.finishOrder).mockRejectedValue(new ordersApi.OrderNotStartedError())
-    await openOrder()
-    await userEvent.click(row('First Card').getByRole('button', { name: /pick/i }))
-    await userEvent.click(screen.getByRole('button', { name: /finish picking/i }))
-    await act(async () => fail())
-    await waitFor(() => expect(ordersApi.finishOrder).toHaveBeenCalled())
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /finish picking/i })).toBeEnabled(),
-    )
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      "Couldn't record that pick. Try refreshing the page.",
-    )
-  })
-})
-
-// 027: the picking screen is gone by then, so the ending screen is the last chance to say it.
-describe('OrderDetailPage: a save that fails while the order is finishing, which then finishes', () => {
+// 027: finishing would send the order to a manager, and lose what a failed report said.
+describe('OrderDetailPage: a save that fails while the order is finishing', () => {
   let fail: () => void
   const held = () => new Promise<never>((_, reject) => (fail = () => reject(new Error('offline'))))
-  const finish = () => userEvent.click(screen.getByRole('button', { name: /^finish picking/i }))
+  const finishButton = () => screen.getByRole('button', { name: /^finish picking/i })
+  const finish = () => userEvent.click(finishButton())
 
   beforeEach(() => {
     vi.mocked(ordersApi.getOrderLabel).mockResolvedValue(buildLabel())
     vi.mocked(ordersApi.finishOrder).mockResolvedValue(buildReleased())
+    // Not in jsdom. The browser test checks where the page ends up.
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   })
 
-  it('says on the ending screen that a pick was not saved, on a phone', async () => {
+  function expectNotFinished() {
+    expect(finishButton()).toBeEnabled()
+    expect(ordersApi.getOrderLabel).not.toHaveBeenCalled()
+    expect(ordersApi.finishOrder).not.toHaveBeenCalled()
+  }
+
+  it('stops the finish on a phone, and leads to the card to pick it again', async () => {
     installMatchMedia(390)
-    vi.mocked(ordersApi.recordPicked).mockImplementation(held)
+    vi.mocked(ordersApi.recordPicked).mockImplementationOnce(held)
     await openOrder()
     await userEvent.click(picked())
     for (let step = 0; step < 3; step += 1) await userEvent.click(next())
     await finish()
     await act(async () => fail())
 
-    await screen.findByRole('heading', { name: 'Pick complete' })
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't record that pick.")
+    expect(within(await review()).getByRole('alert')).toHaveTextContent("Couldn't save First Card.")
+    expectNotFinished()
+
+    vi.mocked(ordersApi.recordPicked).mockResolvedValue(orderWithPicked(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Go to it' }))
+    await userEvent.click(picked())
+    await card('Second Card')
+    await userEvent.click(next())
+    await userEvent.click(next())
+    await finish()
+    expect(await screen.findByRole('heading', { name: 'Pick complete' })).toBeInTheDocument()
   })
 
-  it('says on the ending screen that a report was not saved, on a computer', async () => {
+  it('says so on a phone even when another pick was saved meanwhile', async () => {
+    installMatchMedia(390)
+    let save: () => void = () => {}
+    vi.mocked(ordersApi.recordPicked)
+      .mockImplementationOnce(held)
+      .mockReturnValueOnce(new Promise((resolve) => (save = () => resolve(orderWithPicked(2)))))
+    await openOrder()
+    await userEvent.click(picked())
+    await userEvent.click(next())
+    await userEvent.click(picked())
+    await userEvent.click(next())
+    await userEvent.click(next())
+    await finish()
+    await act(async () => save())
+    await act(async () => fail())
+
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save First Card.")
+    expectNotFinished()
+  })
+
+  it('stops the finish on a computer when a pick fails', async () => {
+    installMatchMedia(1280)
+    vi.mocked(ordersApi.recordPicked).mockImplementation(held)
+    await openOrder()
+    await userEvent.click(row('First Card').getByRole('button', { name: 'Picked' }))
+    await finish()
+    await act(async () => fail())
+
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't record that pick. Try again.")
+    expectNotFinished()
+  })
+
+  it('stops the finish on a computer when a report fails, and keeps what was typed', async () => {
     installMatchMedia(1280)
     vi.mocked(ordersApi.reportIssue).mockImplementation(held)
     await openOrder()
     await userEvent.click(row('First Card').getByRole('button', { name: 'Report issue' }))
+    await userEvent.type(screen.getByLabelText('Note (optional)'), 'Corner bent')
     await userEvent.click(screen.getByRole('button', { name: 'Submit Issue' }))
     await finish()
     await act(async () => fail())
 
-    await screen.findByRole('heading', { name: 'Pick complete' })
-    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't report that issue.")
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't report that issue. Try again.")
+    expect(screen.getByLabelText('Note (optional)')).toHaveValue('Corner bent')
+    expectNotFinished()
   })
 
-  it('leaves out a failure the picker had already seen', async () => {
+  it('still finishes after a failure the picker had already seen', async () => {
     installMatchMedia(390)
     vi.mocked(ordersApi.recordPicked).mockRejectedValue(new Error('offline'))
     await openOrder()
