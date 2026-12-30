@@ -54,10 +54,13 @@ async function openCard(page: Page, line: object) {
   await expect(page.getByRole('article')).toBeVisible()
 }
 
+/** Nothing is measured while a card slides in. */
+const cardArrived = (page: Page) =>
+  page.evaluate(() => Promise.all(document.getAnimations().map((each) => each.finished)))
+
 /** Every piece of text and every button, whole, inside the screen and on top of nothing else. */
 async function expectNothingCutOffOrOverlapping(page: Page) {
-  // Not while a card slides in.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((each) => each.finished)))
+  await cardArrived(page)
   const problems = await page.locator('main').evaluate((main) => {
     const found: string[] = []
     const visible = (element: Element) => element.getBoundingClientRect().height > 0
@@ -98,6 +101,10 @@ async function expectNothingCutOffOrOverlapping(page: Page) {
 
 for (const [width, height] of [
   [320, 568],
+  [320, 640],
+  [360, 640],
+  [375, 640],
+  [390, 640],
   [375, 667],
   [390, 844],
 ])
@@ -157,6 +164,34 @@ for (const [width, height] of [
     })
   })
 
+// The picture is how the picker confirms the card, so it gives way only when space runs out.
+for (const [width, height] of [
+  [320, 568],
+  [360, 640],
+  [390, 640],
+  [390, 844],
+])
+  test(`the picture is full size when there is room at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await openCard(page, servedLine({ id: 1, productName: 'Hollow Wurm', imageUrl: IMAGE }))
+    const picture = (await page.locator('.focused-pick__image').boundingBox())!
+    expect(picture.width / width).toBeCloseTo(0.444, 2)
+  })
+
+test('the report panel has its buttons under each other, at full width', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openCard(page, servedLine({ id: 1, productName: 'Hollow Wurm' }))
+  await page.getByRole('button', { name: 'Report issue' }).click()
+  const panel = page.getByRole('dialog', { name: 'Report issue' })
+  const box = async (name: string) => (await panel.getByRole('button', { name }).boundingBox())!
+  const field = (await panel.getByLabel('Issue type').boundingBox())!
+  const [submit, cancel] = [await box('Submit Issue'), await box('Cancel')]
+  expect(submit.width).toBeCloseTo(field.width, 0)
+  expect(cancel.width).toBeCloseTo(field.width, 0)
+  expect(cancel.y).toBeGreaterThanOrEqual(submit.y + submit.height)
+  expect(submit.height).toBeGreaterThan(cancel.height)
+})
+
 test('turning the phone keeps a report being written', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openCard(page, servedLine({ id: 1, productName: 'Hollow Wurm', quantity: 4 }))
@@ -192,7 +227,9 @@ test('the number is the largest text on the screen', async ({ page }) => {
 
 for (const [width, height] of [
   [320, 568],
+  [320, 640],
   [320, 693],
+  [390, 640],
   [375, 667],
   [390, 844],
 ])
@@ -203,6 +240,7 @@ for (const [width, height] of [
         page,
         servedLine({ id: 1, productName: 'Hollow Wurm', collectorNumber: number }),
       )
+      await cardArrived(page)
       const text = page.getByText(number.split('/')[0]).first()
       const { lines, right } = await text.evaluate((element) => {
         const range = document.createRange()

@@ -594,6 +594,7 @@ export function FocusedPickView({
           <div className="focused-pick__report">
             <ReportIssueForm
               report={report}
+              isInPanel
               isSubmitting={isRecording || isFinishing}
               onChange={onReportChange}
               onCancel={() => onReportChange(null)}

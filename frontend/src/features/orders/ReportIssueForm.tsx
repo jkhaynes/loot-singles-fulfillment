@@ -10,6 +10,7 @@ import type { OpenReport } from './reportDraft'
 export function ReportIssueForm({
   report,
   isSubmitting,
+  isInPanel = false,
   onChange,
   onCancel,
   onSubmit,
@@ -18,6 +19,8 @@ export function ReportIssueForm({
   report: OpenReport
   /** Nothing can be typed meanwhile: it would be lost once the report saves. */
   isSubmitting: boolean
+  /** A phone's panel, whose main button is as large as in the other panels (027). */
+  isInPanel?: boolean
   onChange: (report: OpenReport) => void
   onCancel: () => void
   onSubmit: (request: ReportIssueRequest) => void
@@ -108,10 +111,19 @@ export function ReportIssueForm({
         />
       </div>
       <div className="issue-form__actions">
-        <button type="submit" className="btn btn--primary" disabled={isSubmitting}>
+        <button
+          type="submit"
+          className={`btn btn--primary${isInPanel ? ' btn--large' : ''}`}
+          disabled={isSubmitting}
+        >
           Submit Issue
         </button>
-        <button type="button" className="btn" onClick={onCancel} disabled={isSubmitting}>
+        <button
+          type="button"
+          className={`btn${isInPanel ? ' btn--quiet' : ''}`}
+          onClick={onCancel}
+          disabled={isSubmitting}
+        >
           Cancel
         </button>
       </div>

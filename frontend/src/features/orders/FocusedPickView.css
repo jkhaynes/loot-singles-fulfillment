@@ -320,16 +320,6 @@
     padding-block: var(--space-1);
   }
 
-  /* The picture is shorter here, so it needs less width and the facts get more. */
-  .focused-pick__identity {
-    --picture-width: 34vw;
-  }
-
-  .focused-pick__picture > .focused-pick__image,
-  .focused-pick__picture > .focused-pick__placeholder {
-    height: min(100%, 47.5vw);
-  }
-
   .focused-pick__number small {
     margin-top: 0;
     font-size: var(--font-size-body-large);
@@ -389,4 +379,9 @@
   padding: 0;
   border: 0;
   background: none;
+}
+
+.focused-pick__report .issue-form__actions {
+  display: grid;
+  gap: var(--space-3);
 }
