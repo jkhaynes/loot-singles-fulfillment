@@ -163,7 +163,8 @@ export function FocusedPickView({
   function leaveCard() {
     moves.current += 1
     movedOnAt.current = -Infinity
-    if (!isReviewing) onFailureSeen(line.id)
+    // Not when the order panel covered the card.
+    if (!isReviewing && !isOrderPanelOpen) onFailureSeen(line.id)
     setIsReportingIssue(false)
     setIsShowingIssue(false)
     setIsNewSet(false)
@@ -291,13 +292,45 @@ export function FocusedPickView({
     setIsReportingIssue(false)
   }
 
+  // Shown only while the product is still reported (018 research §2): a correction that saves
+  // takes the sheet away with the report, and one that fails leaves both where they were.
+  const issue = isShowingIssue ? currentIssue : null
+  const failedSave = failedSaves.get(line.id)
+  const failedSaveMessage = failedSave ? failedSaveMessages[failedSave] : null
+  // Its panel says it instead, while that is open.
+  const isSaidInPanel = failedSave === 'report' ? isReportingIssue : issue !== null
+
+  /** Another card that wasn't saved, the oldest first. */
+  const otherFailedId = [...failedSaves.keys()].find((id) => isReviewing || id !== line.id)
+  const otherFailed = orderedLines.find((each) => each.id === otherFailedId)
+
+  /** The one thing to say above the main button, when that isn't what comes next. */
+  let message: ReactNode = null
+  if (finishError) {
+    message = <PickStrip error={finishError} />
+  } else if (!isReviewing && failedSaveMessage && !isSaidInPanel) {
+    message = <PickStrip error={failedSaveMessage} />
+  } else if (otherFailed) {
+    message = (
+      <PickStrip error={`Couldn't save ${cardName(otherFailed)}.`}>
+        <button
+          type="button"
+          className="btn btn--quiet btn--small"
+          onClick={() => goTo(otherFailed.id)}
+        >
+          Go to it
+        </button>
+      </PickStrip>
+    )
+  }
+
   if (isReviewing) {
     return (
       <div className="focused-pick">
         {topLine}
         <OrderFinish
           isFinishing={isFinishing}
-          error={finishError}
+          message={message}
           groups={groups}
           onReturnToLine={(lineId) => goTo(lineId)}
           onComplete={() => {
@@ -311,15 +344,7 @@ export function FocusedPickView({
   }
 
   const isRecording = savingLineIds.has(line.id)
-  const failedSave = failedSaves.get(line.id)
   const isPicked = line.pickOutcome === 'picked'
-  // Shown only while the product is still reported (018 research §2): a correction that saves
-  // takes the sheet away with the report, and one that fails leaves both where they were.
-  const issue = isShowingIssue ? currentIssue : null
-  const failedSaveMessage = failedSave ? failedSaveMessages[failedSave] : null
-  // Its panel says it instead, while that is open.
-  const isSaidInPanel = failedSave === 'report' ? isReportingIssue : issue !== null
-  const stripError = finishError ?? (isSaidInPanel ? null : failedSaveMessage)
   const [number, setSize] = (line.collectorNumber ?? 'No number').split('/')
   const name = cardName(line)
 
@@ -412,7 +437,7 @@ export function FocusedPickView({
           )}
         </div>
 
-        {stripError ? <PickStrip error={stripError} /> : <NextUp advance={ahead} />}
+        {message ?? <NextUp advance={ahead} />}
 
         {/* Pinned in thumb reach: the record action is never scrolled past. */}
         <div className="dock focused-pick__dock">

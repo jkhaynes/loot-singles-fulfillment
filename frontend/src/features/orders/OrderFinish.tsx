@@ -1,6 +1,6 @@
+import type { ReactNode } from 'react'
 import { countOf } from '../../components/countOf'
 import { FinishButton } from './FinishButton'
-import { PickStrip } from './PickStrip'
 import { pulledCardCount } from './orderGrouping'
 import type { SetGroup } from './orderGrouping'
 import { pickingIssueTypeLabel } from './ordersApi'
@@ -22,8 +22,8 @@ import type { OrderLineDetail } from './ordersApi'
 export interface OrderFinishProps {
   groups: SetGroup[]
   isFinishing: boolean
-  /** Why the last try to finish failed. */
-  error: string | null
+  /** What the picker must know before finishing. */
+  message: ReactNode
   onReturnToLine: (lineId: number) => void
   /** Hand the order on, or just leave it. Finishing short is deliberate and still allowed. */
   onComplete: () => void
@@ -39,7 +39,7 @@ function statusOf(line: OrderLineDetail): 'picked' | 'issue' | 'open' {
 export function OrderFinish({
   groups,
   isFinishing,
-  error,
+  message,
   onReturnToLine,
   onComplete,
   onBackToCards,
@@ -107,7 +107,7 @@ export function OrderFinish({
         ))}
       </div>
 
-      {error && <PickStrip error={error} />}
+      {message}
 
       <div className="dock">
         <FinishButton cardCount={cardsInHand} isFinishing={isFinishing} onFinish={onComplete} />

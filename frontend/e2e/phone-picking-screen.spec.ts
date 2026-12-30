@@ -52,11 +52,12 @@ async function openCard(page: Page, line: object) {
   )
   await page.goto('/orders/999027')
   await expect(page.getByRole('article')).toBeVisible()
-  await page.evaluate(() => Promise.all(document.getAnimations().map((each) => each.finished)))
 }
 
 /** Every piece of text and every button, whole, inside the screen and on top of nothing else. */
 async function expectNothingCutOffOrOverlapping(page: Page) {
+  // Not while a card slides in.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((each) => each.finished)))
   const problems = await page.locator('main').evaluate((main) => {
     const found: string[] = []
     const visible = (element: Element) => element.getBoundingClientRect().height > 0
@@ -112,6 +113,31 @@ for (const [width, height] of [
         await openCard(page, line)
         await expectNothingCutOffOrOverlapping(page)
       })
+
+    test('nothing overlaps or is cut off: a failed pick with a long name, once moved on', async ({
+      page,
+    }) => {
+      await openCard(page, longest)
+      await page.route('**/lines/*/pick', (route) => route.abort())
+      await page.getByRole('button', { name: 'Pulled all 2' }).click()
+      await expect(page.getByRole('alert')).toContainText("Couldn't save this pick")
+      await expectNothingCutOffOrOverlapping(page)
+
+      let fail: () => void = () => {}
+      const held = new Promise<void>((resolve) => (fail = resolve))
+      await page.route('**/lines/*/pick', async (route) => {
+        await held
+        await route.abort()
+      })
+      await page.getByRole('button', { name: 'Pulled all 2' }).click()
+      await page.getByRole('button', { name: 'Skip' }).click()
+      fail()
+      await expect(page.getByRole('alert')).toContainText("Couldn't save Bartholomew")
+      await expectNothingCutOffOrOverlapping(page)
+
+      await page.getByRole('button', { name: 'Go to it' }).click()
+      await expect(page.getByRole('alert')).toContainText("Couldn't save this pick")
+    })
   })
 
 test('the number is the largest text on the screen', async ({ page }) => {

@@ -271,6 +271,13 @@
   flex: none;
 }
 
+.pick-strip .btn {
+  color: var(--color-text-primary);
+  flex: none;
+  margin-left: auto;
+  text-decoration: underline;
+}
+
 .pick-strip--error {
   background: color-mix(in srgb, var(--color-danger) var(--tint), transparent);
   color: var(--color-danger-text);
